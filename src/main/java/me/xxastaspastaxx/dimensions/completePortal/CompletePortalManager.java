@@ -2,6 +2,7 @@ package me.xxastaspastaxx.dimensions.completePortal;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import me.xxastaspastaxx.dimensions.Dimensions;
@@ -17,6 +18,7 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.util.BoundingBox;
 import org.bukkit.util.NumberConversions;
 
 /** Manages all the complete portals */
@@ -25,6 +27,7 @@ public class CompletePortalManager {
   // private Dimensions pl;
 
   private CompletePortalLoader loader;
+  private final AtomicLong portalRevision = new AtomicLong();
 
   private final List<CompletePortal> completePortals =
       new java.util.concurrent.CopyOnWriteArrayList<CompletePortal>();
@@ -89,6 +92,41 @@ public class CompletePortalManager {
     return completePortals.stream()
         .filter(complete -> complete.getWorld().equals(world))
         .collect(Collectors.toCollection(ArrayList::new));
+  }
+
+  /**
+   * Create a single-search overlap test for exit candidates within the given horizontal reach. Keep
+   * the vertical range unrestricted for searches that span the entire world height.
+   */
+  public Predicate<BoundingBox> createExitOverlapTest(World world, Location center, double reach) {
+    double x = center.getX();
+    double z = center.getZ();
+    return new Predicate<>() {
+      private long revision = -1;
+      private BoundingBox[] nearby;
+
+      @Override
+      public boolean test(BoundingBox candidate) {
+        long current = portalRevision.get();
+        if (revision != current) {
+          nearby =
+              getCompletePortals(world).stream()
+                  .map(portal -> portal.getPortalGeometry().getBoundingBox())
+                  .filter(
+                      box ->
+                          box.getMinX() <= x + reach
+                              && box.getMaxX() >= x - reach
+                              && box.getMinZ() <= z + reach
+                              && box.getMaxZ() >= z - reach)
+                  .toArray(BoundingBox[]::new);
+          revision = current;
+        }
+        for (BoundingBox box : nearby) {
+          if (box.overlaps(candidate)) return true;
+        }
+        return false;
+      }
+    };
   }
 
   /**
@@ -259,6 +297,7 @@ public class CompletePortalManager {
     completePortal = igniteEvent.getCompletePortal();
 
     completePortals.add(completePortal);
+    portalRevision.incrementAndGet();
     completePortal.fill(null);
 
     if (cause != CustomPortalIgniteCause.LOAD_PORTAL) {
@@ -289,7 +328,7 @@ public class CompletePortalManager {
     Bukkit.getPluginManager().callEvent(breakEvent);
 
     if (!breakEvent.isCancelled()) {
-      completePortals.remove(completePortal);
+      if (completePortals.remove(completePortal)) portalRevision.incrementAndGet();
       if (completePortal.getLinkedPortal() != null) {
         completePortal.getLinkedPortal().unlinkPortal();
       }

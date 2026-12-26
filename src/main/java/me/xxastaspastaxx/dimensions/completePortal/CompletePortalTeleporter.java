@@ -568,11 +568,18 @@ class CompletePortalTeleporter {
     WorldConfiguration destWorldConfig = DimensionsSettings.getWorldConfiguration(destinationWorld);
     int maxWorldHeight = destWorldConfig.getMaxHeight() - height;
 
-    for (int m = 0; m < DimensionsSettings.safeSpotSearchRadius; m++) {
+    var border = destinationWorld.getWorldBorder();
+    int radius = DimensionsSettings.safeSpotSearchRadius;
+    var overlaps =
+        Dimensions.getCompletePortalManager()
+            .createExitOverlapTest(
+                destinationWorld, newLocation, radius + Math.abs((double) width));
+    BoundingBox candidateBox = new BoundingBox();
+
+    for (int m = 0; m < radius; m++) {
       checkLocation = newLocation.clone();
 
-      boolean isCenter =
-          !DimensionsSettings.safeSpotSearchAllY || m < DimensionsSettings.safeSpotSearchRadius - 1;
+      boolean isCenter = !DimensionsSettings.safeSpotSearchAllY || m < radius - 1;
       int y = 0;
       int yAdd = 1;
       boolean step1 = true;
@@ -599,24 +606,15 @@ class CompletePortalTeleporter {
             checkLocation.setZ(newLocation.getZ() + z);
             checkLocation.setX(newLocation.getX() + x);
 
-            if (destinationWorld.getWorldBorder().isInside(checkLocation)) {
-              BoundingBox candidateBox =
-                  new BoundingBox(
-                      checkLocation.getX(),
-                      checkLocation.getY(),
-                      checkLocation.getZ(),
-                      zAxis ? checkLocation.getX() : checkLocation.getX() + width,
-                      checkLocation.getY() + height,
-                      zAxis ? checkLocation.getZ() + width : checkLocation.getZ());
-              boolean overlaps = false;
-              for (CompletePortal complete :
-                  Dimensions.getCompletePortalManager().getCompletePortals(destinationWorld)) {
-                if (complete.getPortalGeometry().getBoundingBox().overlaps(candidateBox)) {
-                  overlaps = true;
-                  break;
-                }
-              }
-              if (!overlaps) {
+            if (border.isInside(checkLocation)) {
+              candidateBox.resize(
+                  checkLocation.getX(),
+                  checkLocation.getY(),
+                  checkLocation.getZ(),
+                  zAxis ? checkLocation.getX() : checkLocation.getX() + width,
+                  checkLocation.getY() + height,
+                  zAxis ? checkLocation.getZ() + width : checkLocation.getZ());
+              if (!overlaps.test(candidateBox)) {
                 if (canBuildPortal(
                     portal, checkLocation, zAxis, destinationWorld, height, width, true))
                   return checkLocation;
