@@ -12,6 +12,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
@@ -34,8 +35,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 public class DimensionsPatreonCosmetics extends DimensionsAddon implements Listener {
 
   private Dimensions pl;
-  private HashMap<CompletePortal, ScheduledTask> tasks =
-      new HashMap<CompletePortal, ScheduledTask>();
+  private final ConcurrentHashMap<CompletePortal, ScheduledTask> tasks = new ConcurrentHashMap<>();
   private final CosmeticSessions sessions = new CosmeticSessions();
 
   private UUID localUUID;
@@ -108,6 +108,7 @@ public class DimensionsPatreonCosmetics extends DimensionsAddon implements Liste
   public void onDisable() {
     sessions.clear();
     tasks.values().forEach(DimensionsScheduler::cancel);
+    tasks.clear();
   }
 
   public HashMap<UUID, HashMap<String, CosmeticEffect>> getUsers() {
@@ -135,8 +136,7 @@ public class DimensionsPatreonCosmetics extends DimensionsAddon implements Liste
   public void postIgnitePortal(CustomPortalIgniteEvent e) {
 
     CompletePortal complete = e.getCompletePortal();
-    tasks.put(
-        complete,
+    ScheduledTask task =
         DimensionsScheduler.runAtFixedRate(
             pl,
             complete.getCenter(),
@@ -152,15 +152,15 @@ public class DimensionsPatreonCosmetics extends DimensionsAddon implements Liste
               }
             },
             1,
-            20));
+            20);
+    DimensionsScheduler.cancel(tasks.put(complete, task));
 
     play(e.getCompletePortal(), e.getEntity(), "postIgnitePortal");
   }
 
   @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
   public void postDestroyPortal(CustomPortalBreakEvent e) {
-    if (tasks.containsKey(e.getCompletePortal()))
-      DimensionsScheduler.cancel(tasks.get(e.getCompletePortal()));
+    DimensionsScheduler.cancel(tasks.remove(e.getCompletePortal()));
 
     play(e.getCompletePortal(), e.getDestroyer(), "postDestroyPortal");
   }
