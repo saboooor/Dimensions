@@ -111,7 +111,9 @@ public class PortalListener implements Listener {
   }
 
   private void handlePositionChange(Player p, Location from, Location to) {
-    if (to.getBlockX() == from.getBlockX()
+    if (to == null) return;
+    if (to.getWorld() == from.getWorld()
+        && to.getBlockX() == from.getBlockX()
         && to.getBlockY() == from.getBlockY()
         && to.getBlockZ() == from.getBlockZ()) return;
 
@@ -150,7 +152,8 @@ public class PortalListener implements Listener {
           to, DimensionsUtils.getNetherPortalEffect(complTo.getPortalGeometry().iszAxis()));
     }
     if (DimensionsSettings.enableNetherPortalEffect && complFrom != null) {
-      if (complFrom.getPortalEntities().get(0) instanceof PortalEntitySolid) {
+      var interior = complFrom.getPortalEntities();
+      if (!interior.isEmpty() && interior.getFirst() instanceof PortalEntitySolid) {
         p.sendBlockChange(
             from,
             complFrom
