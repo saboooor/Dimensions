@@ -42,6 +42,9 @@ public class CompletePortal {
   CompletePortal linkedPortal;
   World lastLinkedWorld;
 
+  String destinationWorldName;
+  Vector destinationPosition;
+
   // The fake falling block entities are stored here in order to spawn.despawn them
   private ArrayList<PortalEntity> spawnedEntities = new ArrayList<PortalEntity>();
 
@@ -279,6 +282,21 @@ public class CompletePortal {
    */
   public boolean isInsidePortal(Location loc, boolean outside, boolean corner) {
     return loc.getWorld().equals(world) && portalGeometry.isInside(loc, outside, corner);
+  }
+
+  /**
+   * Override the normal exit search for this instance. Resolve the world on each trip so a reload
+   * cannot leave a stale World reference. A null component keeps the portal default.
+   */
+  public void setDestinationOverride(String worldName, Vector position) {
+    destinationWorldName = worldName;
+    destinationPosition = position == null ? null : position.clone();
+    if (worldName != null
+        && linkedPortal != null
+        && !worldName.equalsIgnoreCase(linkedPortal.getWorld().getName())) {
+      if (linkedPortal.getLinkedPortal() == this) linkedPortal.unlinkPortal();
+      unlinkPortal();
+    }
   }
 
   /**

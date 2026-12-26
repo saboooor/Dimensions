@@ -11,6 +11,7 @@ import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause;
 import me.xxastaspastaxx.dimensions.events.CustomPortalBreakEvent;
+import me.xxastaspastaxx.dimensions.events.CustomPortalIgniteEvent;
 import me.xxastaspastaxx.dimensions.events.CustomPortalUseEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -22,6 +23,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.util.Vector;
 
 public class DimensionsPortablePortals extends DimensionsAddon implements Listener {
 
@@ -60,24 +62,60 @@ public class DimensionsPortablePortals extends DimensionsAddon implements Listen
     Bukkit.getPluginManager().registerEvents(this, pl);
   }
 
-  @EventHandler(ignoreCancelled = true, priority = EventPriority.NORMAL)
-  public void onPortalUse(CustomPortalUseEvent e) {
-    if (!(e.getEntity() instanceof Player)) return;
-    CompletePortal complete = e.getCompletePortal();
-    Object obj = complete.getTag("soloUse");
-    if (obj != null) {
-      Player p = (Player) e.getEntity();
-      if (!p.getUniqueId().toString().equals((String) obj)) e.setCancelled(true);
+  @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGH)
+  public void onPortalIgnite(CustomPortalIgniteEvent e) {
+    CompletePortal portal = e.getCompletePortal();
+    Object world = portal.getTag("portableForceWorld");
+    Object position = portal.getTag("portableForceLocation");
+    if (world == null && position == null) return;
+    if (world instanceof World legacy) world = legacy.getName();
+    if (world != null && (!(world instanceof String name) || name.isBlank())) {
+      e.setCancelled(true);
+      return;
+    }
+    Vector target = null;
+    if (position instanceof Location legacy) {
+      target = legacy.toVector();
+    } else if (position instanceof List<?> values
+        && values.size() == 3
+        && values.get(0) instanceof Number x
+        && values.get(1) instanceof Number y
+        && values.get(2) instanceof Number z) {
+      target = new Vector(x.doubleValue(), y.doubleValue(), z.doubleValue());
+    } else if (position != null) {
+      e.setCancelled(true);
+      return;
     }
 
-    Object forceLoc = complete.getTag("portableForceLocation");
-    Object forceWorld = complete.getTag("portableForceWorld");
-    if (forceLoc != null || forceWorld != null) {
-      e.setDestinationPortal(
-          complete.getDestinationPortal(
-              true,
-              forceLoc == null ? null : (Location) forceLoc,
-              forceWorld == null ? null : (World) forceWorld));
+    if (target != null) {
+      if (!Double.isFinite(target.getX())
+          || !Double.isFinite(target.getY())
+          || !Double.isFinite(target.getZ())) {
+        e.setCancelled(true);
+        return;
+      }
+      portal.setTag("portableForceLocation", List.of(target.getX(), target.getY(), target.getZ()));
+    }
+    portal.setTag("portableForceWorld", world);
+    // Configure the search before the core looks for an existing link or loads the exit chunk.
+    portal.setDestinationOverride((String) world, target);
+  }
+
+  @EventHandler(ignoreCancelled = true, priority = EventPriority.NORMAL)
+  public void onPortalUse(CustomPortalUseEvent e) {
+    CompletePortal complete = e.getCompletePortal();
+    Object owner = complete.getTag("soloUse");
+    if (owner != null && !e.getEntity().getUniqueId().toString().equals(owner)) {
+      e.setCancelled(true);
+      return;
+    }
+    // The world can unload while the entity waits out the teleport delay.
+    if (complete.getTag("portableForceWorld") instanceof String name
+        && Bukkit.getWorld(name) == null) {
+      e.setCancelled(true);
+      if (e.getEntity() instanceof Player player) {
+        player.sendMessage("§7[§cDimensions§7] §cThe destination world is unavailable.");
+      }
     }
   }
 
@@ -173,7 +211,9 @@ public class DimensionsPortablePortals extends DimensionsAddon implements Listen
     }
 
     if (forceLocation != null) {
-      tempPortal.setTag("portableForceLocation", forceLocation);
+      tempPortal.setTag(
+          "portableForceLocation",
+          List.of(forceLocation.getX(), forceLocation.getY(), forceLocation.getZ()));
     }
     if (forceWorld != null) tempPortal.setTag("portableForceWorld", forceWorld);
 
