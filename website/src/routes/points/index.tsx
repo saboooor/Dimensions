@@ -6,7 +6,8 @@ import {
   z,
   type DocumentHead,
 } from '@qwik.dev/router';
-import { eq, and, notLike, desc } from 'drizzle-orm';
+import { eq, desc } from 'drizzle-orm';
+import { redeemPoints } from './redeemPoints';
 import Coins from 'lucide-icons-qwik/icons/Coins';
 import {
   getDB,
@@ -64,68 +65,13 @@ export const useRedeemCodeAction = routeAction$(
       return { success: false, message: 'Not logged in.' };
     const db = getDB();
 
-    // Find valid coupon where isSubscription = 0 (points coupon)
-    // and this user hasn't claimed it yet
-    const coupon = await db.query.subscriptionCoupons.findFirst({
-      where: and(
-        eq(subscriptionCoupons.coupon, code),
-        eq(subscriptionCoupons.isSubscription, 0),
-        notLike(subscriptionCoupons.usedBy, `%!${session?.user?.id}!%`)
-      ),
-    });
-
-    if (!coupon) {
-      return {
-        success: false,
-        message: 'Invalid, expired, or already used code.',
-      };
-    }
-
-    // Check expiration
-    if (
-      coupon.valid !== '0000-00-00' &&
-      new Date(coupon.valid).getTime() < Date.now()
-    ) {
-      return {
-        success: false,
-        message: 'This promo code has expired.',
-      };
-    }
-
-    // Check uses remaining
-    if (coupon.uses === 0) {
-      return {
-        success: false,
-        message: 'This promo code has reached its maximum uses.',
-      };
-    }
-
     try {
-      // Update coupon: decrement uses and append user to usedBy
-      const newUses = coupon.uses === -1 ? -1 : Math.max(0, coupon.uses - 1);
-      const newUsedBy = coupon.usedBy + `!${session?.user?.id}!`;
-
-      await db
-        .update(subscriptionCoupons)
-        .set({ uses: newUses, usedBy: newUsedBy })
-        .where(eq(subscriptionCoupons.id, coupon.id));
-
-      // Add points to user
-      const pointsToAdd = parseInt(coupon.period, 10) || 0;
-      const user = await db.query.users.findFirst({
-        where: eq(users.id, session?.user?.id),
-      });
-      if (user) {
-        await db
-          .update(users)
-          .set({ points: user.points + pointsToAdd })
-          .where(eq(users.id, session?.user?.id));
-      }
-
-      return {
-        success: true,
-        message: `Successfully claimed ${pointsToAdd.toLocaleString()} points!`,
-      };
+      const coupon = await db
+        .select()
+        .from(subscriptionCoupons)
+        .where(eq(subscriptionCoupons.coupon, code))
+        .get();
+      return await redeemPoints(db, session.user.id, coupon);
     } catch (err) {
       console.error('Redeem coupon error:', err);
       return {
