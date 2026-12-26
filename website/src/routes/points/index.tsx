@@ -1,3 +1,4 @@
+import { claimAdPoints, toggleAds } from './adPoints';
 import { component$ } from '@qwik.dev/core';
 import {
   routeAction$,
@@ -145,42 +146,8 @@ export const useRedeemCodeAction = routeAction$(
 export const useToggleAdsAction = routeAction$(async (_, requestEvent) => {
   const session = requestEvent.sharedMap.get('session') as Session | undefined;
   if (!session?.user?.id) return { success: false, message: 'Not logged in.' };
-  const db = getDB();
-
-  const user = await db.query.users.findFirst({
-    where: eq(users.id, session?.user?.id),
-  });
-  if (!user) return { success: false, message: 'User not found' };
-
-  const newEnabledAds = user.enabledAds === 1 ? 0 : 1;
-  let disabledAdsCount = user.disabledAds;
-  let newPoints = user.points;
-  let chargeStr = '';
-
-  if (newEnabledAds === 0) {
-    // Disabling ads - increment count and apply penalty if disabled >= 3 times
-    disabledAdsCount += 1;
-    if (disabledAdsCount >= 3) {
-      const penalty = (disabledAdsCount - 2) * 50;
-      newPoints = Math.max(0, newPoints - penalty);
-      chargeStr = ` charged ${penalty} points.`;
-    }
-  }
-
   try {
-    await db
-      .update(users)
-      .set({
-        enabledAds: newEnabledAds,
-        disabledAds: disabledAdsCount,
-        points: newPoints,
-      })
-      .where(eq(users.id, session?.user?.id));
-
-    return {
-      success: true,
-      message: `Ads have been ${newEnabledAds === 1 ? 'enabled' : 'disabled'}.${chargeStr}`,
-    };
+    return await toggleAds(getDB(), session.user.id);
   } catch (err) {
     console.error('Toggle ads error:', err);
     return { success: false, message: 'Failed to update ad settings.' };
@@ -193,39 +160,9 @@ export const useToggleAdsAction = routeAction$(async (_, requestEvent) => {
 export const useClaimDailyAdsAction = routeAction$(async (_, requestEvent) => {
   const session = requestEvent.sharedMap.get('session') as Session | undefined;
   if (!session?.user?.id) return { success: false, message: 'Not logged in.' };
-  const db = getDB();
-
-  const user = await db.query.users.findFirst({
-    where: eq(users.id, session?.user?.id),
-  });
-  if (!user) return { success: false, message: 'User not found' };
-
-  if (user.enabledAds === 0) {
-    return {
-      success: false,
-      message: 'You must enable ads to claim daily points.',
-    };
-  }
-
-  // Check if 24 hours have passed since last claim
-  const todayStr = new Date().toISOString().split('T')[0];
-  if (user.lastAdClaim === todayStr) {
-    return { success: false, message: 'Already claimed points for today.' };
-  }
-
   try {
-    await db
-      .update(users)
-      .set({
-        points: user.points + 50,
-        lastAdClaim: todayStr,
-      })
-      .where(eq(users.id, session?.user?.id));
-
-    return {
-      success: true,
-      message: 'Claimed 50 points for today!',
-    };
+    const today = new Date().toISOString().split('T')[0];
+    return await claimAdPoints(getDB(), session.user.id, today);
   } catch (err) {
     console.error('Claim ad points error:', err);
     return { success: false, message: 'Failed to claim points.' };

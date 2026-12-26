@@ -41,7 +41,7 @@ export const EarnPointsCard = component$<EarnPointsCardProps>(
               </h3>
               <p class="mt-1 text-[10px] leading-relaxed text-gray-500">
                 Support the community by enabling ads while browsing. In
-                exchange, claim 50 points every 24 hours.
+                exchange, claim 50 points once per UTC day.
               </p>
             </div>
 
