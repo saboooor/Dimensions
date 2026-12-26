@@ -16,7 +16,7 @@ import org.bukkit.inventory.ItemStack;
 
 public class DimensionsPlayerMainGUI extends CreatePortalGUI {
 
-  private final float MAX_ITEMS_PER_PAGE = 45f;
+  private static final int MAX_ITEMS_PER_PAGE = 45;
 
   int page = 0;
   int maxPage = 0;
@@ -55,7 +55,8 @@ public class DimensionsPlayerMainGUI extends CreatePortalGUI {
 
     ArrayList<CustomPortal> portalList = Dimensions.getCustomPortalManager().getCustomPortals();
 
-    maxPage = (int) Math.floor(portalList.size() / MAX_ITEMS_PER_PAGE);
+    maxPage = Math.max(0, (portalList.size() - 1) / MAX_ITEMS_PER_PAGE);
+    page = Math.min(page, maxPage);
     ItemStack[] contents = inventory.getContents();
     inventory =
         Bukkit.createInventory(
@@ -66,7 +67,7 @@ public class DimensionsPlayerMainGUI extends CreatePortalGUI {
     inventory.setContents(contents);
 
     for (int i = 0; i < MAX_ITEMS_PER_PAGE; i++) {
-      int itemIndex = (int) (MAX_ITEMS_PER_PAGE * page + i);
+      int itemIndex = MAX_ITEMS_PER_PAGE * page + i;
       if (portalList.size() <= itemIndex) {
         inventory.clear(i);
       } else {
@@ -93,8 +94,8 @@ public class DimensionsPlayerMainGUI extends CreatePortalGUI {
 
     ArrayList<CustomPortal> portalList = Dimensions.getCustomPortalManager().getCustomPortals();
 
-    if (index <= 44) {
-      int itemIndex = (int) (index + MAX_ITEMS_PER_PAGE * page);
+    if (index >= 0 && index < MAX_ITEMS_PER_PAGE) {
+      int itemIndex = index + MAX_ITEMS_PER_PAGE * page;
       if (portalList.size() <= itemIndex) return;
 
       instance.selectedPortal = portalList.get(itemIndex);
@@ -110,7 +111,7 @@ public class DimensionsPlayerMainGUI extends CreatePortalGUI {
         open();
         break;
       case 50:
-        page = (int) Math.min(maxPage, page + 1);
+        page = Math.min(maxPage, page + 1);
         open();
         break;
 

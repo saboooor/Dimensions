@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPlayerGUIAction;
 import me.xxastaspastaxx.dimensions.builder.CreatePortalInstance;
+import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.gui.CreatePortalGUI;
 import me.xxastaspastaxx.dimensions.gui.DimensionsGUIType;
 import me.xxastaspastaxx.dimensions.gui.DimensionsGUIUtils;
@@ -16,7 +17,11 @@ import org.bukkit.inventory.ItemStack;
 
 public class DimensionsPlayerPortalGUI extends CreatePortalGUI {
 
-  private final float MAX_ITEMS_PER_PAGE = 20f;
+  // Four action columns on each of the five rows above navigation.
+  private static final int[] ACTION_SLOTS = {
+    5, 6, 7, 8, 14, 15, 16, 17, 23, 24, 25, 26, 32, 33, 34, 35, 41, 42, 43, 44
+  };
+  private CustomPortal displayedPortal;
 
   int page = 0;
   int maxPage = 0;
@@ -28,8 +33,7 @@ public class DimensionsPlayerPortalGUI extends CreatePortalGUI {
   @Override
   public Inventory createInventory() {
     Inventory inv =
-        Bukkit.createInventory(
-            p, 54, Component.text(instance.selectedPortal.getDisplayName(), NamedTextColor.GOLD));
+        Bukkit.createInventory(p, 54, Component.text("Portal details", NamedTextColor.GOLD));
 
     for (int i = 0; i < 6; i++) {
       inv.setItem(4 + (9 * i), DimensionsGUIUtils.BLACK_GLASS);
@@ -63,7 +67,9 @@ public class DimensionsPlayerPortalGUI extends CreatePortalGUI {
     ArrayList<DimensionsAddonPlayerGUIAction> actionList =
         instance.selectedPortal.getAddonPlayerGUIActions();
 
-    maxPage = (int) Math.floor(actionList.size() / MAX_ITEMS_PER_PAGE);
+    maxPage = Math.max(0, (actionList.size() - 1) / ACTION_SLOTS.length);
+    page = displayedPortal == instance.selectedPortal ? Math.min(page, maxPage) : 0;
+    displayedPortal = instance.selectedPortal;
     ItemStack[] contents = inventory.getContents();
     inventory =
         Bukkit.createInventory(
@@ -72,9 +78,9 @@ public class DimensionsPlayerPortalGUI extends CreatePortalGUI {
             Component.text(instance.selectedPortal.getDisplayName(), NamedTextColor.GOLD));
     inventory.setContents(contents);
 
-    for (int i = 0; i < MAX_ITEMS_PER_PAGE; i++) {
-      int itemIndex = (int) (MAX_ITEMS_PER_PAGE * page + i);
-      int posIndex = (int) (5 + ((i / 4) * 4) + Math.floor(i / 4) * 5);
+    for (int i = 0; i < ACTION_SLOTS.length; i++) {
+      int itemIndex = ACTION_SLOTS.length * page + i;
+      int posIndex = ACTION_SLOTS[i];
       if (actionList.size() <= itemIndex) {
         inventory.clear(posIndex);
       } else {
@@ -139,8 +145,9 @@ public class DimensionsPlayerPortalGUI extends CreatePortalGUI {
     ArrayList<DimensionsAddonPlayerGUIAction> actionList =
         instance.selectedPortal.getAddonPlayerGUIActions();
 
-    if (index >= 5 && (index - 5) % 9 < 4 && index <= 44) {
-      int itemIndex = (index - 18) + 27 * page;
+    for (int i = 0; i < ACTION_SLOTS.length; i++) {
+      if (ACTION_SLOTS[i] != index) continue;
+      int itemIndex = ACTION_SLOTS.length * page + i;
       if (actionList.size() <= itemIndex) return;
 
       if (actionList.get(itemIndex).execute(instance.getPlayer(), instance.selectedPortal)) {
@@ -158,7 +165,7 @@ public class DimensionsPlayerPortalGUI extends CreatePortalGUI {
         open();
         break;
       case 52:
-        page = (int) Math.min(maxPage, page + 1);
+        page = Math.min(maxPage, page + 1);
         open();
         break;
 

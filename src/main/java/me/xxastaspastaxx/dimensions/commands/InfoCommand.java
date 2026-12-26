@@ -2,6 +2,7 @@ package me.xxastaspastaxx.dimensions.commands;
 
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.settings.DimensionsSettings;
+import net.kyori.adventure.text.Component;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -20,13 +21,14 @@ public class InfoCommand extends DimensionsCommand {
   @Override
   public void execute(CommandSender sender, String[] args) {
 
-    if (DimensionsSettings.showPortalsToPlayers) {
-      Dimensions.getCreatePortalManager().handle((Player) sender);
+    if (DimensionsSettings.showPortalsToPlayers && sender instanceof Player player) {
+      Dimensions.getCreatePortalManager().handle(player);
     } else {
       sender.sendMessage(
           DimensionsSettings.getPrefix()
-              + "Version "
-              + Dimensions.getInstance().getPluginMeta().getVersion());
+              .append(
+                  Component.text(
+                      "Version " + Dimensions.getInstance().getPluginMeta().getVersion())));
     }
   }
 }
