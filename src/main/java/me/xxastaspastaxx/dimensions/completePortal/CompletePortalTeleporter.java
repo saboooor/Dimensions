@@ -1,11 +1,13 @@
 package me.xxastaspastaxx.dimensions.completePortal;
 
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.util.ArrayList;
 import java.util.List;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsDebbuger;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.DimensionsUtils;
+import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause;
 import me.xxastaspastaxx.dimensions.events.CustomPortalUseEvent;
 import me.xxastaspastaxx.dimensions.settings.DimensionsSettings;
@@ -84,313 +86,191 @@ class CompletePortalTeleporter {
         && (((Player) en).getGameMode() == GameMode.CREATIVE
             || ((Player) en).getGameMode() == GameMode.SPECTATOR)) delay = 0;
 
-    // Use the entity scheduler so the task runs on the correct region in Folia
-    portal.queue.put(
+    // Folia can retire an entity before scheduling. A null task must not reserve a queue slot.
+    final int delayTicks = delay;
+    portal.queue.computeIfAbsent(
         en,
-        DimensionsScheduler.runEntityDelayed(
+        entity ->
+            DimensionsScheduler.runEntityDelayed(
+                entity,
+                Dimensions.getInstance(),
+                () -> beginTeleport(portal, entity),
+                () -> portal.queue.remove(entity),
+                delayTicks));
+  }
+
+  private static void beginTeleport(CompletePortal portal, Entity en) {
+    ScheduledTask task = portal.queue.get(en);
+    if (task == null) return;
+    if (portal.brokenPortal) {
+      portal.queue.remove(en, task);
+      return;
+    }
+
+    try {
+      CustomPortalUseEvent event =
+          new CustomPortalUseEvent(portal, en, portal.getDestinationPortal(false, null, null));
+      Bukkit.getPluginManager().callEvent(event);
+      boolean disabled = portal.tags.remove("disableTP") != null;
+      if (event.isCancelled() || disabled) {
+        if (DimensionsSettings.enableDebugLogging) {
+          Bukkit.getLogger()
+              .info("[Dimensions-Debug] Portal teleport cancelled for " + en.getName());
+        }
+        // Do not fire the event on every update while the entity remains inside.
+        portal.queue.computeIfPresent(
             en,
-            Dimensions.getInstance(),
-            () -> {
-              if (portal.brokenPortal) {
+            (entity, current) -> {
+              if (current != task) return current;
+              portal.pushToHold(entity);
+              return null;
+            });
+        return;
+      }
+
+      CompletePortal destination = event.getDestinationPortal();
+      Location target =
+          destination == null ? portal.getDestinationLocation(null, null) : destination.getCenter();
+      target
+          .getWorld()
+          .getChunkAtAsync(target)
+          .thenAccept(
+              chunk -> {
+                if (chunk == null) {
+                  portal.queue.remove(en, task);
+                  return;
+                }
+                DimensionsScheduler.run(
+                    Dimensions.getInstance(),
+                    target,
+                    () -> finishLoading(portal, en, task, destination, target));
+              })
+          .exceptionally(
+              error -> {
+                portal.queue.remove(en, task);
+                logFailure(error);
+                return null;
+              });
+    } catch (RuntimeException error) {
+      portal.queue.remove(en, task);
+      throw error;
+    }
+  }
+
+  private static void finishLoading(
+      CompletePortal portal,
+      Entity en,
+      ScheduledTask task,
+      CompletePortal destination,
+      Location target) {
+    // A player may have left and re-entered while the destination chunk was loading.
+    if (portal.queue.get(en) != task) return;
+    try {
+      if (portal.brokenPortal) {
+        portal.queue.remove(en, task);
+        return;
+      }
+      CompletePortal exit = destination != null ? destination : createExit(portal, target);
+      if (exit == null || exit.brokenPortal) {
+        portal.queue.remove(en, task);
+        return;
+      }
+
+      Location arrival = exit.getCenter();
+      arrival.setY(exit.getPortalGeometry().getInsideMin().getY());
+      EntityType transformation = portal.customPortal.getEntityTransformation(en.getType());
+      if (transformation != null) {
+        Location current = en.getLocation();
+        arrival.setYaw(current.getYaw());
+        arrival.setPitch(current.getPitch());
+        Entity replacement = arrival.getWorld().spawnEntity(arrival, transformation);
+        try {
+          DimensionsUtils.cloneEntity(en, replacement);
+        } catch (RuntimeException error) {
+          replacement.remove();
+          throw error;
+        }
+        exit.pushToHold(replacement);
+        en.remove();
+        portal.queue.remove(en, task);
+        playTravelSound(portal, arrival);
+        return;
+      }
+
+      Runnable teleport = () -> teleport(portal, en, task, exit, arrival);
+      if (Bukkit.isOwnedByCurrentRegion(en)) {
+        teleport.run();
+      } else {
+        Runnable retired = () -> portal.queue.remove(en, task);
+        if (DimensionsScheduler.runEntityDelayed(en, Dimensions.getInstance(), teleport, retired, 1)
+            == null) retired.run();
+      }
+    } catch (RuntimeException error) {
+      portal.queue.remove(en, task);
+      throw error;
+    }
+  }
+
+  private static CompletePortal createExit(CompletePortal portal, Location target) {
+    if (portal.customPortal.canBuildExitPortal()) {
+      return portal.getDestinationPortal(true, null, null);
+    }
+    CompletePortal exit =
+        new CompletePortal(
+            portal.customPortal,
+            target.getWorld(),
+            portal.portalGeometry.createGeometry(target.toVector(), target.toVector()));
+    Block floor = exit.getCenter().getBlock().getRelative(BlockFace.DOWN);
+    if (!floor.getType().isSolid()) floor.setType(portal.customPortal.getOutsideMaterial());
+    return exit;
+  }
+
+  private static void teleport(
+      CompletePortal portal, Entity en, ScheduledTask task, CompletePortal exit, Location arrival) {
+    if (portal.queue.get(en) != task) return;
+    if (portal.brokenPortal || exit.brokenPortal || !en.isValid()) {
+      portal.queue.remove(en, task);
+      return;
+    }
+    Location current = en.getLocation();
+    arrival.setYaw(current.getYaw());
+    arrival.setPitch(current.getPitch());
+
+    // Reserve the arrival before teleportAsync fires movement events. Only undo our own hold.
+    Object reservation = new Object();
+    exit.hold.putIfAbsent(en, reservation);
+    try {
+      en.teleportAsync(arrival)
+          .whenComplete(
+              (success, error) -> {
+                portal.queue.remove(en, task);
+                if (error != null || !Boolean.TRUE.equals(success)) {
+                  exit.hold.remove(en, reservation);
+                  if (error != null) logFailure(error);
+                  return;
+                }
                 if (DimensionsSettings.enableDebugLogging) {
-                  Bukkit.getLogger()
-                      .info("[Dimensions-Debug] Teleport task aborted: portal is broken");
+                  Bukkit.getLogger().info("[Dimensions-Debug] Teleport completed to " + arrival);
                 }
-                return;
-              }
-              if (DimensionsSettings.enableDebugLogging && en instanceof Player) {
-                Bukkit.getLogger()
-                    .info("[Dimensions-Debug] Teleport task executing for player " + en.getName());
-              }
-              CustomPortalUseEvent useEvent =
-                  new CustomPortalUseEvent(
-                      portal, en, portal.getDestinationPortal(false, null, null));
-              Bukkit.getPluginManager().callEvent(useEvent);
+                playTravelSound(portal, arrival);
+              });
+    } catch (RuntimeException error) {
+      exit.hold.remove(en, reservation);
+      portal.queue.remove(en, task);
+      throw error;
+    }
+  }
 
-              if (useEvent.isCancelled()) {
-                if (DimensionsSettings.enableDebugLogging && en instanceof Player) {
-                  Bukkit.getLogger()
-                      .info(
-                          "[Dimensions-Debug] Teleport task cancelled by CustomPortalUseEvent for"
-                              + " player "
-                              + en.getName());
-                }
-                return;
-              }
+  private static void playTravelSound(CompletePortal portal, Location arrival) {
+    Object sound = DimensionsAddon.getOption(portal, "travelSound");
+    DimensionsUtils.playPortalSound(
+        arrival, sound, org.bukkit.Sound.BLOCK_PORTAL_TRAVEL, 1.0f, 1.0f);
+  }
 
-              if (portal.tags.containsKey("disableTP")) {
-                portal.tags.remove("disableTP");
-                DimensionsDebbuger.DEBUG.print("DISABLE");
-                if (DimensionsSettings.enableDebugLogging && en instanceof Player) {
-                  Bukkit.getLogger()
-                      .info(
-                          "[Dimensions-Debug] Teleport task aborted: disableTP tag present for"
-                              + " player "
-                              + en.getName());
-                }
-                return;
-              }
-
-              CompletePortal destination = useEvent.getDestinationPortal();
-              if (destination != null) {
-                if (DimensionsSettings.enableDebugLogging && en instanceof Player) {
-                  Bukkit.getLogger()
-                      .info(
-                          "[Dimensions-Debug] Destination portal found at "
-                              + destination.getCenter()
-                              + ". Loading chunk asynchronously...");
-                }
-                // Destination portal exists. We load the destination chunk asynchronously first
-                Location destLoc = destination.getCenter();
-                destLoc
-                    .getWorld()
-                    .getChunkAtAsync(destLoc)
-                    .thenAccept(
-                        chunk -> {
-                          DimensionsScheduler.run(
-                              Dimensions.getInstance(),
-                              destLoc,
-                              () -> {
-                                if (portal.brokenPortal) return;
-                                Location teleportLocation = destination.getCenter().clone();
-                                teleportLocation.setY(
-                                    destination.getPortalGeometry().getInsideMin().getY());
-                                teleportLocation.setYaw(en.getLocation().getYaw());
-                                teleportLocation.setPitch(en.getLocation().getPitch());
-
-                                EntityType trasnformation =
-                                    portal.customPortal.getEntityTransformation(en.getType());
-                                if (trasnformation == null) {
-                                  if (DimensionsSettings.enableDebugLogging
-                                      && en instanceof Player) {
-                                    Bukkit.getLogger()
-                                        .info(
-                                            "[Dimensions-Debug] Teleporting player "
-                                                + en.getName()
-                                                + " to "
-                                                + teleportLocation);
-                                  }
-                                  destination.pushToHold(en);
-                                  en.teleportAsync(teleportLocation)
-                                      .thenRun(
-                                          () -> {
-                                            Object soundOpt =
-                                                me.xxastaspastaxx.dimensions.addons.DimensionsAddon
-                                                    .getOption(portal, "travelSound");
-                                            me.xxastaspastaxx.dimensions.DimensionsUtils
-                                                .playPortalSound(
-                                                    teleportLocation,
-                                                    soundOpt,
-                                                    org.bukkit.Sound.BLOCK_PORTAL_TRAVEL,
-                                                    1.0f,
-                                                    1.0f);
-
-                                            if (DimensionsSettings.enableDebugLogging
-                                                && en instanceof Player) {
-                                              Bukkit.getLogger()
-                                                  .info(
-                                                      "[Dimensions-Debug] Teleport completed for"
-                                                          + " player "
-                                                          + en.getName()
-                                                          + ", removing from origin hold");
-                                            }
-                                            if (Bukkit.isOwnedByCurrentRegion(portal.getCenter())) {
-                                              portal.removeFromHold(en);
-                                            } else {
-                                              DimensionsScheduler.run(
-                                                  Dimensions.getInstance(),
-                                                  portal.getCenter(),
-                                                  () -> portal.removeFromHold(en));
-                                            }
-                                          });
-                                } else {
-                                  if (DimensionsSettings.enableDebugLogging
-                                      && en instanceof Player) {
-                                    Bukkit.getLogger()
-                                        .info(
-                                            "[Dimensions-Debug] Spawning transformed entity for"
-                                                + " player "
-                                                + en.getName()
-                                                + " at "
-                                                + teleportLocation);
-                                  }
-                                  Entity newEn =
-                                      teleportLocation
-                                          .getWorld()
-                                          .spawnEntity(teleportLocation, trasnformation);
-
-                                  DimensionsUtils.cloneEntity(en, newEn);
-                                  destination.pushToHold(newEn);
-
-                                  Object soundOpt =
-                                      me.xxastaspastaxx.dimensions.addons.DimensionsAddon.getOption(
-                                          portal, "travelSound");
-                                  me.xxastaspastaxx.dimensions.DimensionsUtils.playPortalSound(
-                                      teleportLocation,
-                                      soundOpt,
-                                      org.bukkit.Sound.BLOCK_PORTAL_TRAVEL,
-                                      1.0f,
-                                      1.0f);
-
-                                  en.remove();
-                                  portal.removeFromHold(en);
-                                }
-                              });
-                        });
-              } else {
-                if (DimensionsSettings.enableDebugLogging && en instanceof Player) {
-                  Bukkit.getLogger()
-                      .info(
-                          "[Dimensions-Debug] Destination portal not found. Calculating exit"
-                              + " location and loading chunk asynchronously...");
-                }
-                // Destination portal does not exist. We must load the target chunk asynchronously
-                // first,
-                // then run the portal building and teleportation on the destination region thread.
-                Location destLoc = portal.getDestinationLocation(null, null);
-                destLoc
-                    .getWorld()
-                    .getChunkAtAsync(destLoc)
-                    .thenAccept(
-                        chunk -> {
-                          DimensionsScheduler.run(
-                              Dimensions.getInstance(),
-                              destLoc,
-                              () -> {
-                                if (portal.brokenPortal) return;
-
-                                CompletePortal finalDestination = null;
-                                if (portal.customPortal.canBuildExitPortal()) {
-                                  finalDestination = portal.getDestinationPortal(true, null, null);
-                                } else {
-                                  Location destLocation = portal.getDestinationLocation(null, null);
-                                  finalDestination =
-                                      new CompletePortal(
-                                          portal.customPortal,
-                                          destLocation.getWorld(),
-                                          portal.portalGeometry.createGeometry(
-                                              destLocation.toVector(), destLocation.toVector()));
-
-                                  Block b =
-                                      finalDestination
-                                          .getCenter()
-                                          .getBlock()
-                                          .getRelative(BlockFace.DOWN);
-                                  if (!b.getType().isSolid())
-                                    b.setType(portal.customPortal.getOutsideMaterial());
-                                }
-
-                                if (finalDestination == null) {
-                                  if (DimensionsSettings.enableDebugLogging
-                                      && en instanceof Player) {
-                                    Bukkit.getLogger()
-                                        .info(
-                                            "[Dimensions-Debug] Failed to build or locate final"
-                                                + " destination portal for player "
-                                                + en.getName());
-                                  }
-                                  portal.removeFromHold(en);
-                                  return;
-                                }
-
-                                Location teleportLocation = finalDestination.getCenter().clone();
-                                teleportLocation.setY(
-                                    finalDestination.getPortalGeometry().getInsideMin().getY());
-                                teleportLocation.setYaw(en.getLocation().getYaw());
-                                teleportLocation.setPitch(en.getLocation().getPitch());
-
-                                EntityType trasnformation =
-                                    portal.customPortal.getEntityTransformation(en.getType());
-                                if (trasnformation == null) {
-                                  if (DimensionsSettings.enableDebugLogging
-                                      && en instanceof Player) {
-                                    Bukkit.getLogger()
-                                        .info(
-                                            "[Dimensions-Debug] Teleporting player "
-                                                + en.getName()
-                                                + " to new exit portal at "
-                                                + teleportLocation);
-                                  }
-                                  finalDestination.pushToHold(en);
-                                  en.teleportAsync(teleportLocation)
-                                      .thenRun(
-                                          () -> {
-                                            Object soundOpt =
-                                                me.xxastaspastaxx.dimensions.addons.DimensionsAddon
-                                                    .getOption(portal, "travelSound");
-                                            me.xxastaspastaxx.dimensions.DimensionsUtils
-                                                .playPortalSound(
-                                                    teleportLocation,
-                                                    soundOpt,
-                                                    org.bukkit.Sound.BLOCK_PORTAL_TRAVEL,
-                                                    1.0f,
-                                                    1.0f);
-
-                                            if (DimensionsSettings.enableDebugLogging
-                                                && en instanceof Player) {
-                                              Bukkit.getLogger()
-                                                  .info(
-                                                      "[Dimensions-Debug] Teleport completed to new"
-                                                          + " exit portal for player "
-                                                          + en.getName()
-                                                          + ", removing from origin hold");
-                                            }
-                                            if (Bukkit.isOwnedByCurrentRegion(portal.getCenter())) {
-                                              portal.removeFromHold(en);
-                                            } else {
-                                              DimensionsScheduler.run(
-                                                  Dimensions.getInstance(),
-                                                  portal.getCenter(),
-                                                  () -> portal.removeFromHold(en));
-                                            }
-                                          });
-                                } else {
-                                  if (DimensionsSettings.enableDebugLogging
-                                      && en instanceof Player) {
-                                    Bukkit.getLogger()
-                                        .info(
-                                            "[Dimensions-Debug] Spawning transformed entity for"
-                                                + " player "
-                                                + en.getName()
-                                                + " at new exit portal "
-                                                + teleportLocation);
-                                  }
-                                  Entity newEn =
-                                      teleportLocation
-                                          .getWorld()
-                                          .spawnEntity(teleportLocation, trasnformation);
-
-                                  DimensionsUtils.cloneEntity(en, newEn);
-                                  finalDestination.pushToHold(newEn);
-
-                                  Object soundOpt =
-                                      me.xxastaspastaxx.dimensions.addons.DimensionsAddon.getOption(
-                                          portal, "travelSound");
-                                  me.xxastaspastaxx.dimensions.DimensionsUtils.playPortalSound(
-                                      teleportLocation,
-                                      soundOpt,
-                                      org.bukkit.Sound.BLOCK_PORTAL_TRAVEL,
-                                      1.0f,
-                                      1.0f);
-
-                                  en.remove();
-                                  portal.removeFromHold(en);
-                                }
-                              });
-                        });
-              }
-            },
-            () -> {
-              if (DimensionsSettings.enableDebugLogging && en instanceof Player) {
-                Bukkit.getLogger()
-                    .info(
-                        "[Dimensions-Debug] Teleport task retired (entity removed or unticked) for"
-                            + " player "
-                            + en.getName());
-              }
-              portal.removeFromHold(en);
-            },
-            delay));
+  private static void logFailure(Throwable error) {
+    Dimensions.getInstance()
+        .getLogger()
+        .log(java.util.logging.Level.WARNING, "Portal teleport failed", error);
   }
 
   public static Location getDestinationLocation(
