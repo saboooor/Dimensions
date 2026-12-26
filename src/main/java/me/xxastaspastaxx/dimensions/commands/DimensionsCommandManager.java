@@ -6,6 +6,7 @@ import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.settings.DimensionsSettings;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -76,11 +77,18 @@ public class DimensionsCommandManager implements CommandExecutor, TabCompleter {
             true));
     commands.add(new PortalsCommand("portals", "", new String[0], "Show all portals", "", true));
 
-    org.bukkit.Bukkit.getCommandMap()
-        .register(
-            "dimensions",
-            new DimensionsBukkitCommand(
-                "dimensions", "Main command", "/<command>", List.of("dim"), this));
+    // Paper retains the original command and aliases on a duplicate registration.
+    // Reuse our namespaced entry so both execution and completion see the new registry.
+    var commandMap = Bukkit.getCommandMap();
+    if (commandMap.getCommand("dimensions:dimensions")
+        instanceof DimensionsBukkitCommand existing) {
+      existing.manager = this;
+    } else {
+      commandMap.register(
+          "dimensions",
+          new DimensionsBukkitCommand(
+              "dimensions", "Main command", "/<command>", List.of("dim"), this));
+    }
   }
 
   /** Check if the command is registered and execute it */
@@ -196,7 +204,7 @@ public class DimensionsCommandManager implements CommandExecutor, TabCompleter {
   }
 
   private static class DimensionsBukkitCommand extends Command {
-    private final DimensionsCommandManager manager;
+    private volatile DimensionsCommandManager manager;
 
     protected DimensionsBukkitCommand(
         String name,
