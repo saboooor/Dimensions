@@ -6,6 +6,7 @@ import { getSessionUser, isAdmin } from '../../util/auth';
 import { Session } from '@auth/qwik';
 import Plus from 'lucide-icons-qwik/icons/Plus';
 import Grid3x3 from 'lucide-icons-qwik/icons/Grid';
+import { PortalSearch } from './components/PortalSearch';
 import ChevronDown from 'lucide-icons-qwik/icons/ChevronDown';
 import { Toggle } from '@luminescent/ui-qwik';
 import { PortalCard } from './components/PortalCard';
@@ -239,6 +240,9 @@ export default component$(() => {
               Browse, search, and download portal configurations created by the
               community
             </p>
+            <div class="mt-4">
+              <PortalSearch showAll={state.showAll} />
+            </div>
           </div>
 
           <div class="flex items-center gap-4">
