@@ -9,7 +9,9 @@ description: Configuring portals
 
 #### Enable | default: true
 
-Toggle the portal
+Set `Enable: false` and run `/dim reload` to disable this portal type.
+Existing locations, links and tags stay in the save file. Set `Enable: true`
+and reload to restore portals whose frames are still intact.
 
 #### DisplayName | default: Unnamed
 
