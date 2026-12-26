@@ -62,3 +62,15 @@ Delay before teleporting players
 #### Options.EnableParticles | default: true
 
 Emit particles from portals
+
+#### Entities.Spawning.Delay
+
+Use a single delay or a range. Bare numbers keep their original millisecond meaning.
+The suffixes `ms`, `s` and `t` specify milliseconds, seconds and server ticks.
+
+- `5000`, `5000ms`, `5s` and `100t` all schedule a five-second delay at 20 ticks per second.
+- `5s-10s` and `5-10s` both set a range from five to ten seconds.
+- `0` disables the spawn task, even when `Entities.Spawning.List` has entries.
+
+The plugin chooses the initial delay and repeating period from the configured range
+when it starts the task. Positive delays shorter than one tick use one tick.

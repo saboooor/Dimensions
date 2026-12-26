@@ -64,8 +64,7 @@ public class CustomPortal {
   private boolean enableMobsTeleport;
 
   private HashMap<EntityType, EntityType> entityTransformationList;
-  private int spawnDelayMin;
-  private int spawnDelayMax;
+  private final SpawnDelay spawnDelay;
   private HashMap<EntityType, Integer> entitySpawnList;
 
   private ArrayList<DimensionsAddonPlayerGUIAction> playerGUIActions =
@@ -164,8 +163,7 @@ public class CustomPortal {
     this.enableEntitiesTeleport = enableEntitiesTeleport;
     this.enableMobsTeleport = enableMobsTeleport;
     this.entityTransformationList = entityTransformationList;
-    this.spawnDelayMin = spawnDelayMin;
-    this.spawnDelayMax = spawnDelayMax;
+    this.spawnDelay = new SpawnDelay(spawnDelayMin, spawnDelayMax);
     this.entitySpawnList = entitySpawnList;
     this.opacity = opacity;
   }
@@ -306,11 +304,11 @@ public class CustomPortal {
   }
 
   public int getMinSpawnTime() {
-    return spawnDelayMin;
+    return spawnDelay.minMillis();
   }
 
   public int getMaxSpawnTime() {
-    return spawnDelayMax;
+    return spawnDelay.maxMillis();
   }
 
   public HashMap<EntityType, EntityType> getEntityTransformationList() {
@@ -318,11 +316,11 @@ public class CustomPortal {
   }
 
   public int getSpawnDelayMin() {
-    return spawnDelayMin;
+    return spawnDelay.minMillis();
   }
 
   public int getSpawnDelayMax() {
-    return spawnDelayMax;
+    return spawnDelay.maxMillis();
   }
 
   public HashMap<EntityType, Integer> getEntitySpawnList() {
@@ -385,12 +383,12 @@ public class CustomPortal {
 
   /** Get if the portal spawns entities */
   public boolean canSpawnEntities() {
-    return !entitySpawnList.isEmpty();
+    return !entitySpawnList.isEmpty() && spawnDelay.maxMillis() > 0;
   }
 
-  /** Get a random spawn delay for the spawn task */
+  /** Get the spawn delay in server ticks. Zero disables the spawn task. */
   public int getSpawnDelay() {
-    return DimensionsUtils.getRandom(spawnDelayMin, spawnDelayMax) / 50;
+    return spawnDelay.nextTicks();
   }
 
   /**
