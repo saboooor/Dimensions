@@ -6,11 +6,12 @@ import type { PortalCardData } from '../index';
 interface PortalCardProps {
   portal: PortalCardData;
   isLoggedIn: boolean;
+  likePending?: boolean;
   onLike$: QRL<(portalId: number) => void>;
 }
 
 export const PortalCard = component$<PortalCardProps>(
-  ({ portal, isLoggedIn, onLike$ }) => {
+  ({ portal, isLoggedIn, likePending, onLike$ }) => {
     return (
       <div class="group flex flex-col justify-between rounded-2xl border border-gray-900 bg-gray-900/30 p-4 shadow-md transition-all hover:border-gray-800">
         <div class="flex flex-col gap-3">
@@ -54,7 +55,9 @@ export const PortalCard = component$<PortalCardProps>(
             </div>
             <button
               onClick$={() => onLike$(portal.id)}
-              disabled={!isLoggedIn}
+              disabled={!isLoggedIn || likePending}
+              aria-pressed={portal.isLiked}
+              aria-label={portal.isLiked ? 'Unlike portal' : 'Like portal'}
               class={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all ${
                 portal.isLiked
                   ? 'border-red-900/30 bg-red-950/20 text-red-500'

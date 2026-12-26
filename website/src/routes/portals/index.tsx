@@ -4,6 +4,7 @@ import { eq, or, desc } from 'drizzle-orm';
 import { getDB, userPortals, users } from '../../util/db';
 import { getSessionUser, isAdmin } from '../../util/auth';
 import { Session } from '@auth/qwik';
+import { togglePortalLike } from './likes';
 import Plus from 'lucide-icons-qwik/icons/Plus';
 import Grid3x3 from 'lucide-icons-qwik/icons/Grid';
 import ChevronDown from 'lucide-icons-qwik/icons/ChevronDown';
@@ -106,37 +107,20 @@ export const useToggleLikeAction = routeAction$(
     const db = getDB();
 
     try {
-      const portal = await db.query.userPortals.findFirst({
-        where: eq(userPortals.id, portalId),
-      });
-
-      if (!portal) return { success: false, message: 'Portal not found.' };
-
-      let likedList: (string | number)[] = [];
-      try {
-        likedList = JSON.parse(portal.liked);
-      } catch {
-        likedList = [];
-      }
-
-      const strLikedList = likedList.map(String);
-      const userIndex = strLikedList.indexOf(session?.user?.id);
-      if (userIndex > -1) {
-        likedList.splice(userIndex, 1); // Unlike
-      } else {
-        likedList.push(session?.user?.id); // Like
-      }
-
-      await db
-        .update(userPortals)
-        .set({ liked: JSON.stringify(likedList) })
-        .where(eq(userPortals.id, portalId));
-
-      return {
-        success: true,
-        isLiked: userIndex === -1,
-        likesCount: likedList.length,
-      };
+      const viewer = await db
+        .select({ rank: users.rank })
+        .from(users)
+        .where(eq(users.id, session.user.id))
+        .get();
+      if (!viewer) return { success: false, message: 'Must be logged in.' };
+      const result = await togglePortalLike(
+        db,
+        portalId,
+        session.user.id,
+        isAdmin(viewer)
+      );
+      if (!result) return { success: false, message: 'Portal not found.' };
+      return { success: true, ...result };
     } catch (err) {
       console.error('Toggle like error:', err);
       return { success: false, message: 'Failed to update like.' };
@@ -157,6 +141,7 @@ export default component$(() => {
     hasMore: initialData.value.hasMore,
     loading: false,
     showAll: false,
+    likeError: '',
   });
 
   const loadMore = $(async () => {
@@ -204,21 +189,22 @@ export default component$(() => {
   });
 
   const handleLike = $(async (portalId: number) => {
-    if (!initialData.value.isLoggedIn) return;
+    if (!initialData.value.isLoggedIn || toggleLikeAction.isRunning) return;
 
-    state.portals = state.portals.map((p) => {
-      if (p.id === portalId) {
-        const nextIsLiked = !p.isLiked;
-        return {
-          ...p,
-          isLiked: nextIsLiked,
-          likesCount: nextIsLiked ? p.likesCount + 1 : p.likesCount - 1,
-        };
+    state.likeError = '';
+    try {
+      const { value } = await toggleLikeAction.submit({ portalId });
+      const { isLiked, likesCount } = value;
+      if (!value.success || isLiked === undefined || likesCount === undefined) {
+        state.likeError = value.message || 'Failed to update like.';
+        return;
       }
-      return p;
-    });
-
-    await toggleLikeAction.submit({ portalId });
+      state.portals = state.portals.map((portal) =>
+        portal.id === portalId ? { ...portal, isLiked, likesCount } : portal
+      );
+    } catch {
+      state.likeError = 'Failed to update like. Please try again.';
+    }
   });
 
   return (
@@ -262,6 +248,12 @@ export default component$(() => {
           </div>
         </div>
 
+        {state.likeError && (
+          <p role="alert" class="text-sm text-red-400">
+            {state.likeError}
+          </p>
+        )}
+
         {/* Portals Grid */}
         {state.portals.length === 0 ? (
           <div class="rounded-2xl border border-gray-900 bg-gray-950/40 p-12 text-center text-gray-500">
@@ -275,6 +267,7 @@ export default component$(() => {
                 key={portal.id}
                 portal={portal}
                 isLoggedIn={initialData.value.isLoggedIn}
+                likePending={toggleLikeAction.isRunning}
                 onLike$={handleLike}
               />
             ))}
