@@ -10,6 +10,7 @@ export default extendConfig(baseConfig, () => {
         input: ["src/entry.cloudflare-pages.tsx", "@qwik-router-config"],
       },
     },
-    plugins: [cloudflarePagesAdapter()],
+    // Every page uses the session-aware layout. There are no routes to prerender.
+    plugins: [cloudflarePagesAdapter({ ssg: null })],
   };
 });
