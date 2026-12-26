@@ -164,6 +164,7 @@ public class Dimensions extends JavaPlugin {
   public void onDisable() {
 
     addonsManager.onDisable();
+    if (createPortalManager != null) createPortalManager.cancel();
     completePortalManager.save(false);
   }
 
