@@ -7,9 +7,6 @@ group = "me.xxastaspastaxx"
 version = "4.0.3"
 
 java {
-    toolchain {
-        languageVersion.set(JavaLanguageVersion.of(21))
-    }
     withSourcesJar()
 }
 
@@ -22,7 +19,13 @@ dependencies {
 
 allprojects {
     apply(plugin = "com.diffplug.spotless")
-    
+
+    pluginManager.withPlugin("java") {
+        java {
+            toolchain.languageVersion.set(JavaLanguageVersion.of(21))
+        }
+    }
+
     repositories {
         mavenCentral()
         maven {
