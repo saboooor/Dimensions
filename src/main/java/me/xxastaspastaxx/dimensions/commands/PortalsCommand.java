@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Scanner;
 import me.xxastaspastaxx.dimensions.Dimensions;
+import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalLoader;
 import me.xxastaspastaxx.dimensions.settings.DimensionsSettings;
@@ -33,6 +34,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
@@ -122,18 +124,40 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
     mainInventory.setItem(5, browsePortals);
   }
 
-  private void updatePortalsMenu(Player p, int page) {
+  static final class LocalPage implements InventoryHolder {
+    static final int SIZE = 45;
+    private final int page;
+    private final int lastPage;
+    private final Inventory inventory;
+
+    LocalPage(int requested, int portalCount) {
+      lastPage = Math.max(0, (portalCount - 1) / SIZE);
+      page = Math.clamp(requested, 0, lastPage);
+      inventory =
+          Bukkit.createInventory(
+              this, 54, Component.text("My portals | Page " + (page + 1) + "/" + (lastPage + 1)));
+    }
+
+    @Override
+    public Inventory getInventory() {
+      return inventory;
+    }
+
+    int target(int slot) {
+      return switch (slot) {
+        case 45 -> Math.max(0, page - 1);
+        case 53 -> Math.min(lastPage, page + 1);
+        default -> page;
+      };
+    }
+  }
+
+  private void updatePortalsMenu(Player p, int requested) {
     ArrayList<CustomPortal> portals = Dimensions.getCustomPortalManager().getCustomPortals();
-
-    Inventory inv =
-        Bukkit.createInventory(
-            null,
-            54,
-            Component.text(
-                "My portals | Page " + (page + 1) + "/" + ((int) Math.ceil(portals.size() / 45f))));
-
-    for (int i = page * 45; i < (page + 1) * 45; i++) {
-      if (i >= portals.size()) break;
+    var local = new LocalPage(requested, portals.size());
+    Inventory inv = local.getInventory();
+    int first = local.page * LocalPage.SIZE;
+    for (int i = first; i < portals.size() && i - first < LocalPage.SIZE; i++) {
       CustomPortal portal = portals.get(i);
       ItemStack portalItem = new ItemStack(portal.getOutsideMaterial());
       ItemMeta itemMeta = portalItem.getItemMeta();
@@ -154,26 +178,17 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
 
     for (int i = 46; i <= 52; i++) inv.setItem(i, decor);
 
-    ItemStack goBack = new ItemStack(page == 0 ? Material.BARRIER : Material.ARROW);
-    ItemMeta goBackMeta = goBack.getItemMeta();
-    goBackMeta.displayName(Component.text("Previous page", NamedTextColor.GOLD));
-    goBackMeta.lore(
-        Arrays.asList(
-            Component.text("Go to page " + ((int) Math.max(1, page)), NamedTextColor.GRAY)));
-    goBack.setItemMeta(goBackMeta);
-    inv.setItem(45, goBack);
-
-    ItemStack goMprosta =
-        new ItemStack((page + 1) * 45 >= portals.size() ? Material.BARRIER : Material.ARROW);
-    ItemMeta goMprostaMeta = goBack.getItemMeta();
-    goMprostaMeta.displayName(Component.text("Next page", NamedTextColor.GOLD));
-    goMprostaMeta.lore(
-        Arrays.asList(
-            Component.text(
-                "Go to page " + ((int) Math.min(Math.ceil(portals.size() / 45f), page + 2)),
-                NamedTextColor.GRAY)));
-    goMprosta.setItemMeta(goMprostaMeta);
-    inv.setItem(53, goMprosta);
+    for (int slot : new int[] {45, 53}) {
+      int target = local.target(slot);
+      ItemStack button = new ItemStack(target == local.page ? Material.BARRIER : Material.ARROW);
+      ItemMeta meta = button.getItemMeta();
+      meta.displayName(
+          Component.text(slot == 45 ? "Previous page" : "Next page", NamedTextColor.GOLD));
+      if (target != local.page)
+        meta.lore(Arrays.asList(Component.text("Go to page " + (target + 1), NamedTextColor.GRAY)));
+      button.setItemMeta(meta);
+      inv.setItem(slot, button);
+    }
 
     portalsInventory.put(p, inv);
     p.openInventory(inv);
@@ -290,15 +305,28 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
     } else if (portalsInventory.containsKey(p)
         && e.getInventory().equals(portalsInventory.get(p))) {
       e.setCancelled(true);
-      if (e.getClickedInventory() != e.getInventory()) return;
-      String name =
-          PlainTextComponentSerializer.plainText().serialize(item.getItemMeta().displayName());
-      if (name.equalsIgnoreCase(" ") || name.isEmpty()) {
+      Inventory current = e.getInventory();
+      if (!(current.getHolder() instanceof LocalPage local)) return;
+      int slot = e.getRawSlot();
+      if (slot < 0 || slot >= current.getSize()) return;
+      if (slot >= LocalPage.SIZE) {
+        int target = local.target(slot);
+        if (target != local.page)
+          DimensionsScheduler.runEntityDelayed(
+              p,
+              Dimensions.getInstance(),
+              () -> {
+                if (current.equals(p.getOpenInventory().getTopInventory()))
+                  updatePortalsMenu(p, target);
+              },
+              null,
+              1);
         return;
-      } else if (name.equals("Previous page") || name.equals("Next page")) {
-        String lore =
-            PlainTextComponentSerializer.plainText().serialize(item.getItemMeta().lore().get(0));
-        updatePortalsMenu(p, Integer.parseInt(lore.substring(11)) - 1);
+      }
+      var displayName = item.getItemMeta().displayName();
+      if (displayName == null) return;
+      String name = PlainTextComponentSerializer.plainText().serialize(displayName);
+      if (name.isBlank()) {
         return;
       } else {
         CustomPortal portal = Dimensions.getCustomPortalManager().getCustomPortal(name);
