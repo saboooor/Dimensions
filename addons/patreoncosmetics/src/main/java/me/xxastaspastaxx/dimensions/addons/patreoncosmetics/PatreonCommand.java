@@ -59,7 +59,8 @@ public class PatreonCommand extends DimensionsCommand {
             .append(Component.newline())
             .append(Component.text("Supporter: ", NamedTextColor.GRAY));
 
-    if (main.getUsers().containsKey(p.getUniqueId())) {
+    var effects = main.effectsFor(p.getUniqueId());
+    if (effects != null) {
       builder.append(Component.text("true", NamedTextColor.GREEN));
     } else {
       builder.append(Component.text("false", NamedTextColor.RED));
@@ -67,12 +68,10 @@ public class PatreonCommand extends DimensionsCommand {
     builder.append(Component.newline());
     builder.append(Component.text("Effects:\n", NamedTextColor.GRAY));
 
-    if (main.getUsers().containsKey(p.getUniqueId())) {
-      for (String s : main.getUsers().get(p.getUniqueId()).keySet()) {
+    if (effects != null) {
+      for (String s : effects.keySet()) {
         builder.append(
-            Component.text(
-                "  " + s + ": " + main.getUsers().get(p.getUniqueId()).get(s) + "\n",
-                NamedTextColor.GREEN));
+            Component.text("  " + s + ": " + effects.get(s) + "\n", NamedTextColor.GREEN));
       }
     } else {
       builder.append(Component.text("  No active effects", NamedTextColor.RED));

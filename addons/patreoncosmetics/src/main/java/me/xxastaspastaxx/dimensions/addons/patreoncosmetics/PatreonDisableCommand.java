@@ -28,12 +28,10 @@ public class PatreonDisableCommand extends DimensionsCommand {
 
     if (!(sender instanceof Player)) return;
 
-    main.getUsers().remove(((Player) sender).getUniqueId());
+    main.disableEffects(((Player) sender).getUniqueId());
     sender.sendMessage(
         DimensionsSettings.getPrefix()
             .append(
-                Component.text(
-                    "Succesfully disabled portal effects for the current session.",
-                    NamedTextColor.GREEN)));
+                Component.text("Portal effects disabled for this session.", NamedTextColor.GREEN)));
   }
 }
