@@ -305,11 +305,16 @@ public class CompletePortalManager {
   }
 
   public void save(boolean destroy) {
-    this.loader.save(completePortals, destroy);
+    synchronized (loader) {
+      loader.save(completePortals, destroy);
+      if (destroy) loader.cancelPendingRestores();
+    }
   }
 
   /** Load the portals */
   public void loadAll() {
-    loader.loadAll();
+    synchronized (loader) {
+      loader.loadAll();
+    }
   }
 }
