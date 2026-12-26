@@ -1,8 +1,8 @@
 package me.xxastaspastaxx.dimensions.commands;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
@@ -13,6 +13,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 
 public class ClearCommand extends DimensionsCommand {
+  private static final String DRY_RUN = "--dry-run";
 
   public ClearCommand(
       String command,
@@ -27,40 +28,48 @@ public class ClearCommand extends DimensionsCommand {
   @Override
   public void execute(CommandSender sender, String[] args) {
 
-    if (args.length == 2) {
-      Iterator<CompletePortal> iterator =
-          Dimensions.getCompletePortalManager().getCompletePortals().iterator();
-      while (iterator.hasNext()) {
-        CompletePortal complete = iterator.next();
-        if (args[1].equalsIgnoreCase("all")
-            || (args[1].equalsIgnoreCase(complete.getCenter().getWorld().getName()))
-            || (args[1].equalsIgnoreCase(complete.getCustomPortal().getPortalId()))) {
-          iterator.remove();
-          Dimensions.getCompletePortalManager()
-              .removePortal(complete, CustomPortalDestroyCause.PLUGIN, null);
-        }
-      }
-      sender.sendMessage(
-          DimensionsSettings.getPrefix()
-              .append(Component.text("Removed ", NamedTextColor.GREEN))
-              .append(Component.text(args[1], NamedTextColor.RED))
-              .append(Component.text(" portals", NamedTextColor.GREEN)));
-    } else {
+    boolean preview = args.length == 3 && DRY_RUN.equalsIgnoreCase(args[2]);
+    if ((!preview && args.length != 2) || args[1].isBlank() || args[1].startsWith("--")) {
       sender.sendMessage(
           DimensionsSettings.getPrefix()
               .append(
                   Component.text(
-                      "Missing argument. Please use /dim "
-                          + this.getCommand()
-                          + " "
-                          + this.getArgs())));
+                      "Usage: /dim " + getCommand() + " " + getArgs(), NamedTextColor.RED)));
+      return;
     }
+
+    var manager = Dimensions.getCompletePortalManager();
+    String target = args[1];
+    int matched = 0;
+    int removed = 0;
+    for (CompletePortal portal : manager.getCompletePortals()) {
+      if (!target.equalsIgnoreCase("all")
+          && !target.equalsIgnoreCase(portal.getWorld().getName())
+          && !target.equalsIgnoreCase(portal.getCustomPortal().getPortalId())) continue;
+      matched++;
+      if (!preview && manager.removePortal(portal, CustomPortalDestroyCause.PLUGIN, null)) {
+        removed++;
+      }
+    }
+
+    String message =
+        preview
+            ? "Dry run for " + target + " matched " + matched + ". No portals were removed."
+            : "Removed " + removed + " of " + matched + " matching portals.";
+    sender.sendMessage(
+        DimensionsSettings.getPrefix()
+            .append(
+                Component.text(
+                    message,
+                    preview || removed < matched ? NamedTextColor.YELLOW : NamedTextColor.GREEN)));
   }
 
   @Override
   public List<String> onTabComplete(CommandSender sender, String[] args) {
     ArrayList<String> res = new ArrayList<String>();
-
+    if (args.length == 3 && DRY_RUN.startsWith(args[2].toLowerCase(Locale.ROOT))) {
+      res.add(DRY_RUN);
+    }
     if (args.length != 2) return res;
 
     res.add("all");
