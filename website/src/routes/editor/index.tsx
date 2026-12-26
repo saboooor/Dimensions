@@ -9,7 +9,7 @@ import {
 import Accordion, { openItemsContext } from '~/components/Elements/Accordion';
 import { ButtonContainer } from '~/components/Elements/ButtonContainer';
 import { routeLoader$, type RequestHandler } from '@qwik.dev/router';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { YamlConverter } from './lib/yaml';
 import Grid3x3 from 'lucide-icons-qwik/icons/Grid';
 import RotateCcw from 'lucide-icons-qwik/icons/RotateCcw';
@@ -167,15 +167,28 @@ export const onPost: RequestHandler = async (requestEvent) => {
   }
 
   if (formData.has('deletePortal')) {
-    const portalIdParam = requestEvent.url.searchParams.get('portal');
-    const portalId = portalIdParam ? parseInt(portalIdParam, 10) || 0 : 0;
-    if (portalId > 0) {
-      const existing = await db.query.userPortals.findFirst({
-        where: eq(userPortals.id, portalId),
-      });
-      if (existing && existing.maker === session?.user?.id) {
-        await db.delete(userPortals).where(eq(userPortals.id, portalId));
-      }
+    const raw = requestEvent.url.searchParams.get('portal') ?? '';
+    const portalId = Number(raw);
+    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(portalId) || portalId < 1) {
+      requestEvent.send(400, 'Invalid portal ID.');
+      return;
+    }
+    const [deleted] = await db
+      .delete(userPortals)
+      .where(
+        and(
+          eq(userPortals.id, portalId),
+          eq(userPortals.maker, session.user.id)
+        )
+      )
+      .returning({ id: userPortals.id });
+    if (!deleted) {
+      requestEvent.send(404, 'Portal unavailable.');
+      return;
+    }
+    if (requestEvent.request.headers.get('Accept') === 'application/json') {
+      requestEvent.json(200, { id: deleted.id });
+      return;
     }
     throw requestEvent.redirect(302, '/editor/');
   }
@@ -185,6 +198,38 @@ export const onPost: RequestHandler = async (requestEvent) => {
 
 export default component$(() => {
   const loaderSig = usePortalEditorLoader();
+  const deleting = useSignal(false);
+  const deleteError = useSignal('');
+  const deleteDesign = $(async () => {
+    if (deleting.value || !loaderSig.value.isOwner) return;
+    const id = loaderSig.value.portalId;
+    if (
+      !window.confirm(
+        `Permanently delete saved portal #${id} and its likes? This cannot be undone.`
+      )
+    )
+      return;
+    deleting.value = true;
+    deleteError.value = '';
+    try {
+      const form = new FormData();
+      form.set('deletePortal', 'true');
+      const response = await fetch(`/editor/?portal=${id}`, {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        body: form,
+      });
+      if (!response.ok) throw new Error('Delete failed');
+      const result: { id: number } = await response.json();
+      if (result.id !== id) throw new Error('Unexpected deletion response');
+      window.location.replace('/editor/');
+    } catch {
+      deleteError.value =
+        'Could not delete this portal. Check your sign-in and retry.';
+      deleting.value = false;
+    }
+  });
+
   const canvasRef = useSignal<HTMLCanvasElement>();
 
   const openItems = useSignal<string[]>(['frame', 'portal', 'size']);
@@ -516,10 +561,21 @@ export default component$(() => {
                     {loaderSig.value.portalPublic ? 'Private' : 'Public'}
                   </span>
                 </button>
-                <button class="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-red-900/40 bg-red-950/40 px-4 text-xs font-bold tracking-wider text-red-400 uppercase transition-all hover:border-red-800 hover:bg-red-900/20">
+                <button
+                  type="button"
+                  onClick$={deleteDesign}
+                  disabled={deleting.value}
+                  aria-busy={deleting.value}
+                  class="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-red-900/40 bg-red-950/40 px-4 text-xs font-bold tracking-wider text-red-400 uppercase transition-all hover:border-red-800 hover:bg-red-900/20"
+                >
                   <Trash2 size={16} />
-                  <span>Delete</span>
+                  <span>{deleting.value ? 'Deleting…' : 'Delete'}</span>
                 </button>
+                {deleteError.value && (
+                  <span role="alert" class="text-xs text-red-400">
+                    {deleteError.value}
+                  </span>
+                )}
               </>
             )}
             <div class="mx-1 h-6 w-px bg-gray-800"></div>
