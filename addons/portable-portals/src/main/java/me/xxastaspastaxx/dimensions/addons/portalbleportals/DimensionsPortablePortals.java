@@ -122,8 +122,46 @@ public class DimensionsPortablePortals extends DimensionsAddon implements Listen
       Location forceLocation,
       String forceWorld) {
 
-    Location min = loc.clone().add(zAxis ? 0 : -width, 0, zAxis ? -width : 0);
-    Location max = loc.clone().add(zAxis ? 0 : width - 0.5, height, zAxis ? width - 0.5 : 0);
+    // Keep the public API's half-width and vertical span convention.
+    buildSizedPortal(
+        portal,
+        target,
+        loc,
+        zAxis,
+        width * 2,
+        height + 1,
+        isPublic,
+        time,
+        timeEffects,
+        maxUses,
+        forceLocation,
+        forceWorld);
+  }
+
+  void buildSizedPortal(
+      CustomPortal portal,
+      Player target,
+      Location loc,
+      boolean zAxis,
+      int fullWidth,
+      int fullHeight,
+      boolean isPublic,
+      int time,
+      List<String> timeEffects,
+      int maxUses,
+      Location forceLocation,
+      String forceWorld) {
+    int width = fullWidth / 2;
+    int height = fullHeight - 1;
+    boolean horizontal = getOption(portal, "horizontalPortal") != null;
+    Location min =
+        loc.clone().add(horizontal || !zAxis ? -width : 0, 0, horizontal || zAxis ? -width : 0);
+    Location max =
+        min.clone()
+            .add(
+                horizontal || !zAxis ? fullWidth - 1 : 0,
+                horizontal ? 0 : height,
+                horizontal || zAxis ? fullWidth - 1 : 0);
 
     World world = loc.getWorld();
 
