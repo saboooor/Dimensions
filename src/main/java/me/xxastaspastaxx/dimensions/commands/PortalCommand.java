@@ -44,25 +44,7 @@ public class PortalCommand extends DimensionsCommand {
             Dimensions.getCompletePortalManager()
                 .getCompletePortal(block.getLocation(), false, false);
         if (compl != null) {
-          CustomPortal portal = compl.getCustomPortal();
-          sender.sendMessage(
-              DimensionsSettings.getPrefix()
-                  .append(Component.text(portal.getDisplayName()))
-                  .append(Component.text(":"))
-                  .append(Component.text(" Is built from ", NamedTextColor.GRAY))
-                  .append(
-                      Component.text(portal.getOutsideMaterial().toString(), NamedTextColor.RED))
-                  .append(Component.text(", is ignited using ", NamedTextColor.GRAY))
-                  .append(
-                      Component.text(portal.getLighterMaterial().toString(), NamedTextColor.RED))
-                  .append(Component.text(" and this specific portal goes to ", NamedTextColor.GRAY))
-                  .append(
-                      Component.text(
-                          (compl.getLinkedPortal() == null
-                              ? portal.getWorld().getName()
-                              : compl.getLinkedPortal().getWorld().getName()),
-                          NamedTextColor.RED))
-                  .append(Component.text(".", NamedTextColor.GRAY)));
+          sender.sendMessage(describe(compl.getCustomPortal(), compl));
           return;
         }
       }
@@ -73,17 +55,7 @@ public class PortalCommand extends DimensionsCommand {
     } else if (args.length == 2) {
       CustomPortal portal = Dimensions.getCustomPortalManager().getCustomPortal(args[1]);
       if (portal != null) {
-        sender.sendMessage(
-            DimensionsSettings.getPrefix()
-                .append(Component.text(portal.getDisplayName()))
-                .append(Component.text(":"))
-                .append(Component.text(" Is built from ", NamedTextColor.GRAY))
-                .append(Component.text(portal.getOutsideMaterial().toString(), NamedTextColor.RED))
-                .append(Component.text(", is ignited using ", NamedTextColor.GRAY))
-                .append(Component.text(portal.getLighterMaterial().toString(), NamedTextColor.RED))
-                .append(Component.text(" and goes to ", NamedTextColor.GRAY))
-                .append(Component.text(portal.getWorld().getName(), NamedTextColor.RED))
-                .append(Component.text(".", NamedTextColor.GRAY)));
+        sender.sendMessage(describe(portal, null));
       } else {
         sender.sendMessage(
             DimensionsSettings.getPrefix()
@@ -99,6 +71,26 @@ public class PortalCommand extends DimensionsCommand {
                           + " "
                           + this.getArgs())));
     }
+  }
+
+  static Component describe(CustomPortal portal, CompletePortal built) {
+    CompletePortal linked = built == null ? null : built.getLinkedPortal();
+    String destination = linked == null ? portal.getWorldName() : linked.getWorld().getName();
+    String lighter =
+        portal.getLighterMaterial() == null ? "a custom item" : portal.getLighterMaterial().name();
+    return DimensionsSettings.getPrefix()
+        .append(Component.text(portal.getDisplayName()))
+        .append(Component.text(":"))
+        .append(Component.text(" Is built from ", NamedTextColor.GRAY))
+        .append(Component.text(portal.getOutsideMaterial().name(), NamedTextColor.RED))
+        .append(Component.text(", is ignited using ", NamedTextColor.GRAY))
+        .append(Component.text(lighter, NamedTextColor.RED))
+        .append(
+            Component.text(
+                built == null ? " and goes to " : " and this specific portal goes to ",
+                NamedTextColor.GRAY))
+        .append(Component.text(destination, NamedTextColor.RED))
+        .append(Component.text(".", NamedTextColor.GRAY));
   }
 
   @Override

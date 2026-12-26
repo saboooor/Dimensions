@@ -117,7 +117,11 @@ public class Dimensions extends JavaPlugin {
               Map<String, Map<String, Integer>> map = new HashMap<>();
               for (CustomPortal portal : getCustomPortalManager().getCustomPortals()) {
                 Map<String, Integer> entry = new HashMap<>();
-                entry.put(portal.getLighterMaterial().toString(), 1);
+                entry.put(
+                    portal.getLighterMaterial() == null
+                        ? "CUSTOM"
+                        : portal.getLighterMaterial().name(),
+                    1);
                 map.put(portal.getOutsideMaterial().toString(), entry);
               }
               return map;
