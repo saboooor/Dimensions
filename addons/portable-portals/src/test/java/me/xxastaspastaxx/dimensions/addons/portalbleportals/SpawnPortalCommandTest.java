@@ -45,6 +45,7 @@ class SpawnPortalCommandTest {
     dimensions.when(Dimensions::getCustomPortalManager).thenReturn(manager);
     dimensions.when(Dimensions::getAddonManager).thenReturn(addons);
     when(manager.getCustomPortal("test")).thenReturn(portal);
+    when(portal.isEnabled()).thenReturn(true);
     when(portal.getMinimumWidth()).thenReturn(4);
     when(portal.getMaximumWidth()).thenReturn(14);
     when(portal.getMinimumHeight()).thenReturn(5);
@@ -101,6 +102,28 @@ class SpawnPortalCommandTest {
     when(player.getLineOfSight(null, 5)).thenReturn(List.of());
     command.execute(player, "build -portal test".split(" "));
     verify(player, times(3)).sendMessage(anyString());
+    verifyNoInteractions(addon);
+  }
+
+  @Test
+  void openAirUsesTheLastBlockInRange() {
+    var first = mock(Block.class);
+    var last = mock(Block.class);
+    utils.when(() -> DimensionsUtils.isAir(first)).thenReturn(true);
+    utils.when(() -> DimensionsUtils.isAir(last)).thenReturn(true);
+    when(last.getLocation()).thenReturn(block);
+    when(player.getLineOfSight(null, 5)).thenReturn(List.of(first, last));
+    command.execute(player, "build -portal test".split(" "));
+    verify(addon)
+        .buildSizedPortal(portal, player, block, false, 4, 5, true, 0, List.of(), 0, null, null);
+  }
+
+  @Test
+  void disabledPortalsCannotModifyTheWorld() {
+    when(portal.isEnabled()).thenReturn(false);
+    command.execute(player, "build -portal test".split(" "));
+    verify(player).sendMessage(contains("disabled"));
+    verify(player, never()).getLineOfSight(null, 5);
     verifyNoInteractions(addon);
   }
 

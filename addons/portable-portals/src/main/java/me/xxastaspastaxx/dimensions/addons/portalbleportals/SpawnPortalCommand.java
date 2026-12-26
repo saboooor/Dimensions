@@ -123,6 +123,7 @@ public class SpawnPortalCommand extends DimensionsCommand {
       portal = Dimensions.getCustomPortalManager().getCustomPortal(options.get("portal"));
       if (portal == null)
         throw new IllegalArgumentException("Unknown portal " + options.get("portal"));
+      if (!portal.isEnabled()) throw new IllegalArgumentException("This portal type is disabled");
 
       // Geometry stores each span (block count minus one) in a signed byte.
       width =

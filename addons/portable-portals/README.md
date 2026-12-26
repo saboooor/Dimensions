@@ -2,7 +2,7 @@
 
 Use `/dim spawnPortal -portal <id>` or `/dim build -portal <id>` to build a portal at the first non-air block in the target player's line of sight, up to five blocks away. If the player is looking into open air, the last block in range is used. The command requires `dimensions.command.spawnPortal`.
 
-A public portal with no time or use limit stays open. Choose a limit to make it temporary.
+A public portal with no time or use limit stays open. Choose a limit to make it temporary. The command's time and use limits are held in memory and can be lost on reload or restart.
 
 ## Examples
 
@@ -16,7 +16,7 @@ Supply each option once, followed by its value. Portal IDs and player names are 
 
 | Option | Meaning |
 | --- | --- |
-| `-portal <id>` | Required portal type from the server's portal configurations |
+| `-portal <id>` | Required ID of an enabled portal type |
 | `-player <name>` | Online player whose position and view determine placement. Required from the console |
 | `-width <blocks>` | Full frame width, including both sides. Defaults to 4 |
 | `-height <blocks>` | Full frame height, including top and bottom. Defaults to 5. Horizontal portals use width for both sides |
