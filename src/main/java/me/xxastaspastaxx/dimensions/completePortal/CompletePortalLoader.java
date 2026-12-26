@@ -2,14 +2,15 @@ package me.xxastaspastaxx.dimensions.completePortal;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.google.gson.JsonIOException;
 import com.google.gson.reflect.TypeToken;
-import java.io.BufferedReader;
+import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileReader;
 import java.io.IOException;
-import java.io.PrintWriter;
 import java.io.Reader;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -47,7 +48,7 @@ public class CompletePortalLoader {
     File f = new File(FILE_PATH);
     if (!f.exists() || f.length() == 0) return;
 
-    try (Reader reader = new BufferedReader(new FileReader(f))) {
+    try (Reader reader = Files.newBufferedReader(f.toPath())) {
       ArrayList<HashMap<String, Object>> portals =
           gson.fromJson(reader, new TypeToken<ArrayList<HashMap<String, Object>>>() {}.getType());
       if (portals == null) return;
@@ -119,7 +120,7 @@ public class CompletePortalLoader {
     save(portals, true);
   }
 
-  public void save(List<CompletePortal> portals, boolean destroy) {
+  public synchronized void save(List<CompletePortal> portals, boolean destroy) {
 
     ArrayList<HashMap<String, Object>> res = new ArrayList<HashMap<String, Object>>();
 
@@ -145,17 +146,29 @@ public class CompletePortalLoader {
       }
 
       map.put("portalTags", gson.toJson(portal.getTags()));
-
-      if (destroy) {
-        portal.destroy(null);
-      }
       res.add(map);
     }
 
-    try (PrintWriter writer = new PrintWriter(FILE_PATH, "UTF-8")) {
-      writer.println(gson.toJson(res));
-    } catch (JsonIOException | IOException e) {
-      e.printStackTrace();
+    // Never truncate the last good snapshot or tear down live portals on a failed save.
+    Path target = Path.of(FILE_PATH);
+    try {
+      Path pending = Files.createTempFile(target.getParent(), "savedPortals-", ".tmp");
+      try {
+        try (BufferedWriter writer = Files.newBufferedWriter(pending)) {
+          gson.toJson(res, writer);
+          writer.newLine();
+        }
+        Files.move(
+            pending, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+      } finally {
+        Files.deleteIfExists(pending);
+      }
+    } catch (IOException e) {
+      throw new UncheckedIOException("Could not save portals to " + target, e);
+    }
+
+    if (destroy) {
+      for (CompletePortal portal : portalsCopy) portal.destroy(null);
     }
   }
 }

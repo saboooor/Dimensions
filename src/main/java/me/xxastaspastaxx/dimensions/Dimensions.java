@@ -138,8 +138,8 @@ public class Dimensions extends JavaPlugin {
   }
 
   public void reload() {
-    addonsManager.unloadAll();
     completePortalManager.save(true);
+    addonsManager.unloadAll();
     HandlerList.unregisterAll(this);
     // Cancel running tasks explicitly (Folia has no cancelTasks equivalent)
     if (portalsListener != null) portalsListener.cancelTasks();
