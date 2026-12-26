@@ -96,18 +96,17 @@ public class CompletePortalLoader {
                   return;
                 }
 
-                CompletePortal linked = null;
+                Location linkedLoc = null;
 
                 if (portal.containsKey("linkedPortalWorld")) {
                   World linkedWorld = Bukkit.getWorld((String) portal.get("linkedPortalWorld"));
                   if (linkedWorld != null) {
-                    Location linkedLoc =
+                    linkedLoc =
                         new Location(
                             linkedWorld,
                             (double) portal.get("linkedPortalCenterX"),
                             (double) portal.get("linkedPortalCenterY"),
                             (double) portal.get("linkedPortalCenterZ"));
-                    linked = owner.getCompletePortal(linkedLoc, false, false);
                   }
                 }
 
@@ -119,10 +118,18 @@ public class CompletePortalLoader {
                 synchronized (this) {
                   if (!pending.containsKey(token) || owner != Dimensions.getCompletePortalManager())
                     return;
-                  CompletePortal completePortal =
-                      new CompletePortal(customPortal, world, geom, linked);
-                  completePortal.setTags(tags);
-                  owner.createNew(completePortal, null, CustomPortalIgniteCause.LOAD_PORTAL, null);
+                  // A simultaneous restore may have just registered the other end of this link.
+                  CompletePortal linked =
+                      linkedLoc == null ? null : owner.getCompletePortal(linkedLoc, false, false);
+                  CompletePortal candidate = new CompletePortal(customPortal, world, geom);
+                  if (linked != null) candidate.setLinkedPortal(linked);
+                  candidate.setTags(tags);
+                  CompletePortal restored =
+                      owner.createNew(candidate, null, CustomPortalIgniteCause.LOAD_PORTAL, null);
+                  // A cancelled ignition must leave the saved row and any live peer untouched.
+                  if (restored == null) return;
+                  if (linked != null && restored.getLinkedPortal() == linked)
+                    linked.setLinkedPortal(restored);
                   pending.remove(token);
                 }
               } catch (Exception e) {
