@@ -4,6 +4,7 @@ import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsDebbuger;
@@ -92,13 +93,21 @@ class CompletePortalTeleporter {
     final int delayTicks = delay;
     portal.queue.computeIfAbsent(
         en,
-        entity ->
-            DimensionsScheduler.runEntityDelayed(
-                entity,
-                Dimensions.getInstance(),
-                () -> beginTeleport(portal, entity),
-                () -> portal.queue.remove(entity),
-                delayTicks));
+        entity -> {
+          // A late callback must only act on the countdown it was scheduled for.
+          var countdown = new AtomicReference<ScheduledTask>();
+          countdown.set(
+              DimensionsScheduler.runEntityDelayed(
+                  entity,
+                  Dimensions.getInstance(),
+                  () -> beginTeleport(portal, entity, countdown.get()),
+                  () -> {
+                    ScheduledTask retired = countdown.get();
+                    if (retired != null) portal.queue.remove(entity, retired);
+                  },
+                  delayTicks));
+          return countdown.get();
+        });
   }
 
   private static final class Attempt {
@@ -136,9 +145,8 @@ class CompletePortalTeleporter {
     }
   }
 
-  private static void beginTeleport(CompletePortal portal, Entity en) {
-    ScheduledTask task = portal.queue.get(en);
-    if (task == null) return;
+  private static void beginTeleport(CompletePortal portal, Entity en, ScheduledTask task) {
+    if (task == null || portal.queue.get(en) != task) return;
     if (portal.brokenPortal) {
       portal.queue.remove(en, task);
       return;
@@ -206,6 +214,14 @@ class CompletePortalTeleporter {
         attempt.finish(false);
         return;
       }
+      EntityType transformation = portal.customPortal.getEntityTransformation(en.getType());
+      // Cloning reads and removes the original entity on the exit region. Never spawn a
+      // replacement when the source has retired or belongs to another Folia region.
+      if (transformation != null && (!Bukkit.isOwnedByCurrentRegion(en) || !en.isValid())) {
+        attempt.finish(false);
+        DimensionsDebbuger.DEBUG.print("Skipping transformation without an owned, valid source");
+        return;
+      }
       CompletePortal exit = destination != null ? destination : createExit(portal, target);
       if (exit == null || exit.brokenPortal) {
         attempt.finish(false);
@@ -214,7 +230,6 @@ class CompletePortalTeleporter {
 
       Location arrival = exit.getCenter();
       arrival.setY(exit.getPortalGeometry().getInsideMin().getY());
-      EntityType transformation = portal.customPortal.getEntityTransformation(en.getType());
       if (transformation != null) {
         Location current = en.getLocation();
         arrival.setYaw(current.getYaw());

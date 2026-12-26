@@ -51,6 +51,7 @@ class CompletePortalTeleporterTest {
   private MockedStatic<Dimensions> dimensions;
   private MockedStatic<DimensionsScheduler> scheduler;
   private Runnable countdown;
+  private Runnable retired;
   private final List<Boolean> outcomes = new ArrayList<>();
 
   private CompletePortal portalAt(int x) {
@@ -85,6 +86,7 @@ class CompletePortalTeleporterTest {
         .thenAnswer(
             invocation -> {
               countdown = invocation.getArgument(2);
+              retired = invocation.getArgument(3);
               return mock(ScheduledTask.class);
             });
     scheduler
@@ -108,6 +110,27 @@ class CompletePortalTeleporterTest {
     scheduler.close();
     dimensions.close();
     bukkit.close();
+  }
+
+  @Test
+  void retiredCountdownCannotCancelAReplacement() {
+    Runnable stale = retired;
+    origin.removeFromHold(entity);
+    origin.handleEntity(entity);
+    stale.run();
+    assertTrue(origin.hasInHold(entity));
+  }
+
+  @Test
+  void staleCountdownCannotStartTheReplacementEarly() {
+    origin.removeFromHold(entity);
+    origin.handleEntity(entity);
+    Runnable stale = countdown;
+    origin.removeFromHold(entity);
+    origin.handleEntity(entity);
+    stale.run();
+    // The only chunk request must still be the one started in setUp.
+    verify(world).getChunkAtAsync(any(Location.class));
   }
 
   @Test
@@ -211,6 +234,18 @@ class CompletePortalTeleporterTest {
     assertEquals(List.of(false), outcomes);
     assertTrue(origin.hasInHold(entity));
     verify(entity, never()).teleportAsync(any(Location.class));
+  }
+
+  @Test
+  void cannotCloneAnEntityFromAnotherRegion() {
+    bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(entity)).thenReturn(false);
+    when(entity.getType()).thenReturn(EntityType.COW);
+    when(type.getEntityTransformation(EntityType.COW)).thenReturn(EntityType.PIG);
+    loading.complete(mock(Chunk.class));
+    verify(world, never()).spawnEntity(any(Location.class), any(EntityType.class));
+    verify(entity, never()).remove();
+    assertFalse(origin.hasInHold(entity));
+    assertEquals(List.of(false), outcomes);
   }
 
   @Test
