@@ -6,19 +6,29 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 import java.util.logging.Logger;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.plugin.PluginManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -157,5 +167,44 @@ class PortalCatalogTest {
       viewers.remove().run();
     }
     assertEquals(List.of("gate"), shown);
+  }
+
+  @Test
+  void nullLikesDoNotFailCatalogFetchAndBrowsePagePlacesPortalsBySlot() {
+    requests
+        .when(() -> PortalsCommand.readStringFromURL(anyString()))
+        .thenReturn("{\"1\":{\"file\":\"gate\",\"likes\":null,\"yml\":\"Enable: true\"}}");
+    show(first, false);
+    workers.remove().run();
+    viewers.remove().run();
+    assertEquals(List.of("gate"), shown);
+
+    HashMap<String, Object> row = new HashMap<>();
+    row.put("file", "dup");
+    row.put("likes", null);
+    row.put("block", "UNKNOWN");
+    row.put("yml", "Enable: true");
+    List<CachedPortal> portals =
+        List.of(CachedPortal.create("1", row), CachedPortal.create("2", row));
+    Inventory menu = mock(Inventory.class);
+    Inventory browse = mock(Inventory.class);
+    ItemMeta meta = mock(ItemMeta.class);
+    try (var bukkit = mockStatic(Bukkit.class);
+        var items =
+            mockConstruction(
+                ItemStack.class, (item, ctx) -> when(item.getItemMeta()).thenReturn(meta))) {
+      bukkit.when(Bukkit::getPluginManager).thenReturn(mock(PluginManager.class));
+      bukkit
+          .when(() -> Bukkit.createInventory(eq(null), eq(9), any(Component.class)))
+          .thenReturn(menu);
+      bukkit
+          .when(() -> Bukkit.createInventory(eq(null), eq(54), any(Component.class)))
+          .thenReturn(browse);
+      PortalsCommand command = new PortalsCommand("portals", "", new String[0], "", "", false);
+      command.showBrowsePage(first, 0, portals);
+      verify(browse).setItem(eq(0), any(ItemStack.class));
+      verify(browse).setItem(eq(1), any(ItemStack.class));
+      verify(browse, never()).addItem(any(ItemStack.class));
+    }
   }
 }

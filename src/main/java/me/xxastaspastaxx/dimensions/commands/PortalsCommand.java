@@ -175,7 +175,7 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
     p.openInventory(inv);
   }
 
-  private void showBrowsePage(Player p, int page, List<CachedPortal> cachedPortals) {
+  void showBrowsePage(Player p, int page, List<CachedPortal> cachedPortals) {
     int pages = Math.max(1, (cachedPortals.size() + 44) / 45);
     if (page < 0 || page >= pages) return;
     Inventory inv =
@@ -185,7 +185,7 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
     for (int i = page * 45; i < (page + 1) * 45; i++) {
       if (i >= cachedPortals.size()) break;
       CachedPortal portal = cachedPortals.get(i);
-      inv.addItem(portal.getItemStack());
+      inv.setItem(i - page * 45, portal.getItemStack());
     }
 
     ItemStack decor = new ItemStack(Material.BLACK_STAINED_GLASS_PANE);
@@ -422,7 +422,7 @@ final class CachedPortal {
         id,
         Objects.requireNonNull((String) map.get("file")),
         Objects.toString(map.get("creator"), "Unknown"),
-        ((Number) map.getOrDefault("likes", 0)).intValue(),
+        map.get("likes") instanceof Number likes ? likes.intValue() : 0,
         Objects.toString(map.get("block"), "STONE"),
         Objects.requireNonNull((String) map.get("yml")));
   }
