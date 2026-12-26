@@ -1,6 +1,8 @@
 package me.xxastaspastaxx.dimensions.completePortal;
 
-import java.util.HashMap;
+import java.util.Collections;
+import java.util.Map;
+import java.util.WeakHashMap;
 import me.xxastaspastaxx.dimensions.DimensionsUtils;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import org.bukkit.Location;
@@ -14,8 +16,8 @@ import org.bukkit.util.Vector;
 /** The class contains all the info about the portal structure */
 public class PortalGeometry {
 
-  private static HashMap<CustomPortal, PortalGeometry> customGeometry =
-      new HashMap<CustomPortal, PortalGeometry>();
+  private static final Map<CustomPortal, PortalGeometry> customGeometry =
+      Collections.synchronizedMap(new WeakHashMap<>());
 
   private Vector min;
   private Vector max;
@@ -125,11 +127,12 @@ public class PortalGeometry {
 
   /** Get the PortalGeometry instance for the portal */
   public static PortalGeometry getPortalGeometry(CustomPortal portal) {
-    if (customGeometry.containsKey(portal)) {
-      return customGeometry.get(portal);
-    } else {
-      return instance;
-    }
+    return customGeometry.getOrDefault(portal, instance);
+  }
+
+  /** Release templates installed by addons when the addons are unloaded. */
+  public static void resetCustomGeometries() {
+    customGeometry.clear();
   }
 
   /**
