@@ -34,8 +34,10 @@ public abstract class PortalEntity {
    */
   public abstract void destroy(Player p);
 
-  /** Remove the block for all players */
-  public abstract void destroyBroadcast();
+  /** Remove the block for each viewer in the portal's world. */
+  public void destroyBroadcast() {
+    getLocation().getWorld().getPlayers().forEach(this::destroy);
+  }
 
   /**
    * Make the portal emit particles

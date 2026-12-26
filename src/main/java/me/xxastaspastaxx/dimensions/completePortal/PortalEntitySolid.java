@@ -1,7 +1,6 @@
 package me.xxastaspastaxx.dimensions.completePortal;
 
 import me.xxastaspastaxx.dimensions.DimensionsUtils;
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.data.BlockData;
@@ -43,11 +42,6 @@ public class PortalEntitySolid extends PortalEntity {
   /** Send block change (air) to all players */
   public void destroyBroadcast() {
     getLocation().getBlock().setType(Material.AIR);
-    Bukkit.getOnlinePlayers()
-        .forEach(
-            p -> {
-              if (isFallback && DimensionsUtils.playerSupportsSprites(p)) return;
-              p.sendBlockChange(getLocation(), Material.AIR.createBlockData());
-            });
+    super.destroyBroadcast();
   }
 }
