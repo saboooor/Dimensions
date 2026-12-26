@@ -1,0 +1,52 @@
+package me.xxastaspastaxx.dimensions.addons.limiteduses;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import java.util.ArrayList;
+import java.util.function.Consumer;
+import me.xxastaspastaxx.dimensions.Dimensions;
+import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
+import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
+import me.xxastaspastaxx.dimensions.completePortal.CompletePortalManager;
+import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
+import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
+import me.xxastaspastaxx.dimensions.events.CustomPortalUseEvent;
+import org.bukkit.World;
+import org.bukkit.entity.Entity;
+import org.junit.jupiter.api.Test;
+
+class LimitedUsesTest {
+  @Test
+  void lastUseIsReservedUntilCompletionAndReleasedOnFailure() {
+    var addon = new DimensionsLimitedUses();
+    var portal = new CompletePortal(mock(CustomPortal.class), mock(World.class), null);
+    var user = mock(Entity.class);
+    var manager = mock(CompletePortalManager.class);
+    DimensionsAddon.setOption(portal, "limitedUses", 3);
+    DimensionsAddon.setOption(portal, "limitedUsesAction", "Close");
+    portal.setTag("portalUses", 2.0); // JSON numbers load as doubles.
+    try (var dimensions = mockStatic(Dimensions.class)) {
+      dimensions.when(Dimensions::getCompletePortalManager).thenReturn(manager);
+      var results = new ArrayList<Consumer<Boolean>>();
+      var first = new CustomPortalUseEvent(portal, user, null, results);
+      addon.postPortalUse(first);
+      assertFalse(first.isCancelled());
+      var other = new CustomPortalUseEvent(portal, mock(Entity.class), null, results);
+      addon.postPortalUse(other);
+      assertTrue(other.isCancelled());
+      assertEquals(1, results.size());
+      results.removeFirst().accept(false);
+      assertEquals(2.0, portal.getTag("portalUses"));
+      verifyNoInteractions(manager);
+
+      var retry = new CustomPortalUseEvent(portal, user, null, results);
+      addon.postPortalUse(retry);
+      assertFalse(retry.isCancelled());
+      verifyNoInteractions(manager);
+      results.removeFirst().accept(true);
+      assertEquals(3, portal.getTag("portalUses"));
+      verify(manager).removePortal(portal, CustomPortalDestroyCause.PLUGIN, user);
+    }
+  }
+}

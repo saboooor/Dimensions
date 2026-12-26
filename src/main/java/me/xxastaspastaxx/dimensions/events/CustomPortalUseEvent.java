@@ -1,5 +1,7 @@
 package me.xxastaspastaxx.dimensions.events;
 
+import java.util.List;
+import java.util.function.Consumer;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import org.bukkit.entity.Entity;
 import org.bukkit.event.Cancellable;
@@ -21,6 +23,7 @@ public class CustomPortalUseEvent extends Event implements Cancellable {
   private Entity entity;
 
   private CompletePortal destinationPortal;
+  private final List<Consumer<Boolean>> results;
 
   /**
    * The constructor of the event
@@ -31,9 +34,29 @@ public class CustomPortalUseEvent extends Event implements Cancellable {
    */
   public CustomPortalUseEvent(
       CompletePortal completePortal, Entity entity, CompletePortal destinationPortal) {
+    this(completePortal, entity, destinationPortal, null);
+  }
+
+  /** The dispatcher supplies a list to notify on the source region after the attempt ends. */
+  public CustomPortalUseEvent(
+      CompletePortal completePortal,
+      Entity entity,
+      CompletePortal destinationPortal,
+      List<Consumer<Boolean>> results) {
+    this.results = results;
     this.completePortal = completePortal;
     this.entity = entity;
     this.destinationPortal = destinationPortal;
+  }
+
+  /**
+   * Register during event dispatch to settle a use after travel succeeds or fails. A failed,
+   * cancelled or superseded attempt must release reservations. External dispatchers using the
+   * original constructor have no asynchronous result and retain the immediate event behavior.
+   */
+  public void onTeleportResult(Consumer<Boolean> listener) {
+    if (results == null) listener.accept(!isCancelled());
+    else results.add(listener);
   }
 
   /** Get the portal being used */

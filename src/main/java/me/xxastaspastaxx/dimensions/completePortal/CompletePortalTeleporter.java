@@ -3,6 +3,8 @@ package me.xxastaspastaxx.dimensions.completePortal;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsDebbuger;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
@@ -99,6 +101,41 @@ class CompletePortalTeleporter {
                 delayTicks));
   }
 
+  private static final class Attempt {
+    final CompletePortal portal;
+    final Entity entity;
+    final ScheduledTask task;
+    final List<Consumer<Boolean>> results = new ArrayList<>();
+    private final AtomicBoolean finished = new AtomicBoolean();
+
+    Attempt(CompletePortal portal, Entity entity, ScheduledTask task) {
+      this.portal = portal;
+      this.entity = entity;
+      this.task = task;
+    }
+
+    void finish(boolean success) {
+      if (!finished.compareAndSet(false, true)) return;
+      portal.queue.remove(entity, task);
+      if (results.isEmpty()) return;
+      Runnable notifyListeners =
+          () -> {
+            for (var listener : results) {
+              try {
+                // An earlier listener can close the origin after its last use.
+                listener.accept(success && !portal.brokenPortal);
+              } catch (RuntimeException failure) {
+                Dimensions.getInstance()
+                    .getLogger()
+                    .log(java.util.logging.Level.WARNING, "Portal use listener failed", failure);
+              }
+            }
+          };
+      if (Bukkit.isOwnedByCurrentRegion(portal.getCenter())) notifyListeners.run();
+      else DimensionsScheduler.run(Dimensions.getInstance(), portal.getCenter(), notifyListeners);
+    }
+  }
+
   private static void beginTeleport(CompletePortal portal, Entity en) {
     ScheduledTask task = portal.queue.get(en);
     if (task == null) return;
@@ -107,9 +144,11 @@ class CompletePortalTeleporter {
       return;
     }
 
+    Attempt attempt = new Attempt(portal, en, task);
     try {
       CustomPortalUseEvent event =
-          new CustomPortalUseEvent(portal, en, portal.getDestinationPortal(false, null, null));
+          new CustomPortalUseEvent(
+              portal, en, portal.getDestinationPortal(false, null, null), attempt.results);
       Bukkit.getPluginManager().callEvent(event);
       boolean disabled = portal.tags.remove("disableTP") != null;
       if (event.isCancelled() || disabled) {
@@ -125,6 +164,7 @@ class CompletePortalTeleporter {
               portal.pushToHold(entity);
               return null;
             });
+        attempt.finish(false);
         return;
       }
 
@@ -137,42 +177,38 @@ class CompletePortalTeleporter {
           .thenAccept(
               chunk -> {
                 if (chunk == null) {
-                  portal.queue.remove(en, task);
+                  attempt.finish(false);
                   return;
                 }
                 DimensionsScheduler.run(
                     Dimensions.getInstance(),
                     target,
-                    () -> finishLoading(portal, en, task, destination, target));
+                    () -> finishLoading(attempt, destination, target));
               })
           .exceptionally(
               error -> {
-                portal.queue.remove(en, task);
+                attempt.finish(false);
                 logFailure(error);
                 return null;
               });
     } catch (RuntimeException error) {
-      portal.queue.remove(en, task);
+      attempt.finish(false);
       throw error;
     }
   }
 
-  private static void finishLoading(
-      CompletePortal portal,
-      Entity en,
-      ScheduledTask task,
-      CompletePortal destination,
-      Location target) {
+  private static void finishLoading(Attempt attempt, CompletePortal destination, Location target) {
+    CompletePortal portal = attempt.portal;
+    Entity en = attempt.entity;
     // A player may have left and re-entered while the destination chunk was loading.
-    if (portal.queue.get(en) != task) return;
     try {
-      if (portal.brokenPortal) {
-        portal.queue.remove(en, task);
+      if (portal.queue.get(en) != attempt.task || portal.brokenPortal) {
+        attempt.finish(false);
         return;
       }
       CompletePortal exit = destination != null ? destination : createExit(portal, target);
       if (exit == null || exit.brokenPortal) {
-        portal.queue.remove(en, task);
+        attempt.finish(false);
         return;
       }
 
@@ -192,21 +228,21 @@ class CompletePortalTeleporter {
         }
         exit.pushToHold(replacement);
         en.remove();
-        portal.queue.remove(en, task);
+        attempt.finish(true);
         playTravelSound(portal, arrival);
         return;
       }
 
-      Runnable teleport = () -> teleport(portal, en, task, exit, arrival);
+      Runnable teleport = () -> teleport(attempt, exit, arrival);
       if (Bukkit.isOwnedByCurrentRegion(en)) {
         teleport.run();
       } else {
-        Runnable retired = () -> portal.queue.remove(en, task);
+        Runnable retired = () -> attempt.finish(false);
         if (DimensionsScheduler.runEntityDelayed(en, Dimensions.getInstance(), teleport, retired, 1)
             == null) retired.run();
       }
     } catch (RuntimeException error) {
-      portal.queue.remove(en, task);
+      attempt.finish(false);
       throw error;
     }
   }
@@ -225,30 +261,34 @@ class CompletePortalTeleporter {
     return exit;
   }
 
-  private static void teleport(
-      CompletePortal portal, Entity en, ScheduledTask task, CompletePortal exit, Location arrival) {
-    if (portal.queue.get(en) != task) return;
-    if (portal.brokenPortal || exit.brokenPortal || !en.isValid()) {
-      portal.queue.remove(en, task);
-      return;
-    }
-    Location current = en.getLocation();
-    arrival.setYaw(current.getYaw());
-    arrival.setPitch(current.getPitch());
-
-    // Reserve the arrival before teleportAsync fires movement events. Only undo our own hold.
+  private static void teleport(Attempt attempt, CompletePortal exit, Location arrival) {
+    CompletePortal portal = attempt.portal;
+    Entity en = attempt.entity;
     Object reservation = new Object();
-    exit.hold.putIfAbsent(en, reservation);
     try {
+      if (portal.queue.get(en) != attempt.task
+          || portal.brokenPortal
+          || exit.brokenPortal
+          || !en.isValid()) {
+        attempt.finish(false);
+        return;
+      }
+      Location current = en.getLocation();
+      arrival.setYaw(current.getYaw());
+      arrival.setPitch(current.getPitch());
+
+      // Reserve the arrival before teleportAsync fires movement events. Only undo our own hold.
+      exit.hold.putIfAbsent(en, reservation);
       en.teleportAsync(arrival)
           .whenComplete(
               (success, error) -> {
-                portal.queue.remove(en, task);
                 if (error != null || !Boolean.TRUE.equals(success)) {
                   exit.hold.remove(en, reservation);
+                  attempt.finish(false);
                   if (error != null) logFailure(error);
                   return;
                 }
+                attempt.finish(true);
                 if (DimensionsSettings.enableDebugLogging) {
                   Bukkit.getLogger().info("[Dimensions-Debug] Teleport completed to " + arrival);
                 }
@@ -256,7 +296,7 @@ class CompletePortalTeleporter {
               });
     } catch (RuntimeException error) {
       exit.hold.remove(en, reservation);
-      portal.queue.remove(en, task);
+      attempt.finish(false);
       throw error;
     }
   }
