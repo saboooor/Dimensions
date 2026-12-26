@@ -39,7 +39,14 @@ import FileText from 'lucide-icons-qwik/icons/FileText';
 
 import { ColorPicker, Label, NumberInput, Toggle } from '@luminescent/ui-qwik';
 import { getDB, userPortals } from '~/util/db';
-import { getSessionUser, isAdmin } from '~/util/auth';
+import {
+  buildProject,
+  initialDesign,
+  portalPreview,
+  validPortalName,
+} from './project';
+import { loadPortal, parsePortalId, parseProject, savePortal } from './storage';
+import { Settings } from './lib/settings';
 import { Session } from '@auth/qwik';
 import textureManifest from '~/lib/texture-manifest.json';
 import blocksRegistry from '~/lib/blocks.json';
@@ -61,40 +68,27 @@ import type { LayerData } from '~/routes/editor/lib/types';
  * Loader to fetch details needed by the portal editor.
  */
 export const usePortalEditorLoader = routeLoader$(async (requestEvent) => {
-  const portalIdParam = requestEvent.url.searchParams.get('portal');
-  const portalId = portalIdParam ? parseInt(portalIdParam, 10) || 0 : 0;
-
-  const db = getDB();
+  const portalId = parsePortalId(requestEvent.url.searchParams.get('portal'));
   const session = requestEvent.sharedMap.get('session') as Session | undefined;
-
-  const addonsList = registeredAddons;
-
-  let portalRow = undefined;
-  if (portalId > 0) {
-    portalRow = await db.query.userPortals.findFirst({
-      where: eq(userPortals.id, portalId),
-    });
-  }
-
   const userId = session?.user?.id;
-  const isLoggedIn = !!userId;
-  const isOwner =
-    portalId > 0 && portalRow && isLoggedIn && userId === portalRow.maker;
-
-  if (portalId > 0 && portalRow && portalRow.public === 0 && !isOwner) {
-    const user = await getSessionUser(session?.user?.id);
-    if (!isAdmin(user)) {
-      throw requestEvent.redirect(302, '/editor/');
-    }
+  const portalRow = portalId
+    ? await loadPortal(getDB(), portalId, userId)
+    : undefined;
+  if (portalId === null || (portalId && !portalRow)) {
+    throw requestEvent.redirect(302, '/editor/');
   }
 
+  const isOwner = !!userId && portalRow?.maker === userId;
+  const project = portalRow ? parseProject(portalRow.data) : null;
   return {
     textureManifest,
-    addonsList,
-    isLoggedIn,
+    addonsList: registeredAddons,
+    isLoggedIn: !!userId,
     isOwner,
     portalId,
-    portalData: portalRow ? portalRow.data : null,
+    project,
+    original: isOwner && project ? portalRow?.data : undefined,
+    portalName: portalRow?.portalID ?? '',
     portalPublic: portalRow ? portalRow.public : 0,
     saveLabel: portalId > 0 ? (isOwner ? 'Update' : 'Copy') : 'Save',
   };
@@ -114,37 +108,17 @@ export const onPost: RequestHandler = async (requestEvent) => {
   const formData = await requestEvent.request.formData();
 
   if (formData.has('savePortal')) {
-    const data = formData.get('savePortal') as string;
-    const portalID = formData.get('portalID') as string;
-    const img = (formData.get('portalIMG') as string) || '';
-    const portalIdParam = requestEvent.url.searchParams.get('portal');
-    const portalId = portalIdParam ? parseInt(portalIdParam, 10) || 0 : 0;
-
-    let rowId = portalId;
-    if (portalId > 0) {
-      const existing = await db.query.userPortals.findFirst({
-        where: eq(userPortals.id, portalId),
-      });
-      if (existing && existing.maker === session?.user?.id) {
-        await db
-          .update(userPortals)
-          .set({ data, portalID, img })
-          .where(eq(userPortals.id, portalId));
-      } else {
-        const inserted = await db
-          .insert(userPortals)
-          .values({ data, portalID, img, maker: session?.user?.id, public: 0 })
-          .returning({ id: userPortals.id });
-        rowId = inserted[0]?.id || 0;
-      }
-    } else {
-      const inserted = await db
-        .insert(userPortals)
-        .values({ data, portalID, img, maker: session?.user?.id, public: 0 })
-        .returning({ id: userPortals.id });
-      rowId = inserted[0]?.id || 0;
+    const id = parsePortalId(requestEvent.url.searchParams.get('portal'));
+    const rowId =
+      id === null ? null : await savePortal(db, session.user.id, id, formData);
+    if (!rowId) {
+      requestEvent.send(409, 'Invalid or outdated portal design.');
+      return;
     }
-
+    if (requestEvent.request.headers.get('Accept') === 'application/json') {
+      requestEvent.json(200, { id: rowId });
+      return;
+    }
     throw requestEvent.redirect(302, `/editor/?portal=${rowId}`);
   }
 
@@ -190,36 +164,31 @@ export default component$(() => {
   const openItems = useSignal<string[]>(['frame', 'portal', 'size']);
   useContextProvider(openItemsContext, openItems);
 
+  const project = loaderSig.value.project;
+  const unreadable = loaderSig.value.portalId > 0 && !project;
+  const saving = useSignal(false);
+  const saveError = useSignal('');
+  const layers: LayerData[] =
+    project?.particleLayers ?? Presets.definitions.Fireflies.layers;
+
   const store = useStore({
-    portalID: 'testPortal',
+    ...initialDesign(project, loaderSig.value.portalName),
     activeTab: 'design' as 'design' | 'particles' | 'settings' | 'addons',
-    frameBlock: 'OBSIDIAN',
-    portalBlock: 'NETHER_PORTAL',
-    lighterBlock: 'FLINT_AND_STEEL',
-    width: 4,
-    height: 5,
     direction: 'NORTH',
     frameSearch: '',
     portalSearch: '',
-    // Settings
-    targetWorld: 'world_nether',
-    teleportDelay: 4,
-    enableParticles: true,
-    exitPortalEnable: true,
     addons: loaderSig.value.addonsList.map((a) => ({
       name: a.name,
       description: a.description,
-      enabled: false,
+      enabled: project?.addons.includes(a.name) ?? false,
       options: a.options,
     })),
-    // Particle state
-    particleLayers: JSON.parse(
-      JSON.stringify(Presets.definitions['Fireflies']?.layers || [])
-    ) as LayerData[],
-    selectedParticleLayerId:
-      (Presets.definitions['Fireflies']?.layers[0] as any)?.id ||
-      (null as string | null),
-    particleFreq: 20,
+    particleLayers: layers.map<LayerData>((layer, index) => ({
+      ...(JSON.parse(JSON.stringify(layer)) as LayerData),
+      id: layer.id || `layer-${index}`,
+    })),
+    selectedParticleLayerId: layers.length ? layers[0].id || 'layer-0' : null,
+    particleFreq: project?.particleFreq ?? 20,
     showParticlePresetsModal: false,
     showAddParticleLayerModal: false,
     showConfigModal: false,
@@ -227,58 +196,50 @@ export default component$(() => {
     copiedConfig: false,
   });
 
-  const generateYaml = $(() => {
-    const id = store.portalID || 'testPortal';
-    const obj: Record<string, any> = {
-      configVersion: '4.0.0',
-      Enable: true,
-      DisplayName: id,
-      Portal: {
-        Frame: {
-          Material: (store.frameBlock || 'OBSIDIAN').toUpperCase(),
-          Face: 'all',
-        },
-        InsideMaterial: (store.portalBlock || 'NETHER_PORTAL').toUpperCase(),
-        LighterMaterial: (
-          store.lighterBlock || 'FLINT_AND_STEEL'
-        ).toUpperCase(),
-        ParticlesColor: '255;255;255',
-        MinimumWidth: store.width,
-        MinimumHeight: store.height,
-        MaximumWidth: Math.max(store.width + 10, 14),
-        MaximumHeight: Math.max(store.height + 10, 15),
-      },
-      Options: {
-        EnableParticles: store.enableParticles,
-        TeleportDelay: store.teleportDelay,
-        AllowedWorlds: [],
-        ExitPortal: {
-          Enable: store.exitPortalEnable,
-          FixedWidth: -1,
-          FixedHeight: -1,
-        },
-      },
-      World: {
-        Name: store.targetWorld || 'world_nether',
-      },
-      Entities: {
-        Transformation: [],
-        Spawning: {
-          Delay: 0,
-          List: [],
-        },
-      },
-    };
-
-    if (store.addons && store.addons.length > 0) {
-      store.addons.forEach((addon) => {
-        if (addon.enabled && addon.options) {
-          Object.assign(obj, addon.options);
-        }
-      });
+  const saveDesign = $(async () => {
+    if (saving.value || unreadable) return;
+    saveError.value = '';
+    const name = store.portalID;
+    if (!validPortalName(name)) {
+      saveError.value =
+        'Use letters, numbers, dots, underscores or dashes for the portal ID.';
+      return;
     }
+    saving.value = true;
+    try {
+      const form = new FormData();
+      form.set('portalID', name);
+      form.set('savePortal', JSON.stringify(buildProject(store, project)));
+      if (loaderSig.value.original)
+        form.set('original', loaderSig.value.original);
+      const thumbnail = portalPreview(canvasRef.value);
+      if (thumbnail) form.set('portalIMG', thumbnail);
+      const response = await fetch(window.location.href, {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        body: form,
+      });
+      if (!response.ok) {
+        saveError.value =
+          response.status === 409
+            ? 'The design is invalid or changed in another tab. Check your settings before reloading.'
+            : 'Could not save. Check your sign-in and try again.';
+        return;
+      }
+      const result: { id: number } = await response.json();
+      if (!Number.isSafeInteger(result.id) || result.id < 1)
+        throw new Error('Invalid save response');
+      window.location.assign(`/editor/?portal=${result.id}`);
+    } catch {
+      saveError.value = 'Could not save the portal. Your edits are still here.';
+    } finally {
+      saving.value = false;
+    }
+  });
 
-    store.configYaml = YamlConverter.convert(obj);
+  const generateYaml = $(() => {
+    const { data } = buildProject(store, project);
+    store.configYaml = YamlConverter.convert(Settings.toNested(data));
   });
 
   // Auto-update configYaml for sidebar preview
@@ -294,7 +255,7 @@ export default component$(() => {
     track(() => store.teleportDelay);
     track(() => store.enableParticles);
     track(() => store.exitPortalEnable);
-    track(() => store.addons);
+    track(() => store.addons.map((addon) => addon.enabled));
 
     void generateYaml();
   });
@@ -474,9 +435,16 @@ export default component$(() => {
             <div class="mx-1 h-6 w-px bg-gray-800"></div>
 
             {loaderSig.value.isLoggedIn ? (
-              <button class="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-gray-600 to-gray-500 px-4 text-xs font-bold tracking-wider text-white uppercase shadow-md transition-all hover:from-gray-500 hover:to-gray-400">
+              <button
+                type="button"
+                onClick$={saveDesign}
+                disabled={saving.value || unreadable}
+                class="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-gray-600 to-gray-500 px-4 text-xs font-bold tracking-wider text-white uppercase shadow-md transition-all hover:from-gray-500 hover:to-gray-400"
+              >
                 <CloudUpload size={16} />
-                <span>{loaderSig.value.saveLabel}</span>
+                <span>
+                  {saving.value ? 'Saving…' : loaderSig.value.saveLabel}
+                </span>
               </button>
             ) : (
               <button
@@ -534,6 +502,14 @@ export default component$(() => {
             </a>
           </div>
         </Nav>
+
+        {(unreadable || saveError.value) && (
+          <p role="alert" class="text-sm text-red-400">
+            {unreadable
+              ? 'This saved design could not be read. Saving is disabled to protect the original.'
+              : saveError.value}
+          </p>
+        )}
 
         <main class="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
           {/* LEFT PANEL */}
@@ -949,7 +925,8 @@ export default component$(() => {
                         max={30}
                         value={store.teleportDelay}
                         onInput$={(e, el) => {
-                          store.teleportDelay = parseInt(el.value, 10) || 4;
+                          store.teleportDelay =
+                            el.value === '' ? 4 : Number(el.value);
                         }}
                       />
                     </Label>
