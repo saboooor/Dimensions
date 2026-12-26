@@ -138,7 +138,7 @@ public class CompletePortalManager {
    */
   public ArrayList<CompletePortal> getNearestPortals(Location loc, int searchRadius) {
 
-    final int searchRadiusSquared = searchRadius * searchRadius;
+    final double searchRadiusSquared = NumberConversions.square(searchRadius);
 
     return completePortals.stream()
         .filter(
@@ -158,7 +158,7 @@ public class CompletePortalManager {
   public ArrayList<CompletePortal> getNearestPortals(
       Location loc, int searchRadius, CustomPortal customPortal) {
 
-    final int searchRadiusSquared = searchRadius * searchRadius;
+    final double searchRadiusSquared = NumberConversions.square(searchRadius);
 
     return completePortals.stream()
         .filter(
@@ -200,7 +200,7 @@ public class CompletePortalManager {
                   != complete.getPortalGeometry().getPortalWidth()
               || sample.getPortalGeometry().getPortalHeight()
                   != complete.getPortalGeometry().getPortalHeight())) continue;
-      if (!predicate.test(closestPortal)) continue;
+      if (!predicate.test(complete)) continue;
       Location temp = complete.getCenter();
       double dist =
           NumberConversions.square(temp.getX() - teleportLocation.getX())
