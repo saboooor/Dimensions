@@ -4,6 +4,11 @@ import { eq } from 'drizzle-orm';
 import { getDB, users, userPortals } from '../../util/db';
 import { Session } from '@auth/qwik';
 import { ProfileView } from '~/components/ProfileView';
+import {
+  choicesFor,
+  readPreferences,
+  savePreferences,
+} from '../../util/cosmetics';
 
 /**
  * Loader to fetch logged-in user profile details, including ranks, badges, cosmetics access, and saved portals.
@@ -56,32 +61,11 @@ export const useProfileLoader = routeLoader$(async (requestEvent) => {
     return { ...p, likesCount };
   });
 
-  // Fetch cosmetics for cosmetics settings
-  const allCosmetics = await db.query.cosmetics.findMany();
-  const availableCosmetics = allCosmetics.filter((cos) => {
-    try {
-      const access = JSON.parse(cos.access) as string[];
-      return (
-        access.includes(profileUser.rank) ||
-        access.includes(profileUser.username || '')
-      );
-    } catch {
-      return false;
-    }
-  });
-
-  let userPreferences = {
-    postIgnitePortal: 'NOTHING',
-    postUsePortal: 'NOTHING',
-    postDestroyPortal: 'NOTHING',
-    onPortalTick: 'NOTHING',
-  };
-
-  try {
-    userPreferences = JSON.parse(profileUser.ingameCosmetics);
-  } catch {
-    // ignore
-  }
+  const availableCosmetics = await choicesFor(db, profileUser);
+  const userPreferences = readPreferences(
+    availableCosmetics,
+    profileUser.ingameCosmetics
+  );
 
   return {
     profileUser: {
@@ -155,35 +139,25 @@ export const useRemoveAvatarAction = routeAction$(async (_, requestEvent) => {
   }
 });
 
-/**
- * Action to update cosmetic preferences.
- */
 export const useUpdateCosmeticsAction = routeAction$(
-  async (formData, requestEvent) => {
-    const { postIgnite, postDestroy, postUse, onTick } = formData;
-    const session = requestEvent.sharedMap.get('session') as
-      | Session
-      | undefined;
+  async (formData, event) => {
+    const session = event.sharedMap.get('session') as Session | undefined;
     const userId = session?.user?.id;
     if (!userId) return { success: false, message: 'Not authenticated.' };
-    const db = getDB();
-
-    const newCosmetics = {
-      postIgnitePortal: postIgnite,
-      postUsePortal: postUse,
-      postDestroyPortal: postDestroy,
-      onPortalTick: onTick,
-    };
-
     try {
-      await db
-        .update(users)
-        .set({ ingameCosmetics: JSON.stringify(newCosmetics) })
-        .where(eq(users.id, userId));
-      return {
-        success: true,
-        message: 'Successfully updated in-game cosmetics.',
-      };
+      const saved = await savePreferences(getDB(), userId, {
+        postIgnitePortal: formData.postIgnite,
+        postUsePortal: formData.postUse,
+        postDestroyPortal: formData.postDestroy,
+        onPortalTick: formData.onTick,
+      });
+      return saved
+        ? { success: true, message: 'Successfully updated in-game cosmetics.' }
+        : {
+            success: false,
+            message:
+              'Check your linked account and choose an available effect for each event.',
+          };
     } catch (err) {
       console.error(err);
       return { success: false, message: 'Failed to update cosmetic settings.' };
