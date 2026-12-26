@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.github.retrooper.packetevents.PacketEvents;
@@ -53,5 +54,24 @@ class PortalEntityBroadcastTest {
       verify(viewer).sendBlockChange(location, data);
       verifyNoInteractions(legacy, elsewhere);
     }
+  }
+
+  @Test
+  void removingAFakeBlockRevealsTheCurrentBlockWithoutChangingTheWorld() {
+    var world = mock(World.class);
+    var viewer = mock(Player.class);
+    var block = mock(Block.class);
+    var placedLater = mock(BlockData.class);
+    var display =
+        new PortalEntitySolid(new Location(world, 2, 64, 3), mock(BlockData.class), false);
+    when(world.getPlayers()).thenReturn(List.of(viewer));
+    when(world.getBlockAt(display.getLocation())).thenReturn(block);
+    when(block.getBlockData()).thenReturn(placedLater);
+
+    display.destroyBroadcast();
+
+    verify(viewer).sendBlockChange(display.getLocation(), placedLater);
+    verify(block).getBlockData();
+    verifyNoMoreInteractions(block);
   }
 }
