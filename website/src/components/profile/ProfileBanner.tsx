@@ -7,6 +7,7 @@ interface ProfileBannerProps {
     username: string | null;
     rank: string | null;
     minecraftAccount: string | null;
+    minecraftLinked?: boolean;
     profileImage: string | null;
   };
   isSelf: boolean;
@@ -49,7 +50,8 @@ export const ProfileBanner = component$<ProfileBannerProps>(
             <span class="border-gray-850 rounded-full border bg-gray-950 px-3 py-1 text-xs font-semibold text-gray-400">
               Rank: {profileUser.rank || 'Member'}
             </span>
-            {profileUser.minecraftAccount && (
+            {(profileUser.minecraftLinked ??
+              !!profileUser.minecraftAccount) && (
               <span class="flex items-center gap-1 rounded-full border border-emerald-900/30 bg-emerald-950/20 px-3 py-1 text-xs font-semibold text-emerald-400">
                 <Gamepad2 class="h-4 w-4" />
                 <span>Linked Minecraft</span>

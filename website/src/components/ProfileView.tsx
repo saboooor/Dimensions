@@ -13,6 +13,7 @@ export interface ProfileViewProps {
     rank: string | null;
     discordAccount: string | null;
     minecraftAccount: string | null;
+    minecraftLinked?: boolean;
     verifiedPaypal: string | null;
     profileImage: string | null;
   };

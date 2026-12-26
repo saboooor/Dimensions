@@ -1,7 +1,8 @@
 import { component$ } from '@qwik.dev/core';
 import { routeLoader$, routeAction$, zod$, z } from '@qwik.dev/router';
-import { eq, and } from 'drizzle-orm';
-import { getDB, users, userPortals } from '../../../util/db';
+import { eq } from 'drizzle-orm';
+import { getDB, users } from '../../../util/db';
+import { publicProfile } from '../publicProfile';
 import { Session } from '@auth/qwik';
 import { ProfileView } from '~/components/ProfileView';
 
@@ -22,98 +23,9 @@ export const useProfileLoader = routeLoader$(async (requestEvent) => {
     throw requestEvent.redirect(302, '/profile');
   }
 
-  const db = getDB();
-  const isSelf = loggedInId === visitId;
-
-  // Fetch the user profile being visited
-  const profileUser = await db.query.users.findFirst({
-    where: eq(users.id, visitId),
-  });
-
-  if (!profileUser) {
-    throw requestEvent.redirect(302, '/');
-  }
-
-  // Fetch badges list
-  const badgesList = await db.query.badges.findMany();
-  const badgesMap = new Map(badgesList.map((b) => [b.id, b]));
-
-  // Decode user's earned badges
-  let userBadges: any[] = [];
-  try {
-    const earnedIds = JSON.parse(profileUser.badges) as number[];
-    userBadges = earnedIds.map((id) => badgesMap.get(id)).filter(Boolean);
-  } catch {
-    // ignore
-  }
-
-  // Fetch user's portals
-  // If self: show all. If other: show public only
-  const portalsList = await db.query.userPortals.findMany({
-    where: isSelf
-      ? eq(userPortals.maker, visitId)
-      : and(eq(userPortals.maker, visitId), eq(userPortals.public, 1)),
-    orderBy: [userPortals.id],
-  });
-
-  // Parse likes count for portals
-  const portalsWithLikes = portalsList.map((p) => {
-    let likesCount = 0;
-    try {
-      likesCount = (JSON.parse(p.liked) as any[]).length;
-    } catch {
-      // ignore
-    }
-    return { ...p, likesCount };
-  });
-
-  // Fetch cosmetics for cosmetics settings
-  let availableCosmetics: any[] = [];
-  let userPreferences = {
-    postIgnitePortal: 'NOTHING',
-    postUsePortal: 'NOTHING',
-    postDestroyPortal: 'NOTHING',
-    onPortalTick: 'NOTHING',
-  };
-
-  if (isSelf) {
-    const allCosmetics = await db.query.cosmetics.findMany();
-    // Filter cosmetics that the user has rank or username access to
-    availableCosmetics = allCosmetics.filter((cos) => {
-      try {
-        const access = JSON.parse(cos.access) as string[];
-        return (
-          access.includes(profileUser.rank) ||
-          access.includes(profileUser.username || '')
-        );
-      } catch {
-        return false;
-      }
-    });
-
-    try {
-      userPreferences = JSON.parse(profileUser.ingameCosmetics);
-    } catch {
-      // ignore
-    }
-  }
-
-  return {
-    profileUser: {
-      id: profileUser.id,
-      username: profileUser.username,
-      rank: profileUser.rank,
-      discordAccount: profileUser.discordAccount,
-      minecraftAccount: profileUser.minecraftAccount,
-      verifiedPaypal: profileUser.verifiedPaypal,
-      profileImage: profileUser.profileImage,
-    },
-    isSelf,
-    userBadges,
-    portals: portalsWithLikes,
-    availableCosmetics,
-    userPreferences,
-  };
+  const profile = await publicProfile(getDB(), visitId);
+  if (!profile) throw requestEvent.redirect(302, '/');
+  return profile;
 });
 
 /**
@@ -268,12 +180,22 @@ export default component$(() => {
 
   return (
     <ProfileView
-      profileUser={data.profileUser}
-      isSelf={data.isSelf}
+      profileUser={{
+        ...data.profileUser,
+        discordAccount: null,
+        minecraftAccount: null,
+        verifiedPaypal: null,
+      }}
+      isSelf={false}
       earnedBadges={data.userBadges}
       portals={data.portals}
-      availableCosmetics={data.availableCosmetics}
-      currentCosmetics={data.userPreferences}
+      availableCosmetics={[]}
+      currentCosmetics={{
+        postIgnitePortal: 'NOTHING',
+        postUsePortal: 'NOTHING',
+        postDestroyPortal: 'NOTHING',
+        onPortalTick: 'NOTHING',
+      }}
       updateAvatarAction={updateAvatar}
       removeAvatarAction={removeAvatar}
       updateCosmeticsAction={updateCosmetics}
