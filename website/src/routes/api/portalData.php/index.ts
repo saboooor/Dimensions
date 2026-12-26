@@ -1,7 +1,8 @@
 import { type RequestHandler } from '@qwik.dev/router';
-import { sql, eq, or } from 'drizzle-orm';
+import type { Session } from '@auth/qwik';
 import { dump } from 'js-yaml';
-import { getDB, users, userPortals } from '~/util/db';
+import { getDB } from '~/util/db';
+import { listDownloads } from './catalog';
 
 // Helper to convert flat state to nested object for YAML conversion
 function toNested(state: Record<string, any>) {
@@ -32,51 +33,12 @@ function toNested(state: Record<string, any>) {
 
 export const onGet: RequestHandler = async (requestEvent) => {
   const rawUuid = requestEvent.url.searchParams.get('all') || '';
-  const uuid = rawUuid.replace(/-/g, '').toLowerCase();
+  const session = requestEvent.sharedMap.get('session') as Session | undefined;
+  const portalsList = await listDownloads(getDB(), rawUuid, session?.user?.id);
 
-  const db = getDB();
-
-  // 1. Find user by Minecraft UUID (with or without dashes)
-  let userRow = null;
-  if (uuid) {
-    userRow = await db.query.users.findFirst({
-      where: or(
-        eq(users.minecraftAccount, rawUuid),
-        eq(users.minecraftAccount, uuid),
-        eq(sql`REPLACE(LOWER(${users.minecraftAccount}), '-', '')`, uuid)
-      ),
-    });
-  }
-
-  // 2. Fetch portals
-  // If we found a user: fetch portals they created (including private ones), plus all other public portals.
-  // If no user: fetch all public portals.
-  let portalsList = [];
-  if (userRow) {
-    portalsList = await db.query.userPortals.findMany({
-      where: or(eq(userPortals.public, 1), eq(userPortals.maker, userRow.id)),
-    });
-  } else {
-    portalsList = await db.query.userPortals.findMany({
-      where: eq(userPortals.public, 1),
-    });
-  }
-
-  // 3. Fetch all creators to map usernames
-  const allUsers = await db.query.users.findMany();
-  const userMap = new Map(allUsers.map((u) => [u.id, u.username]));
-
-  // 4. Build response mapping
   const responseMap: Record<string, any> = {};
 
   for (const portal of portalsList) {
-    let likesCount = 0;
-    try {
-      likesCount = JSON.parse(portal.liked).length;
-    } catch {
-      // ignore
-    }
-
     let blockMaterial = 'STONE';
     let yamlString = '';
 
@@ -95,17 +57,16 @@ export const onGet: RequestHandler = async (requestEvent) => {
       console.error(`Failed to parse portal data for ID ${portal.id}`, e);
     }
 
-    const creatorName = userMap.get(portal.maker) || 'Unknown';
-
     responseMap[portal.id.toString()] = {
       file: portal.portalID,
-      creator: creatorName,
-      likes: likesCount,
+      creator: portal.creator || 'Unknown',
+      likes: portal.likes,
       block: blockMaterial,
       yml: yamlString,
     };
   }
 
+  requestEvent.headers.set('Cache-Control', 'private, no-store');
   requestEvent.headers.set('Content-Type', 'application/json');
   requestEvent.send(200, JSON.stringify(responseMap));
 };
