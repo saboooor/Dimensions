@@ -233,37 +233,22 @@ public class PortalGeometry {
    * @param corner true to include the corners of the portal
    */
   public boolean isInside(Location location, boolean outside, boolean corner) {
-    location = location.getBlock().getLocation();
-
+    int x = location.getBlockX();
+    int y = location.getBlockY();
+    int z = location.getBlockZ();
     Vector min = outside ? this.min : this.insideMin;
     Vector max = outside ? this.max : this.insideMax;
 
-    if (outside && !corner) {
+    if (zAxis ? x != min.getBlockX() : z != min.getBlockZ()) return false;
+    int side = zAxis ? z : x;
+    double start = zAxis ? min.getZ() : min.getX();
+    double end = zAxis ? max.getZ() : max.getX();
+    if (outside
+        && !corner
+        && (side == start || side == end)
+        && (y == min.getY() || y == max.getY())) return false;
 
-      if (min.getY() == location.getY() || max.getY() == location.getY()) {
-        if (zAxis && (min.getZ() == location.getZ() || max.getZ() == location.getZ())) return false;
-        if (!zAxis && (min.getX() == location.getX() || max.getX() == location.getX()))
-          return false;
-      }
-    }
-
-    if (min.getY() <= location.getY() && max.getY() >= location.getY()) {
-      if (zAxis) {
-        if (min.getZ() <= location.getZ()
-            && max.getZ() >= location.getZ()
-            && min.getBlockX() == location.getBlockX()) {
-          return true;
-        }
-      } else {
-        if (min.getX() <= location.getX()
-            && max.getX() >= location.getX()
-            && min.getBlockZ() == location.getBlockZ()) {
-          return true;
-        }
-      }
-    }
-
-    return false;
+    return y >= min.getY() && y <= max.getY() && side >= start && side <= end;
   }
 
   /**
