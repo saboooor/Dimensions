@@ -63,8 +63,7 @@ public class PortalEntityText extends PortalEntity {
         new EntityData<>(23, EntityDataTypes.ADV_COMPONENT, customPortal.getInsideSprite()));
     // index 25 is the index of "Background Color"
     metadataList.add(new EntityData<>(25, EntityDataTypes.INT, 0));
-    // index 16 is the index of "Brightness", set it to 15 to make the block display fully bright
-    // todo: custom lightlevel
+    // Index 16 holds the packed block and sky light levels.
     metadataList.add(
         new EntityData<>(
             16, EntityDataTypes.INT, DimensionsUtils.packBrightness(customPortal.getLightLevel())));
@@ -73,7 +72,7 @@ public class PortalEntityText extends PortalEntity {
         new EntityData<>(12, EntityDataTypes.VECTOR3F, new Vector3f(5.0f, 5.0f, 5.0f)));
 
     // index 26 is the index of "Text Opacity"
-    byte textOpacity = (byte) (customPortal != null ? (customPortal.getOpacity() * 255.0f) : 255);
+    byte textOpacity = (byte) (customPortal.getOpacity() * 255.0f);
     metadataList.add(new EntityData<>(26, EntityDataTypes.BYTE, textOpacity));
 
     // 1. Determine Translation and Rotation based on the facing direction
