@@ -11,6 +11,7 @@ import { ButtonContainer } from '~/components/Elements/ButtonContainer';
 import { routeLoader$, type RequestHandler } from '@qwik.dev/router';
 import { eq } from 'drizzle-orm';
 import { YamlConverter } from './lib/yaml';
+import { changeVisibility } from './visibility';
 import Grid3x3 from 'lucide-icons-qwik/icons/Grid';
 import RotateCcw from 'lucide-icons-qwik/icons/RotateCcw';
 import RotateCw from 'lucide-icons-qwik/icons/RotateCw';
@@ -149,19 +150,25 @@ export const onPost: RequestHandler = async (requestEvent) => {
   }
 
   if (formData.has('togglePublic')) {
-    const portalIdParam = requestEvent.url.searchParams.get('portal');
-    const portalId = portalIdParam ? parseInt(portalIdParam, 10) || 0 : 0;
-    if (portalId > 0) {
-      const existing = await db.query.userPortals.findFirst({
-        where: eq(userPortals.id, portalId),
-      });
-      if (existing && existing.maker === session?.user?.id) {
-        const newPublic = existing.public === 1 ? 0 : 1;
-        await db
-          .update(userPortals)
-          .set({ public: newPublic })
-          .where(eq(userPortals.id, portalId));
-      }
+    const raw = requestEvent.url.searchParams.get('portal') ?? '';
+    const portalId = Number(raw);
+    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(portalId) || portalId < 1) {
+      requestEvent.send(400, 'Invalid portal ID.');
+      return;
+    }
+    const visibility = await changeVisibility(
+      db,
+      session.user.id,
+      portalId,
+      formData.get('public')
+    );
+    if (visibility === null) {
+      requestEvent.send(404, 'Portal or visibility setting unavailable.');
+      return;
+    }
+    if (requestEvent.request.headers.get('Accept') === 'application/json') {
+      requestEvent.json(200, { public: visibility });
+      return;
     }
     throw requestEvent.redirect(302, `/editor/?portal=${portalId}`);
   }
@@ -186,6 +193,40 @@ export const onPost: RequestHandler = async (requestEvent) => {
 export default component$(() => {
   const loaderSig = usePortalEditorLoader();
   const canvasRef = useSignal<HTMLCanvasElement>();
+
+  const published = useSignal(loaderSig.value.portalPublic === 1);
+  const publishing = useSignal(false);
+  const visibilityError = useSignal('');
+  const setVisibility = $(async () => {
+    if (publishing.value || !loaderSig.value.isOwner) return;
+    if (
+      !published.value &&
+      !window.confirm('Publish the last saved version to Community Portals?')
+    )
+      return;
+    publishing.value = true;
+    visibilityError.value = '';
+    try {
+      const form = new FormData();
+      form.set('togglePublic', 'true');
+      form.set('public', published.value ? '0' : '1');
+      const response = await fetch(window.location.href, {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        body: form,
+      });
+      if (!response.ok) throw new Error('Visibility update failed');
+      const result: { public: number } = await response.json();
+      if (result.public !== 0 && result.public !== 1)
+        throw new Error('Invalid visibility');
+      published.value = result.public === 1;
+    } catch {
+      visibilityError.value =
+        'Could not change visibility. Check your sign-in and retry.';
+    } finally {
+      publishing.value = false;
+    }
+  });
 
   const openItems = useSignal<string[]>(['frame', 'portal', 'size']);
   useContextProvider(openItemsContext, openItems);
@@ -510,10 +551,25 @@ export default component$(() => {
             {loaderSig.value.isOwner && (
               <>
                 <div class="mx-1 h-6 w-px bg-gray-800"></div>
-                <button class="flex h-9 cursor-pointer items-center gap-1.5 bg-gray-950 px-4 text-xs font-bold tracking-wider text-gray-200 uppercase transition-all hover:border-gray-700 hover:bg-gray-900">
-                  <Eye size={16} />
-                  <span>
-                    {loaderSig.value.portalPublic ? 'Private' : 'Public'}
+                {visibilityError.value && (
+                  <span role="alert" class="text-xs text-red-400">
+                    {visibilityError.value}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick$={setVisibility}
+                  disabled={publishing.value}
+                  aria-busy={publishing.value}
+                  class="flex h-9 cursor-pointer items-center gap-1.5 bg-gray-950 px-4 text-xs font-bold tracking-wider text-gray-200 uppercase transition-all hover:border-gray-700 hover:bg-gray-900"
+                >
+                  {published.value ? <EyeOff size={16} /> : <Eye size={16} />}
+                  <span aria-live="polite">
+                    {publishing.value
+                      ? 'Updating…'
+                      : published.value
+                        ? 'Make private'
+                        : 'Publish'}
                   </span>
                 </button>
                 <button class="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-red-900/40 bg-red-950/40 px-4 text-xs font-bold tracking-wider text-red-400 uppercase transition-all hover:border-red-800 hover:bg-red-900/20">
