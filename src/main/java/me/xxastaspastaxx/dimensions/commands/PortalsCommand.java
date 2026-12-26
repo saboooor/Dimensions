@@ -7,10 +7,10 @@ import com.google.gson.reflect.TypeToken;
 import java.io.File;
 import java.io.IOException;
 import java.net.URI;
-import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
-import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -435,8 +435,10 @@ final class CachedPortal {
 
   public boolean download(Player p) throws IOException {
 
-    File f = new File(CustomPortalLoader.DIRECTORY_PATH + "/" + file + ".yml");
-    if (f.exists()) {
+    try {
+      saveDownload(CustomPortalLoader.PORTALS_DIRECTORY, file, yml);
+      return true;
+    } catch (FileAlreadyExistsException e) {
       p.sendMessage(
           DimensionsSettings.getPrefix()
               .append(
@@ -444,11 +446,29 @@ final class CachedPortal {
                       "A portal with the same name already exists.", NamedTextColor.RED)));
       return false;
     }
+  }
 
-    Path file = f.toPath();
-    Files.write(file, Arrays.asList(new String[] {yml}), Charset.forName("UTF-8"));
+  static void saveDownload(File directory, String name, String contents) throws IOException {
+    // A catalog entry is a single portal ID. The loader skips names containing spaces.
+    if (name == null
+        || name.isBlank()
+        || name.equals(".")
+        || name.equals("..")
+        || name.chars()
+            .anyMatch(
+                c ->
+                    Character.isWhitespace(c)
+                        || Character.isISOControl(c)
+                        || "/\\:\"<>|?*".indexOf(c) >= 0)) {
+      throw new IOException("Invalid portal name in download");
+    }
+    if (contents == null || contents.isBlank()) throw new IOException("Empty portal download");
 
-    return true;
+    Files.writeString(
+        directory.toPath().resolve(name + ".yml"),
+        contents,
+        StandardCharsets.UTF_8,
+        StandardOpenOption.CREATE_NEW);
   }
 
   public static CachedPortal create(String id, HashMap<String, Object> map) {
