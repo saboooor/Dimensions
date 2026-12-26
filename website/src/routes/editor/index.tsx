@@ -3,6 +3,7 @@ import {
   useContextProvider,
   useSignal,
   useStore,
+  useTask$,
   useVisibleTask$,
   $,
 } from '@qwik.dev/core';
@@ -35,6 +36,7 @@ import Layers from 'lucide-icons-qwik/icons/Layers';
 import X from 'lucide-icons-qwik/icons/X';
 import Circle from 'lucide-icons-qwik/icons/Circle';
 import Check from 'lucide-icons-qwik/icons/Check';
+import { createHistory, snapshot, record, step, shortcut } from './history';
 import FileText from 'lucide-icons-qwik/icons/FileText';
 
 import { ColorPicker, Label, NumberInput, Toggle } from '@luminescent/ui-qwik';
@@ -45,7 +47,7 @@ import textureManifest from '~/lib/texture-manifest.json';
 import blocksRegistry from '~/lib/blocks.json';
 import registeredAddons from '~/lib/registered-addons.json';
 import { Nav } from '~/components/Nav';
-import { ViewportCanvas } from './portal-editor';
+import { Viewport as ViewportCanvas } from './lib/viewport';
 import {
   ShapeDefaults,
   ShapeParamLabels,
@@ -425,6 +427,26 @@ export default component$(() => {
     }
   });
 
+  const history = useStore(createHistory());
+  useTask$(({ track }) => {
+    record(
+      history,
+      track(() => snapshot(store))
+    );
+  });
+
+  // eslint-disable-next-line qwik/no-use-visible-task
+  useVisibleTask$(({ cleanup }) => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const direction = shortcut(event);
+      if (!direction) return;
+      event.preventDefault();
+      step(history, store, direction);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    cleanup(() => document.removeEventListener('keydown', onKeyDown));
+  });
+
   const selectedParticleLayer = store.particleLayers.find(
     (l) => l.id === store.selectedParticleLayerId
   );
@@ -459,15 +481,19 @@ export default component$(() => {
           <div class="flex flex-wrap items-center gap-2">
             <button
               class="flex h-9 w-9 cursor-pointer items-center justify-center bg-gray-950 text-gray-300 transition-all hover:border-gray-700 hover:text-white disabled:pointer-events-none disabled:opacity-20"
-              title="Undo"
-              disabled
+              title="Undo (Ctrl/⌘ Z)"
+              aria-label="Undo"
+              onClick$={() => step(history, store, 'undo')}
+              disabled={!history.past.length}
             >
               <RotateCcw size={16} />
             </button>
             <button
               class="flex h-9 w-9 cursor-pointer items-center justify-center bg-gray-950 text-gray-300 transition-all hover:border-gray-700 hover:text-white disabled:pointer-events-none disabled:opacity-20"
-              title="Redo"
-              disabled
+              title="Redo (Ctrl/⌘ Shift Z)"
+              aria-label="Redo"
+              onClick$={() => step(history, store, 'redo')}
+              disabled={!history.future.length}
             >
               <RotateCw size={16} />
             </button>
