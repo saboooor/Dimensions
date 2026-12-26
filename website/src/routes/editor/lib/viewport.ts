@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Utils } from "./utils";
+import type { LayerData, ParticlePoint } from "./types";
 
 import blocksRegistry from "~/lib/blocks.json";
 
@@ -9,28 +10,7 @@ interface AnimatedTexture {
   framerate: number;
 }
 
-interface ParticlePoint {
-  x: number;
-  y: number;
-  z: number;
-}
-
-interface ParticleColor {
-  r: number;
-  g: number;
-  b: number;
-}
-
-interface LayerData {
-  id?: string;
-  name: string;
-  enabled: boolean;
-  section: string;
-  particle: { type: string; color: ParticleColor; size: number };
-  shape: { type: string; params: Record<string, any> };
-  position: { x: number; y: number; z: number };
-  animation: { rotate: boolean; rotateSpeed: number; float: boolean };
-}
+type ParticleCloud = THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
 
 export class Viewport {
   canvas!: HTMLCanvasElement;
@@ -386,57 +366,72 @@ export class Viewport {
   updateParticles(layers: LayerData[], elapsed: number): void {
     if (!this.particleGroup) return;
 
-    // Clear old particle meshes
-    while (this.particleGroup.children.length > 0) {
-      const child = this.particleGroup.children[0] as THREE.Points;
-      if (child.geometry) child.geometry.dispose();
-      if ((child as any).material) (child as any).material.dispose();
-      this.particleGroup.remove(child);
-    }
-
-    const pw = this.portalWidth;
-    const ph = this.portalHeight;
-
+    let active = 0;
     for (const layer of layers) {
       if (!layer.enabled) continue;
 
-      const pts = this._calcParticlePoints(layer, pw, ph, elapsed);
+      const pts = this._calcParticlePoints(layer, this.portalWidth, this.portalHeight, elapsed);
       if (pts.length === 0) continue;
 
-      const geo = new THREE.BufferGeometry();
-      const positions = new Float32Array(pts.length * 3);
+      // Reuse one cloud per visible layer, including presets without stable layer IDs.
+      let cloud = this.particleGroup.children[active] as ParticleCloud | undefined;
+      if (!cloud) {
+        cloud = new THREE.Points(
+          new THREE.BufferGeometry(),
+          new THREE.PointsMaterial({
+            sizeAttenuation: true,
+            transparent: true,
+            opacity: 0.9,
+            depthWrite: false,
+          }),
+        );
+        this.particleGroup.add(cloud);
+      }
+      active++;
+
+      let positions = cloud.geometry.getAttribute("position");
+      if (!positions || positions.count !== pts.length) {
+        // Three.js cannot resize an uploaded attribute. Release the old GPU buffer.
+        if (positions) {
+          cloud.geometry.dispose();
+          cloud.geometry = new THREE.BufferGeometry();
+        }
+        positions = new THREE.BufferAttribute(new Float32Array(pts.length * 3), 3);
+        positions.setUsage(THREE.DynamicDrawUsage);
+        cloud.geometry.setAttribute("position", positions);
+      }
       for (let i = 0; i < pts.length; i++) {
         const floatOffset = layer.animation.float ? Math.sin(elapsed * 1.5 + i * 0.7) * 0.15 : 0;
-        positions[i * 3] = pts[i].x + layer.position.x;
-        positions[i * 3 + 1] = pts[i].y + layer.position.y + floatOffset;
-        positions[i * 3 + 2] = pts[i].z + layer.position.z;
+        positions.setXYZ(
+          i,
+          pts[i].x + layer.position.x,
+          pts[i].y + layer.position.y + floatOffset,
+          pts[i].z + layer.position.z,
+        );
       }
-      geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      positions.needsUpdate = true;
+      cloud.geometry.boundingSphere = null;
 
       const c = layer.particle.color;
-      const color = new THREE.Color(c.r / 255, c.g / 255, c.b / 255);
-      const mat = new THREE.PointsMaterial({
-        color,
-        size: (layer.particle.size || 1.0) * 0.12,
-        sizeAttenuation: true,
-        transparent: true,
-        opacity: 0.9,
-        depthWrite: false,
-      });
+      cloud.material.color.setRGB(c.r / 255, c.g / 255, c.b / 255);
+      cloud.material.size = (layer.particle.size || 1.0) * 0.12;
+    }
+    this.trimParticles(active);
+  }
 
-      const points = new THREE.Points(geo, mat);
-      this.particleGroup.add(points);
+  private trimParticles(keep: number): void {
+    if (!this.particleGroup) return;
+    const children = this.particleGroup.children;
+    while (children.length > keep) {
+      const cloud = children[children.length - 1] as ParticleCloud;
+      cloud.geometry.dispose();
+      cloud.material.dispose();
+      this.particleGroup.remove(cloud);
     }
   }
 
   clearParticles(): void {
-    if (!this.particleGroup) return;
-    while (this.particleGroup.children.length > 0) {
-      const child = this.particleGroup.children[0] as THREE.Points;
-      if (child.geometry) child.geometry.dispose();
-      if ((child as any).material) (child as any).material.dispose();
-      this.particleGroup.remove(child);
-    }
+    this.trimParticles(0);
   }
 
   _calcParticlePoints(layer: LayerData, pw: number, ph: number, t: number): ParticlePoint[] {
