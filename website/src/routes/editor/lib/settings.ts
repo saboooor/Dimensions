@@ -1,3 +1,4 @@
+import { expandPortalSettings } from "../../../util/portalSettings";
 import { Utils } from "./utils";
 import { YamlConverter } from "./yaml";
 
@@ -41,34 +42,7 @@ export const Settings = {
   },
 
   toNested(state: Record<string, any>): Record<string, any> {
-    const result: Record<string, any> = {};
-    const keys = Object.keys(state);
-
-    for (let i = 0; i < keys.length; i++) {
-      const key = keys[i];
-      const val = state[key];
-
-      if (val === "skip" || val === undefined) continue;
-
-      if (key.indexOf(".") === -1) {
-        result[key] = val;
-      } else {
-        const parts = key.split(".");
-        let obj = result;
-        for (let j = 0; j < parts.length; j++) {
-          if (j === parts.length - 1) {
-            obj[parts[j]] = val;
-          } else {
-            if (!obj[parts[j]] || typeof obj[parts[j]] !== "object") {
-              obj[parts[j]] = {};
-            }
-            obj = obj[parts[j]];
-          }
-        }
-      }
-    }
-
-    return result;
+    return expandPortalSettings(state);
   },
 
   toYaml(state: Record<string, any>): string {
