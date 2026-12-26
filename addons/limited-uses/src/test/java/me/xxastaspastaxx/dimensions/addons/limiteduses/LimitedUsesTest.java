@@ -47,6 +47,12 @@ class LimitedUsesTest {
       results.removeFirst().accept(true);
       assertEquals(3, portal.getTag("portalUses"));
       verify(manager).removePortal(portal, CustomPortalDestroyCause.PLUGIN, user);
+
+      // A protection plugin can reject expiry, leaving the exhausted portal registered.
+      var exhausted = new CustomPortalUseEvent(portal, user, null, results);
+      addon.postPortalUse(exhausted);
+      assertTrue(exhausted.isCancelled());
+      assertTrue(results.isEmpty());
     }
   }
 }

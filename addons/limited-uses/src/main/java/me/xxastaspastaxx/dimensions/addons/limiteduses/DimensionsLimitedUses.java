@@ -57,12 +57,12 @@ public class DimensionsLimitedUses extends DimensionsAddon implements Listener {
     pending.compute(
         complete,
         (portal, inFlight) -> {
-          if (inFlight == null) return 1;
-          if (inFlight + used(portal) >= maxUses) {
+          int reserved = inFlight == null ? 0 : inFlight;
+          if ((long) reserved + used(portal) >= maxUses) {
             e.setCancelled(true);
             return inFlight;
           }
-          return inFlight + 1;
+          return reserved + 1;
         });
     if (e.isCancelled()) return;
     e.onTeleportResult(
