@@ -6,16 +6,14 @@ import CheckCircle2 from 'lucide-icons-qwik/icons/CheckCircle2';
 import AlertTriangle from 'lucide-icons-qwik/icons/AlertTriangle';
 import { Toggle } from '@luminescent/ui-qwik';
 import { getDB, subscriptionCoupons } from '../../util/db';
-import { getSessionUser, isAdmin } from '../../util/auth';
+import { getSessionAdmin } from '../../util/auth';
 
 /**
  * Loader to enforce administrative access only.
  */
 export const useAdminLoader = routeLoader$(async (requestEvent) => {
-  const user = await getSessionUser(requestEvent);
-  if (!user || !isAdmin(user)) {
-    throw requestEvent.redirect(302, '/');
-  }
+  const user = await getSessionAdmin(requestEvent);
+  if (!user) throw requestEvent.redirect(302, '/');
   return { user };
 });
 
@@ -23,7 +21,13 @@ export const useAdminLoader = routeLoader$(async (requestEvent) => {
  * Action to handle coupon generation.
  */
 export const useGenerateCouponAction = routeAction$(
-  async (formData, _requestEvent) => {
+  async (formData, requestEvent) => {
+    if (!(await getSessionAdmin(requestEvent))) {
+      return requestEvent.fail(403, {
+        success: false,
+        message: 'Administrator access required.',
+      });
+    }
     const { prefix, isSubscription, reward, maxUses, expireDate } = formData;
     const db = getDB();
 
