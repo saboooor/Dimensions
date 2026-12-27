@@ -16,7 +16,6 @@ import java.util.Optional;
 import java.util.UUID;
 import me.xxastaspastaxx.dimensions.DimensionsUtils;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
@@ -135,14 +134,5 @@ public class PortalEntityText extends PortalEntity {
     PacketEvents.getAPI().getPlayerManager().sendPacket(p, destroyPacket);
 
     p.sendBlockChange(getLocation(), getLocation().getBlock().getBlockData());
-  }
-
-  /** Send the destroy packets to all players */
-  public void destroyBroadcast() {
-    for (Player p : Bukkit.getOnlinePlayers()) {
-      if (!DimensionsUtils.playerSupportsSprites(p)) return;
-      PacketEvents.getAPI().getPlayerManager().sendPacket(p, destroyPacket);
-      p.sendBlockChange(getLocation(), getLocation().getBlock().getBlockData());
-    }
   }
 }

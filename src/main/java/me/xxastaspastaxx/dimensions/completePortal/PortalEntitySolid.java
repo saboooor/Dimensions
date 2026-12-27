@@ -1,9 +1,7 @@
 package me.xxastaspastaxx.dimensions.completePortal;
 
 import me.xxastaspastaxx.dimensions.DimensionsUtils;
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
 
@@ -34,20 +32,9 @@ public class PortalEntitySolid extends PortalEntity {
     p.sendBlockChange(getLocation(), blockdata);
   }
 
-  /** Send block change (air) to the player */
+  /** Reveal the current world block after removing the client-only display. */
   public void destroy(Player p) {
     if (isFallback && DimensionsUtils.playerSupportsSprites(p)) return;
-    p.sendBlockChange(getLocation(), Material.AIR.createBlockData());
-  }
-
-  /** Send block change (air) to all players */
-  public void destroyBroadcast() {
-    getLocation().getBlock().setType(Material.AIR);
-    Bukkit.getOnlinePlayers()
-        .forEach(
-            p -> {
-              if (isFallback && DimensionsUtils.playerSupportsSprites(p)) return;
-              p.sendBlockChange(getLocation(), Material.AIR.createBlockData());
-            });
+    p.sendBlockChange(getLocation(), getLocation().getBlock().getBlockData());
   }
 }
