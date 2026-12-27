@@ -2,6 +2,8 @@ package me.xxastaspastaxx.dimensions.completePortal;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -28,6 +30,7 @@ public class CompletePortalManager {
 
   private CompletePortalLoader loader;
   private final AtomicLong portalRevision = new AtomicLong();
+  private final Set<CompletePortal> removing = ConcurrentHashMap.newKeySet();
 
   private final List<CompletePortal> completePortals =
       new java.util.concurrent.CopyOnWriteArrayList<CompletePortal>();
@@ -324,20 +327,24 @@ public class CompletePortalManager {
   public boolean removePortal(
       CompletePortal completePortal, CustomPortalDestroyCause cause, Entity destroyer) {
 
-    DimensionsDebbuger.DEBUG.print("DESTROYED BY " + cause + " " + destroyer);
-    CustomPortalBreakEvent breakEvent =
-        new CustomPortalBreakEvent(completePortal, cause, destroyer);
-    Bukkit.getPluginManager().callEvent(breakEvent);
-
-    if (!breakEvent.isCancelled()) {
-      if (completePortals.remove(completePortal)) portalRevision.incrementAndGet();
-      if (completePortal.getLinkedPortal() != null) {
-        completePortal.getLinkedPortal().unlinkPortal();
-      }
+    // Timers and break listeners can both try to retire the same portal. Do not hold a lock
+    // across event dispatch, which can itself call removePortal.
+    if (!removing.add(completePortal)) return false;
+    try {
+      if (!completePortals.contains(completePortal)) return false;
+      CustomPortalBreakEvent breakEvent =
+          new CustomPortalBreakEvent(completePortal, cause, destroyer);
+      Bukkit.getPluginManager().callEvent(breakEvent);
+      if (breakEvent.isCancelled() || !completePortals.remove(completePortal)) return false;
+      portalRevision.incrementAndGet();
+      DimensionsDebbuger.DEBUG.print("DESTROYED BY " + cause + " " + destroyer);
+      CompletePortal peer = completePortal.getLinkedPortal();
+      if (peer != null && peer.getLinkedPortal() == completePortal) peer.unlinkPortal();
       completePortal.destroy(null);
       return true;
+    } finally {
+      removing.remove(completePortal);
     }
-    return false;
   }
 
   /** Save the portals */
