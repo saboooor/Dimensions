@@ -147,6 +147,12 @@ allprojects {
     }
 }
 
+tasks.processResources {
+    val pluginVersion = project.version.toString()
+    inputs.property("pluginVersion", pluginVersion)
+    filesMatching("paper-plugin.yml") { expand("version" to pluginVersion) }
+}
+
 tasks.jar {
     archiveFileName.set("dimensions-${project.version}.jar")
 }

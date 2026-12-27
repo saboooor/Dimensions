@@ -1,7 +1,7 @@
 name: Dimensions
 main: me.xxastaspastaxx.dimensions.Dimensions
 api-version: '1.21'
-version: 4.0.0
+version: ${version}
 author: astaspasta
 description: Allow players to easily build portals to another world
 folia-supported: true
