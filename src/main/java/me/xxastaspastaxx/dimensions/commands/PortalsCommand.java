@@ -303,19 +303,7 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
       } else {
         CustomPortal portal = Dimensions.getCustomPortalManager().getCustomPortal(name);
         if (portal != null) {
-          p.sendMessage(
-              DimensionsSettings.getPrefix()
-                  .append(Component.text(portal.getDisplayName()))
-                  .append(Component.text(":"))
-                  .append(Component.text(" Is built from ", NamedTextColor.GRAY))
-                  .append(
-                      Component.text(portal.getOutsideMaterial().toString(), NamedTextColor.RED))
-                  .append(Component.text(", is ignited using ", NamedTextColor.GRAY))
-                  .append(
-                      Component.text(portal.getLighterMaterial().toString(), NamedTextColor.RED))
-                  .append(Component.text(" and goes to ", NamedTextColor.GRAY))
-                  .append(Component.text(portal.getWorld().getName(), NamedTextColor.RED))
-                  .append(Component.text(".", NamedTextColor.GRAY)));
+          p.sendMessage(PortalCommand.describe(portal, null));
         } else {
           p.sendMessage(
               DimensionsSettings.getPrefix()
