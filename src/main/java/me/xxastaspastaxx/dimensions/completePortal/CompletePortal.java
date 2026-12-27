@@ -3,6 +3,8 @@ package me.xxastaspastaxx.dimensions.completePortal;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.function.Predicate;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
@@ -45,14 +47,13 @@ public class CompletePortal {
   // The fake falling block entities are stored here in order to spawn.despawn them
   private ArrayList<PortalEntity> spawnedEntities = new ArrayList<PortalEntity>();
 
-  // We keep a list of players that have been teleported to the portal in order to not spam teleport
-  // them around
-  ArrayList<Entity> hold = new ArrayList<Entity>();
-  HashMap<Entity, ScheduledTask> queue = new HashMap<Entity, ScheduledTask>();
+  // Unique hold tokens keep a late failure from releasing a newer arrival.
+  final ConcurrentMap<Entity, Object> hold = new ConcurrentHashMap<>();
+  final ConcurrentMap<Entity, ScheduledTask> queue = new ConcurrentHashMap<>();
 
   HashMap<String, Object> tags = new HashMap<String, Object>();
 
-  boolean brokenPortal = false;
+  volatile boolean brokenPortal = false;
 
   /**
    * Construct the CompletePortal If <b>portalGeometry</b> is not null, create <a
@@ -224,7 +225,7 @@ public class CompletePortal {
             new Predicate<Entity>() {
               @Override
               public boolean test(Entity t) {
-                if (savedEntities.contains(t) || t instanceof Player || hold.contains(t)) {
+                if (savedEntities.contains(t) || t instanceof Player || hold.containsKey(t)) {
                   return false;
                 }
                 if (t instanceof org.bukkit.entity.Mob && !customPortal.isEnableMobsTeleport()) {
@@ -541,7 +542,7 @@ public class CompletePortal {
    */
   public void pushToHold(Entity en) {
     if (en == null) return;
-    hold.add(en);
+    hold.put(en, new Object());
   }
 
   /**
@@ -552,7 +553,7 @@ public class CompletePortal {
    */
   public boolean hasInHold(Entity en) {
     if (en == null) return false;
-    return hold.contains(en) || queue.containsKey(en);
+    return hold.containsKey(en) || queue.containsKey(en);
   }
 
   /**
@@ -562,9 +563,9 @@ public class CompletePortal {
    */
   public void removeFromHold(Entity en) {
     if (en == null) return;
+    ScheduledTask t = queue.remove(en);
     hold.remove(en);
     try {
-      ScheduledTask t = queue.remove(en);
       if (t != null) t.cancel();
     } catch (Exception e) {
 

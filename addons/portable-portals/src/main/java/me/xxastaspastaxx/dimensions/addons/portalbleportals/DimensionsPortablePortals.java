@@ -87,8 +87,12 @@ public class DimensionsPortablePortals extends DimensionsAddon implements Listen
     CompletePortal complete = e.getCompletePortal();
     Object obj = complete.getTag("soloUse");
     if (obj != null) {
-      Dimensions.getCompletePortalManager()
-          .removePortal(complete, CustomPortalDestroyCause.PLUGIN, null);
+      e.onTeleportResult(
+          success -> {
+            if (success)
+              Dimensions.getCompletePortalManager()
+                  .removePortal(complete, CustomPortalDestroyCause.PLUGIN, null);
+          });
     }
   }
 

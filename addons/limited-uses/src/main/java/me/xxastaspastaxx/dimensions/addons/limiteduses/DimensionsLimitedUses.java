@@ -1,5 +1,7 @@
 package me.xxastaspastaxx.dimensions.addons.limiteduses;
 
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
@@ -22,6 +24,7 @@ import org.bukkit.util.Vector;
 public class DimensionsLimitedUses extends DimensionsAddon implements Listener {
 
   private Plugin pl;
+  private final ConcurrentMap<CompletePortal, Integer> pending = new ConcurrentHashMap<>();
 
   public DimensionsLimitedUses() {
     super(
@@ -38,7 +41,7 @@ public class DimensionsLimitedUses extends DimensionsAddon implements Listener {
     Bukkit.getPluginManager().registerEvents(this, pl);
   }
 
-  @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
+  @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
   public void postPortalUse(CustomPortalUseEvent e) {
 
     CompletePortal complete = e.getCompletePortal();
@@ -49,13 +52,37 @@ public class DimensionsLimitedUses extends DimensionsAddon implements Listener {
     if (hubWorldName != null) {
       if (complete.getWorld().getName().contentEquals((String) hubWorldName)) return;
     }
-    int maxUses = (int) maxUsesOBJ;
-    String action = (String) getOption(complete, "limitedUsesAction");
+    int maxUses = ((Number) maxUsesOBJ).intValue();
+    // Reserve the last slot while the exit loads. The count is persisted only on success.
+    pending.compute(
+        complete,
+        (portal, inFlight) -> {
+          int reserved = inFlight == null ? 0 : inFlight;
+          if ((long) reserved + used(portal) >= maxUses) {
+            e.setCancelled(true);
+            return inFlight;
+          }
+          return reserved + 1;
+        });
+    if (e.isCancelled()) return;
+    e.onTeleportResult(
+        success -> {
+          try {
+            if (success) recordUse(e, maxUses);
+          } finally {
+            pending.computeIfPresent(complete, (portal, count) -> count == 1 ? null : count - 1);
+          }
+        });
+  }
 
-    Object usesOBJ = complete.getTag("portalUses");
-    int uses = 0;
-    if (usesOBJ == null) complete.setTag("portalUses", 0);
-    else uses = (int) usesOBJ;
+  private static int used(CompletePortal complete) {
+    return complete.getTag("portalUses") instanceof Number count ? count.intValue() : 0;
+  }
+
+  private void recordUse(CustomPortalUseEvent e, int maxUses) {
+    CompletePortal complete = e.getCompletePortal();
+    String action = (String) getOption(complete, "limitedUsesAction");
+    int uses = used(complete);
     complete.setTag("portalUses", ++uses);
     if (uses >= maxUses) {
       if (action.startsWith("Close")) {

@@ -1,0 +1,266 @@
+package me.xxastaspastaxx.dimensions.completePortal;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyFloat;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.logging.Logger;
+import me.xxastaspastaxx.dimensions.Dimensions;
+import me.xxastaspastaxx.dimensions.DimensionsScheduler;
+import me.xxastaspastaxx.dimensions.DimensionsUtils;
+import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
+import me.xxastaspastaxx.dimensions.events.CustomPortalUseEvent;
+import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
+import org.bukkit.Location;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.EntityType;
+import org.bukkit.plugin.PluginManager;
+import org.bukkit.util.Vector;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+
+class CompletePortalTeleporterTest {
+  private final World world = mock(World.class);
+  private final Entity entity = mock(Entity.class);
+  private final CustomPortal type = mock(CustomPortal.class);
+  private final CompletePortal origin = portalAt(0);
+  private final CompletePortal exit = portalAt(10);
+  private final CompletableFuture<Chunk> loading = new CompletableFuture<>();
+  private final CompletableFuture<Boolean> result = new CompletableFuture<>();
+
+  private MockedStatic<Bukkit> bukkit;
+  private MockedStatic<Dimensions> dimensions;
+  private MockedStatic<DimensionsScheduler> scheduler;
+  private Runnable countdown;
+  private Runnable retired;
+  private final List<Boolean> outcomes = new ArrayList<>();
+
+  private CompletePortal portalAt(int x) {
+    return new CompletePortal(
+        type, world, new PortalGeometry(new Vector(x, 64, 0), new Vector(x + 4, 69, 0)));
+  }
+
+  @BeforeEach
+  void setUp() {
+    bukkit = mockStatic(Bukkit.class);
+    dimensions = mockStatic(Dimensions.class);
+    scheduler = mockStatic(DimensionsScheduler.class);
+    Dimensions plugin = mock(Dimensions.class);
+    when(plugin.getLogger()).thenReturn(mock(Logger.class));
+    dimensions.when(Dimensions::getInstance).thenReturn(plugin);
+    var manager = mock(PluginManager.class);
+    bukkit.when(Bukkit::getPluginManager).thenReturn(manager);
+    doAnswer(
+            i -> {
+              CustomPortalUseEvent event = i.getArgument(0);
+              event.onTeleportResult(outcomes::add);
+              return null;
+            })
+        .when(manager)
+        .callEvent(any(CustomPortalUseEvent.class));
+    bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(entity)).thenReturn(true);
+    scheduler
+        .when(
+            () ->
+                DimensionsScheduler.runEntityDelayed(
+                    eq(entity), eq(plugin), any(), any(), anyLong()))
+        .thenAnswer(
+            invocation -> {
+              countdown = invocation.getArgument(2);
+              retired = invocation.getArgument(3);
+              return mock(ScheduledTask.class);
+            });
+    scheduler
+        .when(() -> DimensionsScheduler.run(eq(plugin), any(Location.class), any()))
+        .thenAnswer(
+            invocation -> {
+              invocation.<Runnable>getArgument(2).run();
+              return mock(ScheduledTask.class);
+            });
+    when(entity.getLocation()).thenReturn(origin.getCenter());
+    when(entity.isValid()).thenReturn(true);
+    when(entity.teleportAsync(any(Location.class))).thenReturn(result);
+    when(world.getChunkAtAsync(any(Location.class))).thenReturn(loading);
+    origin.setLinkedPortal(exit);
+    origin.handleEntity(entity);
+    countdown.run();
+  }
+
+  @AfterEach
+  void tearDown() {
+    scheduler.close();
+    dimensions.close();
+    bukkit.close();
+  }
+
+  @Test
+  void retiredCountdownCannotCancelAReplacement() {
+    Runnable stale = retired;
+    origin.removeFromHold(entity);
+    origin.handleEntity(entity);
+    stale.run();
+    assertTrue(origin.hasInHold(entity));
+  }
+
+  @Test
+  void staleCountdownCannotStartTheReplacementEarly() {
+    origin.removeFromHold(entity);
+    origin.handleEntity(entity);
+    Runnable stale = countdown;
+    origin.removeFromHold(entity);
+    origin.handleEntity(entity);
+    stale.run();
+    // The only chunk request must still be the one started in setUp.
+    verify(world).getChunkAtAsync(any(Location.class));
+  }
+
+  @Test
+  void failedChunkLoadReleasesTheQueue() {
+    loading.completeExceptionally(new IllegalStateException("chunk unavailable"));
+    assertEquals(List.of(false), outcomes);
+    assertFalse(origin.hasInHold(entity));
+    verify(entity, never()).teleportAsync(any(Location.class));
+  }
+
+  @Test
+  void exitingAndReenteringInvalidatesTheOldChunkRequest() {
+    origin.removeFromHold(entity);
+    origin.handleEntity(entity);
+    loading.complete(mock(Chunk.class));
+    verify(entity, never()).teleportAsync(any(Location.class));
+    assertTrue(origin.hasInHold(entity));
+    assertEquals(List.of(false), outcomes);
+  }
+
+  @Test
+  void rejectedTeleportReleasesBothPortalsWithoutSound() {
+    loading.complete(mock(Chunk.class));
+    assertTrue(exit.hasInHold(entity));
+    result.complete(false);
+    assertEquals(List.of(false), outcomes);
+    assertFalse(origin.hasInHold(entity));
+    assertFalse(exit.hasInHold(entity));
+    verify(world, never()).playSound(any(Location.class), any(Sound.class), anyFloat(), anyFloat());
+  }
+
+  @Test
+  void failedTeleportDoesNotRemoveANewerHold() {
+    loading.complete(mock(Chunk.class));
+    exit.removeFromHold(entity);
+    exit.pushToHold(entity);
+    result.completeExceptionally(new IllegalStateException("teleport unavailable"));
+    assertEquals(List.of(false), outcomes);
+    assertFalse(origin.hasInHold(entity));
+    assertTrue(exit.hasInHold(entity));
+  }
+
+  @Test
+  void successfulTeleportKeepsOnlyTheArrivalHold() {
+    loading.complete(mock(Chunk.class));
+    assertTrue(outcomes.isEmpty());
+    result.complete(true);
+    assertEquals(List.of(true), outcomes);
+    assertFalse(origin.hasInHold(entity));
+    assertTrue(exit.hasInHold(entity));
+    verify(world).playSound(any(Location.class), any(Sound.class), anyFloat(), anyFloat());
+  }
+
+  @Test
+  void aBrokenExitReleasesTheUseWithoutStartingATeleport() {
+    exit.brokenPortal = true;
+    loading.complete(mock(Chunk.class));
+    assertEquals(List.of(false), outcomes);
+    verify(entity, never()).teleportAsync(any(Location.class));
+    assertFalse(origin.hasInHold(entity));
+  }
+
+  @Test
+  void aFailureInOneObserverDoesNotStrandLaterReservations() {
+    origin.removeFromHold(entity);
+    var manager = Bukkit.getPluginManager();
+    doAnswer(
+            i -> {
+              CustomPortalUseEvent event = i.getArgument(0);
+              event.onTeleportResult(
+                  ok -> {
+                    throw new IllegalStateException("listener");
+                  });
+              event.onTeleportResult(outcomes::add);
+              return null;
+            })
+        .when(manager)
+        .callEvent(any(CustomPortalUseEvent.class));
+    origin.handleEntity(entity);
+    countdown.run();
+    loading.complete(mock(Chunk.class));
+    result.complete(true);
+    assertEquals(List.of(false, true), outcomes);
+  }
+
+  @Test
+  void aLateCancellationReleasesTheUseAndKeepsTheEntryHold() {
+    origin.removeFromHold(entity);
+    var manager = Bukkit.getPluginManager();
+    doAnswer(
+            i -> {
+              CustomPortalUseEvent event = i.getArgument(0);
+              event.onTeleportResult(outcomes::add);
+              event.setCancelled(true);
+              return null;
+            })
+        .when(manager)
+        .callEvent(any(CustomPortalUseEvent.class));
+    origin.handleEntity(entity);
+    countdown.run();
+    assertEquals(List.of(false), outcomes);
+    assertTrue(origin.hasInHold(entity));
+    verify(entity, never()).teleportAsync(any(Location.class));
+  }
+
+  @Test
+  void cannotCloneAnEntityFromAnotherRegion() {
+    bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(entity)).thenReturn(false);
+    when(entity.getType()).thenReturn(EntityType.COW);
+    when(type.getEntityTransformation(EntityType.COW)).thenReturn(EntityType.PIG);
+    loading.complete(mock(Chunk.class));
+    verify(world, never()).spawnEntity(any(Location.class), any(EntityType.class));
+    verify(entity, never()).remove();
+    assertFalse(origin.hasInHold(entity));
+    assertEquals(List.of(false), outcomes);
+  }
+
+  @Test
+  void aSuccessfulTransformationAlsoCommitsTheUse() {
+    var replacement = mock(Entity.class);
+    when(entity.getType()).thenReturn(EntityType.COW);
+    when(type.getEntityTransformation(EntityType.COW)).thenReturn(EntityType.PIG);
+    when(world.spawnEntity(any(Location.class), eq(EntityType.PIG))).thenReturn(replacement);
+    try (var utils = mockStatic(DimensionsUtils.class)) {
+      loading.complete(mock(Chunk.class));
+      utils.verify(() -> DimensionsUtils.cloneEntity(entity, replacement));
+      verify(entity).remove();
+      assertTrue(exit.hasInHold(replacement));
+      assertFalse(origin.hasInHold(entity));
+      assertEquals(List.of(true), outcomes);
+    }
+  }
+}
