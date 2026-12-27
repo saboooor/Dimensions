@@ -1,25 +1,30 @@
-# Portable Portals Addon
+# Portable Portals
 
-A mobility addon for the **Dimensions** plugin that lets players **spawn temporary portal instances** at custom locations with configurable constraints, as if carrying a portal in their inventory.
+Use `/dim spawnPortal -portal <id>` or `/dim build -portal <id>` to build a portal at the first non-air block in the target player's line of sight, up to five blocks away. If the player is looking into open air, the last block in range is used. The command requires `dimensions.command.spawnPortal`.
 
-## Features
-- Provides a `/dim spawnPortal -portal <portal>` command to spawn a temporary portal at any location.
-- Supports forcing the spawned portal to teleport players to a **specific location** or **specific world**.
-- Supports "solo use" mode — only the player who spawned the portal can use it.
-- Temporary portals are automatically destroyed after use.
-- Integrates with the portal break and use events for cleanup.
+A public portal with no time or use limit stays open. Choose a limit to make it temporary. The command's time and use limits are held in memory and can be lost on reload or restart.
 
-## Commands
-| Command | Description |
-|---|---|
-| `/dim spawnPortal -portal <portal> [args...]` | Spawn a temporary instance of the given portal |
+## Examples
 
-## Configuration
-Add the following to your portal's configuration file:
-```yaml
-Addon:
-  PortablePortals:
-    ForceLocation: "world, 100, 64, 200"  # Optional fixed destination
-    ForceWorld: "world_nether"             # Optional fixed destination world
-    SoloUse: true                          # If true, only the spawner can use it
-```
+- `/dim spawnPortal -portal aether -public false` creates a single-use portal for the player.
+- `/dim build -portal aether -player Alex -uses 3` creates a portal with three uses at Alex's target block.
+- `/dim spawnPortal -portal aether -time 60 -timeEffects 5000->timer1,30000->timer2` sets a one-minute lifetime and schedules effects after 5 and 30 seconds.
+
+## Command options
+
+Supply each option once, followed by its value. Portal IDs and player names are case sensitive where required by the server.
+
+| Option | Meaning |
+| --- | --- |
+| `-portal <id>` | Required ID of an enabled portal type |
+| `-player <name>` | Online player whose position and view determine placement. Required from the console |
+| `-width <blocks>` | Full frame width, including both sides. Defaults to 4 |
+| `-height <blocks>` | Full frame height, including top and bottom. Defaults to 5. Horizontal portals use width for both sides |
+| `-public true\|false` | Defaults to true. False limits use to the target player and closes the portal after use |
+| `-time <seconds>` | Lifetime in whole seconds. A positive value requires Timed Portals |
+| `-timeEffects <ms->pack,...>` | Optional effects measured from creation. Requires a positive time. Use delays from 50 ms through the portal lifetime |
+| `-uses <count>` | A positive limit requires Limited Uses |
+| `-world <name>` | Choose a loaded destination world |
+| `-location <x,y,z>` | Exit search coordinates, including negative or fractional values. Normal exit placement rules apply |
+
+Frame dimensions must fit the selected portal type. Both limits default to zero, which leaves that limit disabled. Command options apply to the spawned instance.
