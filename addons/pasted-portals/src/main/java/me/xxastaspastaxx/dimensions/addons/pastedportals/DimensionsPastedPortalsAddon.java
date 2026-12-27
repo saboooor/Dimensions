@@ -5,24 +5,17 @@ import com.iridium.iridiumskyblock.IridiumSkyblock;
 import com.sk89q.worldedit.bukkit.WorldEditPlugin;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
-import me.xxastaspastaxx.dimensions.DimensionsUtils;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPriority;
 import me.xxastaspastaxx.dimensions.addons.pastedportals.skyblock.PastedBentoBox;
 import me.xxastaspastaxx.dimensions.addons.pastedportals.skyblock.PastedIridium;
 import me.xxastaspastaxx.dimensions.addons.pastedportals.skyblock.PastedSuperiorSkyblock;
 import me.xxastaspastaxx.dimensions.addons.pastedportals.worldedit.WorldEditPasting;
-import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
-import me.xxastaspastaxx.dimensions.completePortal.PortalGeometry;
-import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
-import me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause;
 import me.xxastaspastaxx.dimensions.settings.DimensionsSettings;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
-import org.bukkit.block.Sign;
-import org.bukkit.block.sign.Side;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.world.ChunkPopulateEvent;
@@ -111,31 +104,7 @@ public class DimensionsPastedPortalsAddon extends DimensionsAddon implements Lis
                         @Override
                         public void run() {
                           Block block = chunk.getBlock(fx, fy, fz);
-                          if (block.getType() != Material.OAK_WALL_SIGN) return;
-
-                          Sign signData = (Sign) block.getState();
-
-                          if (!DimensionsUtils.getSignLine(signData, Side.FRONT, 0)
-                              .contentEquals("[DIMENSIONS]")) return;
-
-                          block.setType(Material.AIR);
-
-                          CustomPortal portal =
-                              Dimensions.getCustomPortalManager()
-                                  .getCustomPortal(
-                                      DimensionsUtils.getSignLine(signData, Side.FRONT, 1));
-                          if (portal != null) {
-                            PortalGeometry temp =
-                                PortalGeometry.getPortalGeometry(portal)
-                                    .getPortal(portal, block.getLocation());
-                            if (temp != null)
-                              Dimensions.getCompletePortalManager()
-                                  .createNew(
-                                      new CompletePortal(portal, block.getWorld(), temp),
-                                      null,
-                                      CustomPortalIgniteCause.PLUGIN,
-                                      null);
-                          }
+                          PastedPortalSign.ignite(block, null);
                         }
                       });
                 }

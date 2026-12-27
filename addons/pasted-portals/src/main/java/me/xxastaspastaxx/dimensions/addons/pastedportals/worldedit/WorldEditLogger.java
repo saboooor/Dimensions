@@ -6,18 +6,12 @@ import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.world.block.BlockStateHolder;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
-import me.xxastaspastaxx.dimensions.DimensionsUtils;
+import me.xxastaspastaxx.dimensions.addons.pastedportals.PastedPortalSign;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
-import me.xxastaspastaxx.dimensions.completePortal.PortalGeometry;
-import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
-import me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause;
 import org.bukkit.Bukkit;
-import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
-import org.bukkit.block.Sign;
-import org.bukkit.block.sign.Side;
 import org.bukkit.entity.Player;
 
 public class WorldEditLogger extends AbstractLoggingExtent {
@@ -75,31 +69,7 @@ public class WorldEditLogger extends AbstractLoggingExtent {
                     p.getWorld()
                         .getBlockAt(
                             position.getBlockX(), position.getBlockY(), position.getBlockZ());
-                if (pastedBlock.getType() != Material.OAK_WALL_SIGN) return;
-
-                Sign signData = (Sign) pastedBlock.getState();
-
-                if (!DimensionsUtils.getSignLine(signData, Side.FRONT, 0)
-                    .contentEquals("[DIMENSIONS]")) return;
-
-                pastedBlock.setType(Material.AIR);
-
-                CustomPortal portal =
-                    Dimensions.getCustomPortalManager()
-                        .getCustomPortal(DimensionsUtils.getSignLine(signData, Side.FRONT, 1));
-                if (portal == null) return;
-
-                PortalGeometry temp =
-                    PortalGeometry.getPortalGeometry(portal)
-                        .getPortal(portal, pastedBlock.getLocation());
-                if (temp == null) return;
-
-                Dimensions.getCompletePortalManager()
-                    .createNew(
-                        new CompletePortal(portal, pastedBlock.getWorld(), temp),
-                        p,
-                        CustomPortalIgniteCause.PLUGIN,
-                        null);
+                PastedPortalSign.ignite(pastedBlock, p);
               }
             },
             20);
