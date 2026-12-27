@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -30,10 +31,10 @@ public class CompletePortalManager {
 
   private CompletePortalLoader loader;
   private final AtomicLong portalRevision = new AtomicLong();
+  private final Set<CompletePortal> registering = ConcurrentHashMap.newKeySet();
   private final Set<CompletePortal> removing = ConcurrentHashMap.newKeySet();
 
-  private final List<CompletePortal> completePortals =
-      new java.util.concurrent.CopyOnWriteArrayList<CompletePortal>();
+  private final CopyOnWriteArrayList<CompletePortal> completePortals = new CopyOnWriteArrayList<>();
 
   /**
    * Constructor of the manager
@@ -290,30 +291,51 @@ public class CompletePortalManager {
       CustomPortalIgniteCause cause,
       ItemStack item) {
 
-    if (completePortal.getPortalGeometry() == null || !completePortal.getCustomPortal().isEnabled())
-      return null;
-
-    CustomPortalIgniteEvent igniteEvent =
-        new CustomPortalIgniteEvent(completePortal, cause, igniter, item);
-    Bukkit.getPluginManager().callEvent(igniteEvent);
-
-    if (igniteEvent.isCancelled()) return null;
-    completePortal = igniteEvent.getCompletePortal();
-    if (!completePortal.getCustomPortal().isEnabled()) return null;
-
-    completePortals.add(completePortal);
-    portalRevision.incrementAndGet();
-    completePortal.fill(null);
-
-    if (cause != CustomPortalIgniteCause.LOAD_PORTAL) {
-      Object soundOpt =
-          me.xxastaspastaxx.dimensions.addons.DimensionsAddon.getOption(
-              completePortal.getCustomPortal(), "igniteSound");
-      me.xxastaspastaxx.dimensions.DimensionsUtils.playPortalSound(
-          completePortal.getCenter(), soundOpt, org.bukkit.Sound.BLOCK_PORTAL_TRIGGER, 1.0f, 1.0f);
+    if (!canRegister(completePortal) || !registering.add(completePortal)) return null;
+    try {
+      if (completePortals.contains(completePortal)) return null;
+      CustomPortalIgniteEvent igniteEvent =
+          new CustomPortalIgniteEvent(completePortal, cause, igniter, item);
+      Bukkit.getPluginManager().callEvent(igniteEvent);
+      if (igniteEvent.isCancelled()) return null;
+      CompletePortal selected = igniteEvent.getCompletePortal();
+      if (!canRegister(selected) || !completePortals.addIfAbsent(selected)) return null;
+      portalRevision.incrementAndGet();
+      try {
+        selected.fill(null);
+      } catch (RuntimeException failure) {
+        // A failed restore still has a pending save row. Do not also persist a partial portal.
+        if (completePortals.remove(selected)) {
+          portalRevision.incrementAndGet();
+          try {
+            discard(selected);
+          } catch (RuntimeException cleanup) {
+            if (cleanup != failure) failure.addSuppressed(cleanup);
+          }
+        }
+        throw failure;
+      }
+      if (cause != CustomPortalIgniteCause.LOAD_PORTAL) playIgnitionSound(selected);
+      return selected;
+    } finally {
+      registering.remove(completePortal);
     }
+  }
 
-    return completePortal;
+  private static boolean canRegister(CompletePortal portal) {
+    return portal != null
+        && !portal.brokenPortal
+        && portal.getPortalGeometry() != null
+        && portal.getCustomPortal() != null
+        && portal.getCustomPortal().isEnabled();
+  }
+
+  private static void playIgnitionSound(CompletePortal completePortal) {
+    Object soundOpt =
+        me.xxastaspastaxx.dimensions.addons.DimensionsAddon.getOption(
+            completePortal.getCustomPortal(), "igniteSound");
+    me.xxastaspastaxx.dimensions.DimensionsUtils.playPortalSound(
+        completePortal.getCenter(), soundOpt, org.bukkit.Sound.BLOCK_PORTAL_TRIGGER, 1.0f, 1.0f);
   }
 
   /**
@@ -338,13 +360,17 @@ public class CompletePortalManager {
       if (breakEvent.isCancelled() || !completePortals.remove(completePortal)) return false;
       portalRevision.incrementAndGet();
       DimensionsDebbuger.DEBUG.print("DESTROYED BY " + cause + " " + destroyer);
-      CompletePortal peer = completePortal.getLinkedPortal();
-      if (peer != null && peer.getLinkedPortal() == completePortal) peer.unlinkPortal();
-      completePortal.destroy(null);
+      discard(completePortal);
       return true;
     } finally {
       removing.remove(completePortal);
     }
+  }
+
+  private static void discard(CompletePortal completePortal) {
+    CompletePortal peer = completePortal.getLinkedPortal();
+    if (peer != null && peer.getLinkedPortal() == completePortal) peer.unlinkPortal();
+    completePortal.destroy(null);
   }
 
   /** Save the portals */
