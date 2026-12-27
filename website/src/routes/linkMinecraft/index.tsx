@@ -6,10 +6,11 @@ import UserIcon from 'lucide-icons-qwik/icons/User';
 import AlertCircle from 'lucide-icons-qwik/icons/AlertCircle';
 import CheckCircle2 from 'lucide-icons-qwik/icons/CheckCircle2';
 import { getDB, users } from '~/util/db';
-import { Session } from '@auth/qwik';
+import type { Session } from '@auth/qwik';
+import { unlinkMinecraft } from './unlink';
 
 /**
- * Handle unlinking Minecraft account or check if already linked.
+ * Show the current link before asking for confirmation. A GET must never change it.
  */
 export const useLinkMinecraftLoader = routeLoader$(async (requestEvent) => {
   const session = requestEvent.sharedMap.get('session') as Session | undefined;
@@ -18,27 +19,40 @@ export const useLinkMinecraftLoader = routeLoader$(async (requestEvent) => {
     throw requestEvent.redirect(302, '/login?error=auth_required');
   }
 
-  const unlink = requestEvent.url.searchParams.get('unlink') === 'true';
-  const db = getDB();
-
-  if (unlink) {
-    // Clear minecraftAccount in the database
-    await db
-      .update(users)
-      .set({ minecraftAccount: '' })
-      .where(eq(users.id, userId));
-    throw requestEvent.redirect(302, '/profile?success=minecraft_unlinked');
-  }
-
-  const userRow = await db.query.users.findFirst({
-    where: eq(users.id, userId),
-  });
+  const user = await getDB()
+    .select({ minecraftAccount: users.minecraftAccount })
+    .from(users)
+    .where(eq(users.id, userId))
+    .get();
 
   return {
     userId,
-    minecraftAccount: userRow?.minecraftAccount || '',
+    unlink: requestEvent.url.searchParams.get('unlink') === 'true',
+    minecraftAccount: user?.minecraftAccount || '',
   };
 });
+
+export const useUnlinkMinecraftAction = routeAction$(
+  async ({ account }, requestEvent) => {
+    const session = requestEvent.sharedMap.get('session') as
+      | Session
+      | undefined;
+    if (!session?.user?.id)
+      return { message: 'Sign in to unlink your account.' };
+    try {
+      if (!(await unlinkMinecraft(getDB(), session.user.id, account))) {
+        return {
+          message:
+            'Your linked account changed. Check your profile and try again.',
+        };
+      }
+    } catch {
+      return { message: 'Could not unlink your account. Please try again.' };
+    }
+    throw requestEvent.redirect(303, '/profile/?success=minecraft_unlinked');
+  },
+  zod$({ account: z.string().min(1) })
+);
 
 /**
  * Action to link Minecraft account by fetching UUID from Mojang API.
@@ -108,9 +122,57 @@ export const useLinkMinecraftAction = routeAction$(
 );
 
 export default component$(() => {
-  const _loaderSig = useLinkMinecraftLoader();
+  const loaderSig = useLinkMinecraftLoader();
+  const unlinkSig = useUnlinkMinecraftAction();
   const actionSig = useLinkMinecraftAction();
   const usernameVal = useSignal('');
+
+  if (loaderSig.value.unlink || unlinkSig.value) {
+    const account = loaderSig.value.minecraftAccount;
+    return (
+      <div class="flex min-h-[calc(100vh-8rem)] items-center justify-center p-4">
+        <section class="lum-card flex w-full max-w-md flex-col gap-5 p-8">
+          <h1 class="text-2xl font-black tracking-tight text-gray-100">
+            Unlink Minecraft account
+          </h1>
+          {account ? (
+            <Form action={unlinkSig} class="flex flex-col gap-4">
+              <p class="text-sm text-gray-300">
+                Disconnect Minecraft UUID{' '}
+                <code class="break-all">{account}</code> from this profile?
+                In-game cosmetics require a linked account.
+              </p>
+              <input type="hidden" name="account" value={account} />
+              {unlinkSig.value?.message && (
+                <p role="alert" class="text-sm text-red-400">
+                  {unlinkSig.value.message}
+                </p>
+              )}
+              <div class="flex items-center justify-between gap-3">
+                <a class="lum-btn" href="/profile/">
+                  Cancel
+                </a>
+                <button
+                  class="lum-btn cursor-pointer text-red-400"
+                  type="submit"
+                  disabled={unlinkSig.isRunning}
+                >
+                  {unlinkSig.isRunning ? 'Unlinking…' : 'Confirm unlink'}
+                </button>
+              </div>
+            </Form>
+          ) : (
+            <>
+              <p>No Minecraft account is currently linked.</p>
+              <a href="/profile/" class="lum-btn">
+                Back to profile
+              </a>
+            </>
+          )}
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div class="flex min-h-[calc(100vh-8rem)] items-center justify-center p-4">
