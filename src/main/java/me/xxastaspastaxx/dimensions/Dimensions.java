@@ -70,9 +70,11 @@ public class Dimensions extends JavaPlugin {
 
     DimensionsDebbuger.DEBUG.print(
         "Dimensions has been loaded. Waiting for server to tick before loading saved portals...");
+    CompletePortalManager startupManager = completePortalManager;
     DimensionsScheduler.runDelayed(
         this,
         () -> {
+          if (startupManager != completePortalManager) return;
           DimensionsSettings.setDefaultWorld();
           if (DimensionsSettings.enableDebugLogging) {
             java.util.List<org.bukkit.World> worlds = org.bukkit.Bukkit.getWorlds();
