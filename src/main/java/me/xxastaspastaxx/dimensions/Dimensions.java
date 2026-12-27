@@ -2,6 +2,7 @@ package me.xxastaspastaxx.dimensions;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.logging.Level;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddonManager;
 import me.xxastaspastaxx.dimensions.builder.CreatePortalManager;
@@ -168,11 +169,24 @@ public class Dimensions extends JavaPlugin {
     completePortalManager.loadAll();
   }
 
+  @Override
   public void onDisable() {
-    if (portalsListener != null) portalsListener.cancelTasks();
-    addonsManager.onDisable();
-    if (createPortalManager != null) createPortalManager.cancel();
-    completePortalManager.save(false);
+    // A plugin that failed to start can also be disabled, with only some managers initialized.
+    try {
+      if (portalsListener != null) cleanup("packet listener", portalsListener::cancelTasks);
+      if (addonsManager != null) cleanup("addons", addonsManager::onDisable);
+      if (createPortalManager != null) cleanup("portal menus", createPortalManager::cancel);
+    } finally {
+      if (completePortalManager != null) completePortalManager.save(false);
+    }
+  }
+
+  private void cleanup(String component, Runnable action) {
+    try {
+      action.run();
+    } catch (RuntimeException | LinkageError error) {
+      getLogger().log(Level.WARNING, "Could not shut down " + component, error);
+    }
   }
 
   public static Dimensions getInstance() {
