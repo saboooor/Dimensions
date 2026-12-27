@@ -7,13 +7,16 @@ import com.lauriethefish.betterportals.api.PortalPosition;
 import com.lauriethefish.betterportals.api.PortalPredicate;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPriority;
-import me.xxastaspastaxx.dimensions.addons.horizontalportals.HorizontalPortalGeometry;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
+import me.xxastaspastaxx.dimensions.completePortal.PortalEntity;
 import me.xxastaspastaxx.dimensions.completePortal.PortalGeometry;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
@@ -41,7 +44,8 @@ public class DimensionsBetterPortals extends DimensionsAddon implements Listener
 
   HashMap<CompletePortal, ScheduledTask> tasks = new HashMap<CompletePortal, ScheduledTask>();
 
-  // ArrayList<CompletePortal> used = new ArrayList<CompletePortal>();
+  private final Map<CompletePortal, UUID> views = new ConcurrentHashMap<>();
+  private TravelPredicate predicate;
 
   public DimensionsBetterPortals() {
     super(
@@ -64,40 +68,31 @@ public class DimensionsBetterPortals extends DimensionsAddon implements Listener
         .registerCommand(
             new MirrorPortalCommand(
                 "mirror", "", new String[0], "Make the portal look the other way", "", true, this));
-    try {
-      this.bpAPI = BetterPortalsAPI.get();
-
-      bpAPI.addPortalTeleportPredicate(
-          new PortalPredicate() {
-
-            @Override
-            public boolean test(@NotNull BetterPortal portal, @NotNull Player player) {
-              if (portal.getName() == null || !portal.getName().equals("dimensions")) return true;
-
-              CompletePortal complete =
-                  Dimensions.getCompletePortalManager()
-                      .getCompletePortal(portal.getOriginPos().getLocation(), false, false);
-
-              if (complete == null) return false;
-              CustomPortalUseEvent useEvent =
-                  new CustomPortalUseEvent(
-                      complete,
-                      player,
-                      Dimensions.getCompletePortalManager()
-                          .getCompletePortal(portal.getDestPos().getLocation(), false, false));
-              Bukkit.getPluginManager().callEvent(useEvent);
-
-              boolean cheat = complete.getTag("cheatPredicate") != null;
-              complete.setTag("cheatPredicate", null);
-
-              return !useEvent.isTeleportDisabled() && (!useEvent.isCancelled() || cheat);
-            }
-          });
-    } catch (IllegalStateException ex) {
-      ex.printStackTrace();
-    }
-
+    this.pl = pl;
+    bpAPI = BetterPortalsAPI.get();
+    predicate = new TravelPredicate();
+    bpAPI.addPortalTeleportPredicate(predicate);
     Bukkit.getPluginManager().registerEvents(this, pl);
+  }
+
+  // BetterPortals 0.8 exposes no predicate removal. An old predicate must be inert after reload
+  // and must not keep the add-on or its active portals alive.
+  static final class TravelPredicate implements PortalPredicate {
+    private volatile boolean active = true;
+
+    @Override
+    public boolean test(@NotNull BetterPortal portal, @NotNull Player player) {
+      if (!active || !"dimensions".equals(portal.getName())) return true;
+      var manager = Dimensions.getCompletePortalManager();
+      CompletePortal origin =
+          manager.getCompletePortal(portal.getOriginPos().getLocation(), false, false);
+      CompletePortal destination =
+          manager.getCompletePortal(portal.getDestPos().getLocation(), false, false);
+      if (origin == null || destination == null) return false;
+      CustomPortalUseEvent event = new CustomPortalUseEvent(origin, player, destination);
+      Bukkit.getPluginManager().callEvent(event);
+      return !event.isTeleportDisabled() && !event.isCancelled();
+    }
   }
 
   @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
@@ -106,18 +101,9 @@ public class DimensionsBetterPortals extends DimensionsAddon implements Listener
     Object temp = getOption(complete, "betterPortal");
     if (temp == null) return;
 
-    // if (used.contains(completePortal)) {
-    //	return 1;
-    // }
-
-    if ((tasks.containsKey(complete)
-        && tasks.get(complete).getExecutionState() == ScheduledTask.ExecutionState.RUNNING)) {
-      e.setCancelled(true);
-    } else if ((complete.getTag("betterPortal") != null
-        && ((boolean) complete.getTag("betterPortal")))) {
-      e.setCancelled(true);
-      complete.setTag("cheatPredicate", true);
-    }
+    ScheduledTask task = tasks.get(complete);
+    if ((task != null && task.getExecutionState() == ScheduledTask.ExecutionState.RUNNING)
+        || (e.isManagedTeleport() && views.containsKey(complete))) e.setCancelled(true);
   }
 
   @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
@@ -127,14 +113,17 @@ public class DimensionsBetterPortals extends DimensionsAddon implements Listener
     Object temp = getOption(complete, "betterPortal");
     if (temp == null) return;
 
-    @SuppressWarnings("unchecked")
-    HashMap<CompletePortal, UUID> map = (HashMap<CompletePortal, UUID>) temp;
+    if (views.containsKey(complete)) return;
 
-    if (map.containsKey(complete)) return;
-
+    boolean mirrored = Boolean.TRUE.equals(complete.getTag("mirrored"));
+    if (e.getCause() == CustomPortalIgniteCause.LOAD_PORTAL
+        && Boolean.TRUE.equals(complete.getTag("betterPortal"))) {
+      // The saved peer may no longer exist, or may load later.
+      clearViewTags(complete);
+    }
     CompletePortal linked = complete.getLinkedPortal();
     if (linked != null) {
-      link(complete, linked, false);
+      link(complete, linked, mirrored);
       return;
     }
 
@@ -173,11 +162,7 @@ public class DimensionsBetterPortals extends DimensionsAddon implements Listener
     Object temp = getOption(complete, "betterPortal");
     if (temp == null) return;
 
-    // if (used.contains(completePortal)) return;
-    @SuppressWarnings("unchecked")
-    HashMap<CompletePortal, UUID> map = (HashMap<CompletePortal, UUID>) temp;
-
-    if (map.containsKey(complete)) return;
+    if (views.containsKey(complete)) return;
 
     CompletePortal linked = complete.getLinkedPortal();
     if (linked == null) return;
@@ -185,118 +170,107 @@ public class DimensionsBetterPortals extends DimensionsAddon implements Listener
   }
 
   public void link(CompletePortal completePortal, CompletePortal linked, boolean mirrored) {
-    PortalGeometry geom = completePortal.getPortalGeometry();
-    PortalGeometry geom2 = linked.getPortalGeometry();
-    if (geom.getPortalWidth() != geom2.getPortalWidth()
-        || geom.getPortalHeight() != geom2.getPortalHeight()) return;
+    installViews(completePortal, linked, mirrored);
+  }
 
-    completePortal.setLinkedPortal(linked);
-    linked.setLinkedPortal(completePortal);
-
-    boolean horizontal = completePortal.getPortalGeometry() instanceof HorizontalPortalGeometry;
-    boolean horizontal2 = linked.getPortalGeometry() instanceof HorizontalPortalGeometry;
-
-    PortalPosition originPos =
-        new PortalPosition(
-            completePortal.getCenter(),
-            horizontal
-                ? PortalDirection.UP
-                : geom.iszAxis() ? PortalDirection.EAST : PortalDirection.NORTH);
-
-    PortalPosition destinationPos =
-        new PortalPosition(
-            linked.getCenter(),
-            !mirrored
-                ? (horizontal
-                    ? PortalDirection.UP
-                    : geom2.iszAxis() ? PortalDirection.EAST : PortalDirection.NORTH)
-                : (horizontal2
-                    ? PortalDirection.DOWN
-                    : geom2.iszAxis() ? PortalDirection.WEST : PortalDirection.SOUTH));
-
-    Vector size = geom.getMax().clone().subtract(geom.getMin());
-    // if (geom.iszAxis()) size.setX(size.getZ());
-    size.subtract(new Vector(1, 1, 1));
-
-    BetterPortal betterPortal =
-        bpAPI.createPortal(
-            originPos,
-            destinationPos,
-            originPos.getDirection().swapVector(size),
-            UUID.randomUUID(),
-            "dimensions");
-
-    BetterPortal betterPortal2 =
-        bpAPI.createPortal(
-            destinationPos,
-            originPos,
-            destinationPos.getDirection().swapVector(size),
-            UUID.randomUUID(),
-            "dimensions");
-
-    @SuppressWarnings("unchecked")
-    HashMap<CompletePortal, UUID> map =
-        (HashMap<CompletePortal, UUID>) getOption(completePortal, "betterPortal");
-
-    if (map.containsKey(completePortal)) {
-      BetterPortal bt = bpAPI.getPortalById(map.get(completePortal));
-      completePortal.setTag("betterPortal", null);
-      completePortal.setTag("hidePortalInside", null);
-      completePortal.setTag("hidePortalParticles", null);
-      completePortal.setTag("mirrored", null);
-
-      if (bt != null) bt.remove(false);
+  boolean installViews(CompletePortal origin, CompletePortal linked, boolean mirrored) {
+    if (origin == null
+        || linked == null
+        || origin == linked
+        || getOption(origin, "betterPortal") == null
+        || getOption(linked, "betterPortal") == null) return false;
+    if ((origin.getLinkedPortal() != null && origin.getLinkedPortal() != linked)
+        || (linked.getLinkedPortal() != null && linked.getLinkedPortal() != origin)) return false;
+    PortalPosition from = position(origin, false);
+    PortalPosition to = position(linked, mirrored);
+    Vector size = size(origin.getPortalGeometry(), from);
+    if (!size.equals(size(linked.getPortalGeometry(), to))) return false;
+    BetterPortal outbound =
+        bpAPI.createPortal(from, to, size.clone(), UUID.randomUUID(), "dimensions");
+    if (outbound == null) return false;
+    BetterPortal inbound;
+    try {
+      inbound = bpAPI.createPortal(to, from, size, UUID.randomUUID(), "dimensions");
+    } catch (RuntimeException failure) {
+      outbound.remove(false);
+      throw failure;
     }
-
-    if (map.containsKey(linked)) {
-      BetterPortal bt = bpAPI.getPortalById(map.get(linked));
-      linked.setTag("betterPortal", null);
-      linked.setTag("hidePortalInside", null);
-      linked.setTag("hidePortalParticles", null);
-      linked.setTag("mirrored", null);
-
-      if (bt != null) bt.remove(false);
+    if (inbound == null) {
+      outbound.remove(false);
+      return false;
     }
+    origin.setLinkedPortal(linked);
+    linked.setLinkedPortal(origin);
+    showView(origin, outbound, mirrored);
+    showView(linked, inbound, mirrored);
+    return true;
+  }
 
-    map.put(completePortal, betterPortal.getId());
-    map.put(linked, betterPortal2.getId());
-    completePortal.setTag("betterPortal", true);
-    linked.setTag("betterPortal", true);
+  private static PortalPosition position(CompletePortal portal, boolean mirrored) {
+    PortalGeometry geometry = portal.getPortalGeometry();
+    PortalDirection direction =
+        geometry.getMin().getBlockY() == geometry.getMax().getBlockY()
+            ? PortalDirection.UP
+            : geometry.iszAxis() ? PortalDirection.EAST : PortalDirection.NORTH;
+    return new PortalPosition(portal.getCenter(), mirrored ? direction.getOpposite() : direction);
+  }
 
-    completePortal.setTag("hidePortalInside", true);
-    linked.setTag("hidePortalInside", true);
+  private static Vector size(PortalGeometry geometry, PortalPosition position) {
+    Vector span = geometry.getMax().clone().subtract(geometry.getMin());
+    return position.getDirection().swapVector(span).subtract(new Vector(1, 1, 1));
+  }
 
-    completePortal.setTag("hidePortalParticles", true);
-    linked.setTag("hidePortalParticles", true);
+  private void showView(CompletePortal portal, BetterPortal view, boolean mirrored) {
+    UUID previous = views.put(portal, view.getId());
+    if (previous != null) removeRenderer(previous);
+    portal.setTag("betterPortal", true);
+    portal.setTag("hidePortalInside", true);
+    portal.setTag("hidePortalParticles", true);
+    portal.setTag("mirrored", mirrored ? true : null);
+    // Only clear the visual blocks. destroy(null) also breaks travel and cancels all timers.
+    Runnable hide =
+        () -> {
+          if (views.containsKey(portal))
+            portal.getPortalEntities().forEach(PortalEntity::destroyBroadcast);
+        };
+    if (Bukkit.isOwnedByCurrentRegion(portal.getCenter())) hide.run();
+    else DimensionsScheduler.run(pl, portal.getCenter(), hide);
+  }
 
-    if (mirrored) {
-      completePortal.setTag("mirrored", true);
-      linked.setTag("mirrored", true);
+  private void removeRenderer(UUID id) {
+    try {
+      BetterPortal renderer = bpAPI.getPortalById(id);
+      if (renderer != null) renderer.remove(false);
+    } catch (RuntimeException failure) {
+      pl.getLogger().log(Level.WARNING, "Could not remove BetterPortals view " + id, failure);
     }
+  }
 
-    completePortal.destroy(null);
+  private void clearView(CompletePortal portal, boolean redraw) {
+    UUID id = views.remove(portal);
+    if (id == null) return;
+    removeRenderer(id);
+    clearViewTags(portal);
+    if (redraw) portal.fill(null);
+  }
+
+  private static void clearViewTags(CompletePortal portal) {
+    portal.setTag("betterPortal", null);
+    portal.setTag("hidePortalInside", null);
+    portal.setTag("hidePortalParticles", null);
+    portal.setTag("mirrored", null);
+    portal.setTag("cheatPredicate", null);
   }
 
   public void unlink(CompletePortal complete) {
-    Object temp = getOption(complete, "betterPortal");
-    if (temp == null) return;
+    removeViews(complete, true);
+  }
 
-    @SuppressWarnings("unchecked")
-    HashMap<CompletePortal, UUID> map = (HashMap<CompletePortal, UUID>) temp;
-
-    if (!map.containsKey(complete)) return;
-    BetterPortal bt = bpAPI.getPortalById(map.get(complete));
-
-    if (bt != null) bt.remove(false);
-
-    BetterPortal bt2 = bpAPI.getPortalById(map.get(complete.getLinkedPortal()));
-    if (bt2 != null) {
-      bt2.remove(false);
-      complete.getLinkedPortal().setTag("betterPortal", null);
-      complete.getLinkedPortal().setTag("hidePortalInside", null);
-      complete.getLinkedPortal().setTag("hidePortalParticles", null);
-      complete.getLinkedPortal().setTag("mirrored", null);
-    }
+  private void removeViews(CompletePortal origin, boolean redrawOrigin) {
+    if (!views.containsKey(origin)) return;
+    clearView(origin, redrawOrigin);
+    CompletePortal peer = origin.getLinkedPortal();
+    if (peer != null && peer.getLinkedPortal() == origin) clearView(peer, true);
   }
 
   @EventHandler(ignoreCancelled = true, priority = EventPriority.NORMAL)
@@ -311,62 +285,19 @@ public class DimensionsBetterPortals extends DimensionsAddon implements Listener
       return;
     }
 
-    @SuppressWarnings("unchecked")
-    HashMap<CompletePortal, UUID> map = (HashMap<CompletePortal, UUID>) temp;
-
-    if (!map.containsKey(complete)) return;
-    BetterPortal bt = bpAPI.getPortalById(map.get(complete));
-    if (bt != null && e.getCause() == CustomPortalDestroyCause.PLAYER_INSIDE) e.setCancelled(true);
+    if (e.getCause() == CustomPortalDestroyCause.PLAYER_INSIDE && views.containsKey(complete))
+      e.setCancelled(true);
   }
 
   @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
   public void postDestroyPortal(CustomPortalBreakEvent e) {
-
-    CompletePortal complete = e.getCompletePortal();
-    Object temp = getOption(complete, "betterPortal");
-    if (temp == null) return;
-
-    @SuppressWarnings("unchecked")
-    HashMap<CompletePortal, UUID> map = (HashMap<CompletePortal, UUID>) temp;
-
-    if (!map.containsKey(complete)) return;
-    BetterPortal bt = bpAPI.getPortalById(map.get(complete));
-
-    if (bt != null) bt.remove(false);
-
-    BetterPortal bt2 = bpAPI.getPortalById(map.get(complete.getLinkedPortal()));
-    if (bt2 != null) {
-      bt2.remove(false);
-      complete.getLinkedPortal().setTag("betterPortal", null);
-      complete.getLinkedPortal().setTag("hidePortalInside", null);
-      complete.getLinkedPortal().setTag("hidePortalParticles", null);
-      complete.getLinkedPortal().setTag("mirrored", null);
-    }
+    removeViews(e.getCompletePortal(), false);
   }
 
   @Override
   public void onDisable() {
-    // Dimensions.getCommandManager().unregisterCommand("Portal commands", cmd);
-
-    for (CustomPortal portal : Dimensions.getCustomPortalManager().getCustomPortals()) {
-      Object temp = getOption(portal, "betterPortal");
-      if (temp == null) continue;
-
-      @SuppressWarnings("unchecked")
-      HashMap<CompletePortal, UUID> map = (HashMap<CompletePortal, UUID>) temp;
-
-      for (CompletePortal compl : map.keySet()) {
-        try {
-          bpAPI.getPortalById(map.get(compl)).remove(false);
-          compl.setTag("betterPortal", null);
-          compl.setTag("hidePortalInside", null);
-          compl.setTag("hidePortalParticles", null);
-          compl.setTag("mirrored", null);
-        } catch (NullPointerException e) {
-
-        }
-      }
-    }
+    if (predicate != null) predicate.active = false;
+    for (CompletePortal portal : views.keySet()) clearView(portal, false);
   }
 
   @Override
@@ -374,6 +305,6 @@ public class DimensionsBetterPortals extends DimensionsAddon implements Listener
 
     if (!portalConfig.getBoolean("Addon.EnableBetterPortals", true)) return;
 
-    setOption(portal, "betterPortal", new HashMap<CompletePortal, UUID>());
+    setOption(portal, "betterPortal", views);
   }
 }

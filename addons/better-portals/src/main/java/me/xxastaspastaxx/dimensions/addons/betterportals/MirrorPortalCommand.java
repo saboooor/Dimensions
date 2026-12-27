@@ -42,11 +42,15 @@ public class MirrorPortalCommand extends DimensionsCommand {
       if (compl != null) {
         CompletePortal link = compl.getLinkedPortal();
 
-        main.unlink(compl);
-        main.link(
-            compl,
-            link,
-            !(compl.getTag("mirrored") != null && ((boolean) compl.getTag("mirrored"))));
+        if (!main.installViews(compl, link, !Boolean.TRUE.equals(compl.getTag("mirrored")))) {
+          sender.sendMessage(
+              DimensionsSettings.getPrefix()
+                  .append(
+                      Component.text(
+                          "This portal needs a compatible linked exit to mirror.",
+                          NamedTextColor.RED)));
+          return;
+        }
 
         sender.sendMessage(
             DimensionsSettings.getPrefix()
