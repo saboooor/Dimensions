@@ -144,7 +144,15 @@ public class DimensionsHorizontalPortals extends DimensionsAddon implements List
     // DimensionsSettings.get("Worlds."+destinationWorld.getName()+".MaxHeight",
     // destinationWorld.getMaxHeight());
 
-    for (int m = 0; m < DimensionsSettings.safeSpotSearchRadius; m++) {
+    var border = destinationWorld.getWorldBorder();
+    int radius = DimensionsSettings.safeSpotSearchRadius;
+    var overlaps =
+        Dimensions.getCompletePortalManager()
+            .createExitOverlapTest(
+                destinationWorld, newLocation, radius + Math.abs((double) width));
+    BoundingBox candidateBox = new BoundingBox();
+
+    for (int m = 0; m < radius; m++) {
       checkLocation = newLocation.clone();
 
       int y = 0;
@@ -173,24 +181,15 @@ public class DimensionsHorizontalPortals extends DimensionsAddon implements List
           checkLocation.setZ(newLocation.getZ() + z);
           checkLocation.setX(newLocation.getX() + x);
 
-          if (destinationWorld.getWorldBorder().isInside(checkLocation)) {
-            BoundingBox candidateBox =
-                new BoundingBox(
-                    checkLocation.getX(),
-                    checkLocation.getY(),
-                    checkLocation.getZ(),
-                    checkLocation.getX() + width,
-                    checkLocation.getY(),
-                    checkLocation.getZ() + width);
-            boolean overlaps = false;
-            for (CompletePortal complete :
-                Dimensions.getCompletePortalManager().getCompletePortals(destinationWorld)) {
-              if (complete.getPortalGeometry().getBoundingBox().overlaps(candidateBox)) {
-                overlaps = true;
-                break;
-              }
-            }
-            if (!overlaps) {
+          if (border.isInside(checkLocation)) {
+            candidateBox.resize(
+                checkLocation.getX(),
+                checkLocation.getY(),
+                checkLocation.getZ(),
+                checkLocation.getX() + width,
+                checkLocation.getY(),
+                checkLocation.getZ() + width);
+            if (!overlaps.test(candidateBox)) {
               if (canBuildPortal(customPortal, checkLocation, destinationWorld, width, true))
                 return checkLocation;
               if (backupLocation == null
