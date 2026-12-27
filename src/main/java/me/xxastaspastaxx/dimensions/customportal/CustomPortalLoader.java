@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Level;
 import me.xxastaspastaxx.dimensions.AxisOrFace;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsUtils;
@@ -25,6 +26,7 @@ import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.Directional;
 import org.bukkit.block.data.MultipleFacing;
 import org.bukkit.block.data.Orientable;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.EntityType;
 
@@ -100,27 +102,47 @@ public class CustomPortalLoader {
   public ArrayList<CustomPortal> loadAll() {
     ArrayList<CustomPortal> res = new ArrayList<CustomPortal>();
 
-    File portalFolder = new File(DIRECTORY_PATH);
-    if (!portalFolder.exists()) {
-      portalFolder.mkdir();
+    PortalGeometry.instance = PortalGeometry.nullGeometry();
+    if (!PORTALS_DIRECTORY.isDirectory() && !PORTALS_DIRECTORY.mkdirs()) {
+      Dimensions.getInstance()
+          .getLogger()
+          .severe("Cannot create portal directory " + PORTALS_DIRECTORY);
+      return res;
     }
 
     File[] files = PORTALS_DIRECTORY.listFiles();
-    if (files == null || files.length == 0) {
+    if (files != null && files.length == 0) {
       Dimensions main = Dimensions.getInstance();
       if (main != null) {
         main.saveResource("Portals/aether.yml", false);
         main.saveResource("Portals/twilight_forest.yml", false);
+        files = PORTALS_DIRECTORY.listFiles();
       }
     }
+    if (files == null) {
+      Dimensions.getInstance()
+          .getLogger()
+          .severe("Cannot read portal directory " + PORTALS_DIRECTORY);
+      return res;
+    }
 
-    PortalGeometry.instance = PortalGeometry.nullGeometry();
+    for (File f : files) {
+      String name = f.getName();
+      if (!f.isFile() || name.contains(" ") || name.startsWith(".")) continue;
+      if (!name.endsWith(".yml") && !name.endsWith(".yaml")) continue;
+      // Preserve existing IDs, including the extension for legacy .yaml files.
+      String portalID = name.endsWith(".yml") ? name.substring(0, name.length() - 4) : name;
+      CustomPortal portal = loadPortal(f, portalID);
+      if (portal != null) res.add(portal);
+    }
+    return res;
+  }
 
-    for (File f : PORTALS_DIRECTORY.listFiles()) {
-      String portalID = f.getName().replace(".yml", "");
-      if (portalID.contains(" ")) continue;
-
-      YamlConfiguration portalConfig = YamlConfiguration.loadConfiguration(f);
+  private CustomPortal loadPortal(File f, String portalID) {
+    try {
+      // loadConfiguration silently returns an empty configuration on a parse error.
+      YamlConfiguration portalConfig = new YamlConfiguration();
+      portalConfig.load(f);
 
       String fVersion = portalConfig.getString("configVersion", "pre3");
       boolean commentsUpdated = updateComments(portalConfig);
@@ -150,24 +172,26 @@ public class CustomPortalLoader {
         migrated = true;
       }
 
-      if (versionMismatch || commentsUpdated || migrated) {
-        try {
-          portalConfig.save(f);
-        } catch (IOException e) {
-          e.printStackTrace();
-        }
-      }
+      boolean needsUpdate = versionMismatch || commentsUpdated || migrated;
 
       boolean enabled = portalConfig.getBoolean("Enable", true);
       String displayName = portalConfig.getString("DisplayName", "Unnamed");
 
       Material outsideMaterial =
           Material.matchMaterial(portalConfig.getString("Portal.Frame.Material", "COBBLESTONE"));
+      if (outsideMaterial == null || !outsideMaterial.isBlock()) {
+        throw new IllegalArgumentException("Portal.Frame.Material must be a block");
+      }
       AxisOrFace outsideBlockDir =
           new AxisOrFace(portalConfig.getString("Portal.Frame.Face", "all"));
 
+      String inside = portalConfig.getString("Portal.InsideMaterial", "NETHER_PORTAL");
       Material insideMaterial =
-          Material.matchMaterial(portalConfig.getString("Portal.InsideMaterial", "NETHER_PORTAL"));
+          "null".equalsIgnoreCase(inside) ? null : Material.matchMaterial(inside);
+      if (!"null".equalsIgnoreCase(inside)
+          && (insideMaterial == null || !insideMaterial.isBlock())) {
+        throw new IllegalArgumentException("Invalid Portal.InsideMaterial: " + inside);
+      }
       Component insideSprite =
           portalConfig.getString("Portal.InsideSprite") == null
               ? null
@@ -182,14 +206,21 @@ public class CustomPortalLoader {
       // tempBlockData),getInsideBlockData(true, tempBlockData)};
       //			int[] combinedId = createCombinedID(insideBlockData, insideMaterial);
 
-      String ligherMaterialString =
+      String lighterMaterialString =
           portalConfig.getString("Portal.LighterMaterial", "FLINT_AND_STEEL");
       Material lighterMaterial =
-          ligherMaterialString.equalsIgnoreCase("null")
+          lighterMaterialString.equalsIgnoreCase("null")
               ? null
-              : Material.matchMaterial(ligherMaterialString);
+              : Material.matchMaterial(lighterMaterialString);
+      if (lighterMaterial == null && !lighterMaterialString.equalsIgnoreCase("null")) {
+        throw new IllegalArgumentException(
+            "Invalid Portal.LighterMaterial: " + lighterMaterialString);
+      }
       String[] particlesColorString =
           portalConfig.getString("Portal.ParticlesColor", "0;0;0").split(";");
+      if (particlesColorString.length != 3) {
+        throw new IllegalArgumentException("Portal.ParticlesColor must be R;G;B");
+      }
       Color particlesColor =
           Color.fromBGR(
               Integer.parseInt(particlesColorString[2]),
@@ -289,10 +320,19 @@ public class CustomPortalLoader {
       for (DimensionsAddon addon : Dimensions.getAddonManager().getAddons()) {
         addon.registerPortal(portalConfig, portal);
       }
-      res.add(portal);
+      // Apply migrations to disk only after this definition has loaded successfully.
+      if (needsUpdate) {
+        try {
+          portalConfig.save(f);
+        } catch (IOException e) {
+          Dimensions.getInstance().getLogger().log(Level.WARNING, "Cannot update " + f, e);
+        }
+      }
+      return portal;
+    } catch (IOException | InvalidConfigurationException | RuntimeException e) {
+      Dimensions.getInstance().getLogger().log(Level.WARNING, "Skipping invalid portal " + f, e);
+      return null;
     }
-
-    return res;
   }
 
   /**
