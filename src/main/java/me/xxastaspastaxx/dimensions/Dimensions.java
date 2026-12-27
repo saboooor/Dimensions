@@ -138,8 +138,8 @@ public class Dimensions extends JavaPlugin {
   }
 
   public void reload() {
-    addonsManager.unloadAll();
     completePortalManager.save(true);
+    addonsManager.unloadAll();
     HandlerList.unregisterAll(this);
     if (portalsListener != null) portalsListener.cancelTasks();
     if (createPortalManager != null) createPortalManager.cancel();
