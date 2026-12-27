@@ -158,7 +158,7 @@ public class CustomPortalLoader {
         }
       }
 
-      boolean enabled = portalConfig.getBoolean("Enable", false);
+      boolean enabled = portalConfig.getBoolean("Enable", true);
       String displayName = portalConfig.getString("DisplayName", "Unnamed");
 
       Material outsideMaterial =

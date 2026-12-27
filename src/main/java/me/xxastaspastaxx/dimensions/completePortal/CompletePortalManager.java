@@ -249,7 +249,8 @@ public class CompletePortalManager {
       CustomPortalIgniteCause cause,
       ItemStack item) {
 
-    if (completePortal.getPortalGeometry() == null) return null;
+    if (completePortal.getPortalGeometry() == null || !completePortal.getCustomPortal().isEnabled())
+      return null;
 
     CustomPortalIgniteEvent igniteEvent =
         new CustomPortalIgniteEvent(completePortal, cause, igniter, item);
@@ -257,6 +258,7 @@ public class CompletePortalManager {
 
     if (igniteEvent.isCancelled()) return null;
     completePortal = igniteEvent.getCompletePortal();
+    if (!completePortal.getCustomPortal().isEnabled()) return null;
 
     completePortals.add(completePortal);
     completePortal.fill(null);

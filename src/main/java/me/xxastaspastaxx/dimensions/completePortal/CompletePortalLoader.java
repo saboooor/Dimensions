@@ -27,6 +27,7 @@ public class CompletePortalLoader {
   private static final String FILE_PATH = "./plugins/Dimensions/data/savedPortals.json";
 
   private Gson gson;
+  private final List<HashMap<String, Object>> inactivePortals = new ArrayList<>();
 
   /** Constructor of the portal loader */
   public CompletePortalLoader() {
@@ -45,6 +46,7 @@ public class CompletePortalLoader {
 
   /** Load all the portals from the .json file */
   public void loadAll() {
+    inactivePortals.clear();
     File f = new File(FILE_PATH);
     if (!f.exists() || f.length() == 0) return;
 
@@ -57,6 +59,11 @@ public class CompletePortalLoader {
         CustomPortal customPortal =
             Dimensions.getCustomPortalManager()
                 .getCustomPortal((String) portal.get("customPortal"));
+        // Keep saved locations, links and tags intact until their definition is enabled again.
+        if (customPortal == null || !customPortal.isEnabled()) {
+          inactivePortals.add(portal);
+          continue;
+        }
         World world = Bukkit.getWorld((String) portal.get("world"));
         if (world == null) continue;
         Location loc =
@@ -128,6 +135,7 @@ public class CompletePortalLoader {
     synchronized (portals) {
       portalsCopy = new ArrayList<>(portals);
     }
+    res.addAll(inactivePortals);
 
     for (CompletePortal portal : portalsCopy) {
       HashMap<String, Object> map = new HashMap<String, Object>();
