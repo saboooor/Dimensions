@@ -49,3 +49,9 @@ export function isAdmin(
   const rank = user.rank?.toLowerCase() ?? '';
   return rank === 'admin' || rank === 'owner';
 }
+
+/** Check the current database role on each protected loader or action. */
+export async function getSessionAdmin(event: RequestEventCommon) {
+  const user = await getSessionUser(event);
+  return isAdmin(user) ? user : null;
+}
