@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.Iterator;
 import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
+import java.util.logging.Level;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsDebbuger;
 import me.xxastaspastaxx.dimensions.settings.Oogabooga;
@@ -17,15 +18,8 @@ import org.bukkit.event.HandlerList;
 /** Loads and enables all the Dimensions addons */
 public class DimensionsAddonManager {
 
-  private final String ADDONS_PATH = "./plugins/Dimensions/Addons/";
-
-  private Dimensions pl;
-
-  private ServiceLoader<DimensionsAddon> loader;
-
-  private ArrayList<DimensionsAddon> loadedAddons = new ArrayList<DimensionsAddon>();
-
-  private URL[] urls;
+  private final Dimensions pl;
+  private final ArrayList<DimensionsAddon> loadedAddons = new ArrayList<>();
 
   /**
    * Constructor of the Addon manager. Creates the directory containing the addons and loads all the
@@ -36,27 +30,33 @@ public class DimensionsAddonManager {
   public DimensionsAddonManager(Dimensions pl) {
     this.pl = pl;
 
-    File dir = new File(ADDONS_PATH);
+    File dir = new File(pl.getDataFolder(), "Addons");
     if (!dir.exists()) dir.mkdirs();
+    File[] jars = dir.listFiles(file -> file.isFile() && file.getName().endsWith(".jar"));
+    if (jars == null) {
+      pl.getLogger().warning("Cannot read addon directory " + dir + ". No addons will be loaded.");
+      return;
+    }
 
-    ArrayList<URL> urls = new ArrayList<URL>();
-    for (File file : dir.listFiles((file, name) -> name.endsWith(".jar"))) {
+    ArrayList<URL> urls = new ArrayList<>();
+    for (File file : jars) {
       try {
         urls.add(file.toURI().toURL());
       } catch (MalformedURLException e) {
-        e.printStackTrace();
+        pl.getLogger().log(Level.WARNING, "Invalid addon path " + file, e);
       }
     }
-    this.urls = urls.toArray(new URL[0]);
-    loader =
+    var loader =
         ServiceLoader.load(
             DimensionsAddon.class,
-            URLClassLoader.newInstance(this.urls, Dimensions.class.getClassLoader()));
+            URLClassLoader.newInstance(
+                urls.toArray(URL[]::new), Dimensions.class.getClassLoader()));
 
     Iterator<DimensionsAddon> iter = loader.iterator();
     while (iter.hasNext()) {
+      DimensionsAddon addon = null;
       try {
-        DimensionsAddon addon = iter.next();
+        addon = iter.next();
         if (Oogabooga.oogabooga()) {
           String name = addon.getName();
           if (!name.equals("DimensionsWorldGuardFlagsAddon")
@@ -91,10 +91,10 @@ public class DimensionsAddonManager {
           DimensionsDebbuger.MEDIUM.print(
               "Failed to load addon: " + addon.getName() + " v" + addon.getVersion());
         }
-      } catch (ServiceConfigurationError e) {
-        String addonName = e.getMessage().substring(e.getMessage().lastIndexOf('.') + 1);
-        addonName = addonName.substring(0, addonName.indexOf(' ') - 1);
-        DimensionsDebbuger.MEDIUM.print("Failed to load addon: " + addonName);
+      } catch (ServiceConfigurationError | LinkageError | RuntimeException error) {
+        // ServiceLoader can fail before returning an instance. Its message is not a stable format.
+        String provider = addon == null ? "provider in " + dir : addon.getClass().getName();
+        pl.getLogger().log(Level.WARNING, "Could not load addon " + provider, error);
       }
     }
   }
