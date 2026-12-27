@@ -48,7 +48,7 @@ public class CustomPortalGeometry extends PortalGeometry {
 
     minLocation = loc.clone();
     maxLocation = loc.clone();
-    for (int i = 0; i < customPortal.getMaximumHeight(); i++) {
+    for (int i = 0; i < customPortal.getMaximumWidth(); i++) {
       if (!frameManager.isAccepted(minLocation.getBlock())) minLocation.add(-1, 0, 0);
       if (!frameManager.isAccepted(maxLocation.getBlock())) maxLocation.add(1, 0, 0);
     }
@@ -58,7 +58,7 @@ public class CustomPortalGeometry extends PortalGeometry {
 
       minLocation = loc.clone();
       maxLocation = loc.clone();
-      for (int i = 0; i < customPortal.getMaximumHeight(); i++) {
+      for (int i = 0; i < customPortal.getMaximumWidth(); i++) {
         if (!frameManager.isAccepted(minLocation.getBlock())) minLocation.add(0, 0, -1);
         if (!frameManager.isAccepted(maxLocation.getBlock())) maxLocation.add(0, 0, 1);
       }
