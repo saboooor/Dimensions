@@ -1,0 +1,222 @@
+package me.xxastaspastaxx.dimensions.addons.portalbleportals;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import com.google.gson.Gson;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import me.xxastaspastaxx.dimensions.AxisOrFace;
+import me.xxastaspastaxx.dimensions.Dimensions;
+import me.xxastaspastaxx.dimensions.DimensionsScheduler;
+import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
+import me.xxastaspastaxx.dimensions.completePortal.CompletePortalManager;
+import me.xxastaspastaxx.dimensions.completePortal.PortalGeometry;
+import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
+import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
+import me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause;
+import me.xxastaspastaxx.dimensions.events.CustomPortalBreakEvent;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.TileState;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.Player;
+import org.bukkit.util.Vector;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+class PortalBlockSnapshotTest {
+  private final World world = mock(World.class);
+  private final CustomPortal portal = mock(CustomPortal.class);
+  private final Material material = mock(Material.class);
+  private final Map<Vector, Block> blocks = new HashMap<>();
+  private final Map<Vector, BlockData> contents = new HashMap<>();
+  private final BlockData stone = data("minecraft:stone");
+  private final BlockData frame = data("minecraft:obsidian");
+  private final BlockData air = data("minecraft:air");
+
+  private static BlockData data(String name) {
+    var data = mock(BlockData.class);
+    when(data.getAsString()).thenReturn(name);
+    return data;
+  }
+
+  @BeforeEach
+  void setup() {
+    when(world.getMinHeight()).thenReturn(-64);
+    when(world.getMaxHeight()).thenReturn(320);
+    when(world.getBlockAt(anyInt(), anyInt(), anyInt()))
+        .thenAnswer(
+            i ->
+                block(
+                    new Vector(
+                        (int) i.getArgument(0), (int) i.getArgument(1), (int) i.getArgument(2))));
+    when(world.getBlockAt(any(Location.class)))
+        .thenAnswer(i -> block(((Location) i.getArgument(0)).toVector()));
+    when(portal.getFixedExitPortalWidth()).thenReturn(-1);
+    when(portal.getFixedExitPortalHeight()).thenReturn(-1);
+    var axis = mock(AxisOrFace.class);
+    when(portal.getAxisOrFace()).thenReturn(axis);
+    when(portal.getOutsideMaterial()).thenReturn(material);
+    when(material.createBlockData()).thenReturn(frame);
+    when(axis.getNewData(frame)).thenReturn(frame);
+  }
+
+  private Block block(Vector pos) {
+    return blocks.computeIfAbsent(
+        pos,
+        v -> {
+          Block block = mock(Block.class);
+          when(block.getType()).thenReturn(material);
+          when(block.getX()).thenReturn(v.getBlockX());
+          when(block.getY()).thenReturn(v.getBlockY());
+          when(block.getZ()).thenReturn(v.getBlockZ());
+          when(block.getLocation()).thenReturn(v.toLocation(world));
+          when(block.getRelative(any(BlockFace.class)))
+              .thenAnswer(i -> block(v.clone().add(((BlockFace) i.getArgument(0)).getDirection())));
+          when(block.getBlockData()).thenAnswer(i -> contents.getOrDefault(v, stone));
+          doAnswer(i -> contents.put(v, i.getArgument(0))).when(block).setBlockData(any());
+          doAnswer(i -> contents.put(v, i.getArgument(0)))
+              .when(block)
+              .setBlockData(any(), eq(false));
+          doAnswer(i -> contents.put(v, air)).when(block).setType(Material.AIR);
+          return block;
+        });
+  }
+
+  @Test
+  void wideFramesInteriorsAndBothPlatformsSurviveJsonWithoutOverwritingLaterEdits() {
+    try (var bukkit = mockStatic(Bukkit.class)) {
+      bukkit.when(() -> Bukkit.createBlockData("minecraft:stone")).thenReturn(stone);
+      for (var end : List.of(new Vector(7, 4, 0), new Vector(0, 4, 7))) {
+        contents.clear();
+        var geometry = PortalGeometry.nullGeometry().createGeometry(new Vector(), end);
+        var snapshot = PortalBlockSnapshot.capture(world, geometry, portal);
+        geometry.buildPortal(new Location(world, 0, 0, 0), world, portal);
+        var changes = snapshot.changes();
+        assertEquals(8 * 5 + 2 * 6, changes.size());
+        var later = data("minecraft:gold_block");
+        contents.put(end, later);
+        var json = new Gson();
+        PortalBlockSnapshot.restore(world, json.fromJson(json.toJson(changes), List.class));
+        contents.forEach((v, d) -> assertSame(v.equals(end) ? later : stone, d));
+      }
+    }
+  }
+
+  @Test
+  void horizontalFootprintIncludesThePlatformAndSavesOnlyChanges() {
+    var geometry = PortalGeometry.nullGeometry().createGeometry(new Vector(), new Vector(3, 0, 3));
+    geometry.getInsideMin().setY(0);
+    var snapshot = PortalBlockSnapshot.capture(world, geometry, portal);
+    assertEquals(16 + 4, blocks.size());
+    contents.put(new Vector(2, -1, 2), frame);
+    contents.put(new Vector(3, 0, 3), frame);
+    assertEquals(2, snapshot.changes().size());
+  }
+
+  @Test
+  void refusesOutOfWorldAndTileDataBeforeAnyChanges() {
+    var geometry =
+        PortalGeometry.nullGeometry().createGeometry(new Vector(0, 318, 0), new Vector(3, 322, 0));
+    assertNull(PortalBlockSnapshot.capture(world, geometry, portal));
+    assertTrue(blocks.isEmpty());
+    geometry = PortalGeometry.nullGeometry().createGeometry(new Vector(), new Vector(3, 4, 0));
+    var tile = mock(TileState.class);
+    when(block(new Vector(2, 3, 0)).getState(false)).thenReturn(tile);
+    assertNull(PortalBlockSnapshot.capture(world, geometry, portal));
+    assertTrue(contents.isEmpty());
+  }
+
+  @Test
+  void rejectedIgnitionRollsBackEvenAPublicBuild() {
+    var manager = mock(CompletePortalManager.class);
+    var player = mock(Player.class);
+    var factory = PortalGeometry.nullGeometry();
+    try (var bukkit = mockStatic(Bukkit.class);
+        var dimensions = mockStatic(Dimensions.class);
+        var geometry = mockStatic(PortalGeometry.class)) {
+      bukkit.when(() -> Bukkit.createBlockData("minecraft:stone")).thenReturn(stone);
+      dimensions.when(Dimensions::getCompletePortalManager).thenReturn(manager);
+      geometry.when(() -> PortalGeometry.getPortalGeometry(portal)).thenReturn(factory);
+      new DimensionsPortablePortals()
+          .buildPortal(
+              portal,
+              player,
+              new Location(world, 2, 0, 0),
+              false,
+              2,
+              4,
+              true,
+              0,
+              List.of(),
+              0,
+              null,
+              null);
+      verify(manager).createNew(any(), eq(player), eq(CustomPortalIgniteCause.PLUGIN), isNull());
+      assertEquals(24, contents.size());
+      contents.values().forEach(d -> assertSame(stone, d));
+    }
+  }
+
+  @Test
+  void restoresOnlyAfterAnAcceptedBreakWithoutAReplacementPortal() {
+    var manager = mock(CompletePortalManager.class);
+    var player = mock(Player.class);
+    var factory = PortalGeometry.nullGeometry();
+    var addon = new DimensionsPortablePortals();
+    when(player.getUniqueId()).thenReturn(java.util.UUID.randomUUID());
+    when(manager.createNew(any(), eq(player), eq(CustomPortalIgniteCause.PLUGIN), isNull()))
+        .thenAnswer(i -> i.getArgument(0));
+    try (var bukkit = mockStatic(Bukkit.class);
+        var dimensions = mockStatic(Dimensions.class);
+        var geometry = mockStatic(PortalGeometry.class);
+        var scheduler = mockStatic(DimensionsScheduler.class)) {
+      bukkit.when(() -> Bukkit.createBlockData("minecraft:stone")).thenReturn(stone);
+      dimensions.when(Dimensions::getCompletePortalManager).thenReturn(manager);
+      geometry.when(() -> PortalGeometry.getPortalGeometry(portal)).thenReturn(factory);
+      addon.buildPortal(
+          portal,
+          player,
+          new Location(world, 2, 0, 0),
+          false,
+          2,
+          4,
+          false,
+          0,
+          List.of(),
+          0,
+          null,
+          null);
+      var built = ArgumentCaptor.forClass(CompletePortal.class);
+      verify(manager)
+          .createNew(built.capture(), eq(player), eq(CustomPortalIgniteCause.PLUGIN), isNull());
+      var complete = built.getValue();
+      var event = new CustomPortalBreakEvent(complete, CustomPortalDestroyCause.PLUGIN, null);
+      addon.postPortalDestroy(event);
+      var action = ArgumentCaptor.forClass(Runnable.class);
+      scheduler.verify(
+          () ->
+              DimensionsScheduler.runDelayed(
+                  isNull(), eq(complete.getCenter()), action.capture(), eq(2L)));
+      assertTrue(contents.containsValue(frame));
+      event.setCancelled(true);
+      action.getValue().run();
+      assertTrue(contents.containsValue(frame));
+      event.setCancelled(false);
+      when(manager.getCompletePortal(complete.getCenter(), false, false))
+          .thenReturn(complete)
+          .thenReturn(null);
+      action.getValue().run();
+      assertTrue(contents.containsValue(frame));
+      action.getValue().run();
+      contents.values().forEach(d -> assertSame(stone, d));
+    }
+  }
+}
