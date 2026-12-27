@@ -469,11 +469,13 @@ class CompletePortalTeleporter {
     double ratio = getWorldRatio(portal, destinationWorld);
     DimensionsDebbuger.DEBUG.print("Ratio: " + ratio);
 
+    // Same-world searches can include the entrance itself.
     CompletePortal destination = null;
     if (DimensionsSettings.searchFirstClonePortal)
       destination =
           Dimensions.getCompletePortalManager()
-              .getNearestPortal(newLocation, portal, ratio, true, true);
+              .getNearestPortal(
+                  newLocation, portal, ratio, true, true, candidate -> candidate != portal);
 
     if (destination == null)
       destination =
@@ -483,7 +485,8 @@ class CompletePortalTeleporter {
                   portal,
                   ratio,
                   DimensionsSettings.searchSameAxis,
-                  DimensionsSettings.searchSameSize);
+                  DimensionsSettings.searchSameSize,
+                  candidate -> candidate != portal);
 
     DimensionsDebbuger.DEBUG.print(
         "First try for destination (check for already existing portal): " + destination);
