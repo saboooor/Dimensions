@@ -94,7 +94,9 @@ public class DimensionsHorizontalPortals extends DimensionsAddon implements List
   public void postPortalUse(CustomPortalUseEvent e) {
     // Core travel builds after all handlers have run and the destination region is loaded.
     // Preserve the synchronous event contract for other plugins dispatching their own use.
-    if (e.isManagedTeleport() || e.getDestinationPortal() != null) return;
+    if (e.isManagedTeleport()
+        || e.getDestinationPortal() != null
+        || e.getDestinationOverride() != null) return;
     var portal = e.getCompletePortal();
     if (!(portal.getPortalGeometry() instanceof HorizontalPortalGeometry)
         || !portal.getCustomPortal().canBuildExitPortal()) return;

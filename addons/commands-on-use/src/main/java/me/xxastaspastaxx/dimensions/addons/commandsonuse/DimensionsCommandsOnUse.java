@@ -78,10 +78,12 @@ public class DimensionsCommandsOnUse extends DimensionsAddon implements Listener
     CustomPortal portal = complete.getCustomPortal();
 
     Location loc = complete.getCenter();
-    Location newLoc =
-        (e.getDestinationPortal() == null)
-            ? complete.getDestinationLocation(null, null)
-            : e.getDestinationPortal().getCenter();
+    Location newLoc = e.getDestinationOverride();
+    if (newLoc == null)
+      newLoc =
+          (e.getDestinationPortal() == null)
+              ? complete.getDestinationLocation(null, null)
+              : e.getDestinationPortal().getCenter();
 
     Object commandsOBJ = getOption(complete, "commandsOnUse");
     if (commandsOBJ == null) return;

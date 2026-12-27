@@ -4,7 +4,7 @@ A teleportation addon for the **Dimensions** plugin that sends players to a **ra
 
 ## Features
 - Teleports the player to a random X/Z coordinate within a configurable range from the portal's center.
-- Optionally unlinks the portal's destination so no exit portal is created.
+- With `Options.BuildExitPortal: false`, use a checked landing point without creating an exit frame.
 - Can optionally allow the portal to still link to a destination even with random teleportation enabled.
 - The world and Y-coordinate are determined by the portal's standard destination logic.
 
@@ -14,5 +14,7 @@ Add the following to your portal's configuration file:
 Addon:
   RandomLocation:
     Range: 500         # Maximum block radius from portal center
-    AllowLink: false   # If true, also use the linked portal as destination
+    AllowLinkTp: false # Set to true to reuse a linked destination
 ```
+
+A positive range enables random travel. With `AllowLinkTp: false`, each trip ignores any existing link and leaves it intact. With `true`, a new exit can become the linked destination. The older `AllowLink` spelling is also supported. `AllowLinkTp` takes precedence if both are present.

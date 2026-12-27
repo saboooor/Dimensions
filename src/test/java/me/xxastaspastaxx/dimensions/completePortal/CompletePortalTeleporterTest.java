@@ -2,8 +2,11 @@ package me.xxastaspastaxx.dimensions.completePortal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyFloat;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -25,11 +28,17 @@ import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.DimensionsUtils;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.events.CustomPortalUseEvent;
+import me.xxastaspastaxx.dimensions.settings.DimensionsSettings;
+import me.xxastaspastaxx.dimensions.settings.WorldConfiguration;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.World;
+import org.bukkit.WorldBorder;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.plugin.PluginManager;
@@ -318,5 +327,85 @@ class CompletePortalTeleporterTest {
       assertFalse(origin.hasInHold(entity));
       assertEquals(List.of(true), outcomes);
     }
+  }
+
+  private void selectPoint(Location point, boolean cancel) {
+    var manager = Bukkit.getPluginManager();
+    origin.removeFromHold(entity);
+    doAnswer(
+            i -> {
+              CustomPortalUseEvent event = i.getArgument(0);
+              event.onTeleportResult(outcomes::add);
+              event.setDestinationLocation(point, false);
+              event.setCancelled(cancel);
+              return null;
+            })
+        .when(manager)
+        .callEvent(any(CustomPortalUseEvent.class));
+    origin.handleEntity(entity);
+    countdown.run();
+  }
+
+  @Test
+  void aPointOverrideLoadsAndLandsAtTheSameSpotWithoutTouchingTheOriginalLink() {
+    var target = new Location(world, 80.5, 59, -40.5);
+    var border = mock(WorldBorder.class);
+    when(world.getWorldBorder()).thenReturn(border);
+    when(world.getMaxHeight()).thenReturn(320);
+    when(border.isInside(any())).thenReturn(true);
+    var feet = mock(Block.class);
+    var floor = mock(Block.class);
+    var solid = mock(Material.class);
+    when(solid.isSolid()).thenReturn(true);
+    when(floor.getType()).thenReturn(solid);
+    when(feet.getType()).thenReturn(Material.AIR);
+    when(feet.getRelative(BlockFace.UP)).thenReturn(feet);
+    when(feet.getRelative(BlockFace.DOWN)).thenReturn(floor);
+    when(world.getBlockAt(target)).thenReturn(feet);
+    selectPoint(target, false);
+    verify(world).getChunkAtAsync(target);
+    verify(world, never()).getBlockAt(any(Location.class));
+    loading.complete(mock(Chunk.class));
+    verify(entity).teleportAsync(target);
+    result.complete(true);
+    assertEquals(List.of(false, true), outcomes);
+    assertEquals(exit, origin.getLinkedPortal());
+    assertFalse(exit.hasInHold(entity));
+  }
+
+  @Test
+  void aCancelledRedirectDoesNotLoadOrModifyItsDestination() {
+    var target = new Location(world, 50, 71, 80);
+    selectPoint(target, true);
+    loading.complete(mock(Chunk.class));
+    verify(world, never()).getChunkAtAsync(target);
+    verify(world, never()).getBlockAt(any(Location.class));
+    verify(entity, never()).teleportAsync(any(Location.class));
+    assertEquals(List.of(false, false), outcomes);
+    assertEquals(exit, origin.getLinkedPortal());
+  }
+
+  @Test
+  void cancelledPreviewDoesNotClaimAnUnlinkedDestination() {
+    var manager = mock(CompletePortalManager.class);
+    dimensions.when(Dimensions::getCompletePortalManager).thenReturn(manager);
+    when(manager.getNearestPortal(
+            any(), eq(origin), anyDouble(), anyBoolean(), anyBoolean(), any()))
+        .thenReturn(exit);
+    var border = mock(WorldBorder.class);
+    when(world.getWorldBorder()).thenReturn(border);
+    when(border.isInside(any())).thenReturn(true);
+    when(type.getWorld()).thenReturn(world);
+    origin.unlinkPortal();
+    try (var settings = mockStatic(DimensionsSettings.class)) {
+      settings
+          .when(() -> DimensionsSettings.getWorldConfiguration(world))
+          .thenReturn(new WorldConfiguration(-64, 320, 200));
+      selectPoint(new Location(world, 50, 71, 80), true);
+    }
+    verify(manager)
+        .getNearestPortal(any(), eq(origin), anyDouble(), anyBoolean(), anyBoolean(), any());
+    assertNull(origin.getLinkedPortal());
+    assertNull(exit.getLinkedPortal());
   }
 }

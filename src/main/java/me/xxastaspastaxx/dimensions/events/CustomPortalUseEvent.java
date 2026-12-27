@@ -3,6 +3,7 @@ package me.xxastaspastaxx.dimensions.events;
 import java.util.List;
 import java.util.function.Consumer;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
+import org.bukkit.Location;
 import org.bukkit.entity.Entity;
 import org.bukkit.event.Cancellable;
 import org.bukkit.event.Event;
@@ -23,6 +24,8 @@ public class CustomPortalUseEvent extends Event implements Cancellable {
   private Entity entity;
 
   private CompletePortal destinationPortal;
+  private Location destinationOverride;
+  private boolean linkDestination;
   private final List<Consumer<Boolean>> results;
 
   /**
@@ -81,6 +84,31 @@ public class CustomPortalUseEvent extends Event implements Cancellable {
    */
   public void setDestinationPortal(CompletePortal destinationPortal) {
     this.destinationPortal = destinationPortal;
+    destinationOverride = null;
+    linkDestination = false;
+  }
+
+  /**
+   * Choose a point in destination-world coordinates for this attempt only. Core travel loads the
+   * region and checks the site after dispatch. A later portal selection supersedes this point.
+   */
+  public void setDestinationLocation(Location target, boolean linkDestination) {
+    target.checkFinite();
+    if (target.getWorld() == null)
+      throw new IllegalArgumentException("Destination requires a world");
+    destinationOverride = target.clone();
+    destinationPortal = null;
+    this.linkDestination = linkDestination;
+  }
+
+  /** A copy of the point selected for this attempt, or null for ordinary portal travel. */
+  public Location getDestinationOverride() {
+    return destinationOverride == null ? null : destinationOverride.clone();
+  }
+
+  /** Whether an exit found at the selected point should become a persistent link. */
+  public boolean shouldLinkDestination() {
+    return linkDestination;
   }
 
   /** Get the destination portal */

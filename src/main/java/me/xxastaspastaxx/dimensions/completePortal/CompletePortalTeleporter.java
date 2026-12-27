@@ -159,9 +159,13 @@ class CompletePortalTeleporter {
 
     Attempt attempt = new Attempt(portal, en, task);
     try {
-      CustomPortalUseEvent event =
-          new CustomPortalUseEvent(
-              portal, en, portal.getDestinationPortal(false, null, null), attempt.results);
+      // A preview must not permanently pair the entrance before listeners can redirect the trip.
+      CompletePortal preview = portal.getLinkedPortal();
+      if (preview == null) {
+        preview =
+            resolveDestination(portal, false, portal.getDestinationLocation(null, null), false);
+      }
+      CustomPortalUseEvent event = new CustomPortalUseEvent(portal, en, preview, attempt.results);
       Bukkit.getPluginManager().callEvent(event);
       boolean disabled = portal.tags.remove("disableTP") != null;
       if (event.isCancelled() || disabled) {
@@ -182,8 +186,12 @@ class CompletePortalTeleporter {
       }
 
       CompletePortal destination = event.getDestinationPortal();
+      Location override = event.getDestinationOverride();
       Location target =
-          destination == null ? portal.getDestinationLocation(null, null) : destination.getCenter();
+          destination != null
+              ? destination.getCenter()
+              : override != null ? override : portal.getDestinationLocation(null, null);
+      boolean link = override == null ? destination == preview : event.shouldLinkDestination();
       target
           .getWorld()
           .getChunkAtAsync(target)
@@ -196,7 +204,7 @@ class CompletePortalTeleporter {
                 DimensionsScheduler.run(
                     Dimensions.getInstance(),
                     target,
-                    () -> finishLoading(attempt, destination, target));
+                    () -> finishLoading(attempt, destination, target, link));
               })
           .exceptionally(
               error -> {
@@ -210,7 +218,8 @@ class CompletePortalTeleporter {
     }
   }
 
-  private static void finishLoading(Attempt attempt, CompletePortal destination, Location target) {
+  private static void finishLoading(
+      Attempt attempt, CompletePortal destination, Location target, boolean link) {
     CompletePortal portal = attempt.portal;
     Entity en = attempt.entity;
     // A player may have left and re-entered while the destination chunk was loading.
@@ -238,11 +247,12 @@ class CompletePortalTeleporter {
           return;
         }
       } else {
-        exit = destination != null ? destination : portal.getDestinationPortal(true, null, null);
+        exit = destination != null ? destination : resolveDestination(portal, true, target, false);
         if (exit == null || exit.brokenPortal) {
           attempt.finish(false);
           return;
         }
+        if (link) linkIfAvailable(portal, exit);
         arrival = exit.getCenter();
         arrival.setY(exit.getPortalGeometry().getInsideMin().getY());
       }
@@ -357,7 +367,7 @@ class CompletePortalTeleporter {
 
   public static Location getDestinationLocation(
       CompletePortal portal, Location overrideLocation, World overrideWorld) {
-    Location newLocation = overrideLocation == null ? portal.getCenter() : overrideLocation;
+    Location newLocation = overrideLocation == null ? portal.getCenter() : overrideLocation.clone();
 
     World destinationWorld = overrideWorld;
     if (destinationWorld == null && portal.destinationWorldName != null) {
@@ -435,7 +445,15 @@ class CompletePortalTeleporter {
         && Bukkit.getWorld(portal.destinationWorldName) == null) return null;
     if (portal.linkedPortal != null) return portal.linkedPortal;
 
-    Location newLocation = getDestinationLocation(portal, overrideLocation, overrideWorld);
+    return resolveDestination(
+        portal,
+        buildNewPortal,
+        getDestinationLocation(portal, overrideLocation, overrideWorld),
+        true);
+  }
+
+  private static CompletePortal resolveDestination(
+      CompletePortal portal, boolean buildNewPortal, Location newLocation, boolean link) {
     DimensionsDebbuger.DEBUG.print("New Location: " + newLocation);
     World destinationWorld = newLocation.getWorld();
     DimensionsDebbuger.DEBUG.print("Destination World: " + destinationWorld);
@@ -512,16 +530,17 @@ class CompletePortalTeleporter {
       if (destination == null) return null;
     }
 
-    if (destination.getLinkedPortal() == null) {
+    if (link) linkIfAvailable(portal, destination);
+    return destination;
+  }
+
+  private static void linkIfAvailable(CompletePortal portal, CompletePortal destination) {
+    if (portal != destination
+        && portal.getLinkedPortal() == null
+        && destination.getLinkedPortal() == null) {
       portal.setLinkedPortal(destination);
       destination.setLinkedPortal(portal);
     }
-
-    DimensionsDebbuger.DEBUG.print(
-        "Final destination portal "
-            + (destination == null ? "Houston, we have a problem" : destination.getCenter()));
-
-    return destination;
   }
 
   public static double getWorldRatio(CompletePortal portal, World destinationWorld) {
