@@ -4,7 +4,6 @@ import com.iridium.iridiumskyblock.api.IridiumSkyblockAPI;
 import com.iridium.iridiumskyblock.api.IslandCreateEvent;
 import com.iridium.iridiumskyblock.api.IslandDeleteEvent;
 import com.iridium.iridiumskyblock.database.Island;
-import java.util.ArrayList;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.DimensionsUtils;
@@ -12,7 +11,6 @@ import me.xxastaspastaxx.dimensions.addons.pastedportals.DimensionsPastedPortals
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.completePortal.PortalGeometry;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
-import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -150,18 +148,7 @@ public class PastedIridium implements Listener {
   }
 
   public void onIslandDelete(Island island) {
-    ArrayList<CompletePortal> toRemove =
-        new ArrayList<>(
-            Dimensions.getCompletePortalManager()
-                .getNearestPortals(
-                    island.getHome(),
-                    (int)
-                        island
-                            .getMaximumPosition1(world)
-                            .distance(island.getMaximumPosition2(world))));
-    for (CompletePortal complete : toRemove) {
-      Dimensions.getCompletePortalManager()
-          .removePortal(complete, CustomPortalDestroyCause.PLUGIN, null);
-    }
+    IslandPortals.remove(
+        world, center -> island.isInIsland(center.getBlockX(), center.getBlockZ()));
   }
 }

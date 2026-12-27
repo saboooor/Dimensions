@@ -1,6 +1,5 @@
 package me.xxastaspastaxx.dimensions.addons.pastedportals.skyblock;
 
-import java.util.ArrayList;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.DimensionsUtils;
@@ -8,7 +7,6 @@ import me.xxastaspastaxx.dimensions.addons.pastedportals.DimensionsPastedPortals
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.completePortal.PortalGeometry;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
-import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -148,13 +146,7 @@ public class PastedBentoBox implements Listener {
   }
 
   public void onIslandDelete(Island island) {
-    ArrayList<CompletePortal> toRemove =
-        new ArrayList<>(
-            Dimensions.getCompletePortalManager()
-                .getNearestPortals(island.getCenter(), island.getRange()));
-    for (CompletePortal complete : toRemove) {
-      Dimensions.getCompletePortalManager()
-          .removePortal(complete, CustomPortalDestroyCause.PLUGIN, null);
-    }
+    IslandPortals.remove(
+        island.getWorld(), center -> island.inIslandSpace(center.getBlockX(), center.getBlockZ()));
   }
 }
