@@ -60,15 +60,13 @@ import org.bukkit.inventory.meta.ItemMeta;
 
 public class PortalListener implements Listener {
 
-  // private Dimensions pl;
+  private Runnable unregisterPacketListener;
 
   public PortalListener(Dimensions pl) {
-    // this.pl = pl;
-
     try {
-      PacketEvents.getAPI()
-          .getEventManager()
-          .registerListener(
+      var events = PacketEvents.getAPI().getEventManager();
+      var listener =
+          events.registerListener(
               new PacketListenerAbstract(PacketListenerPriority.MONITOR) {
                 @Override
                 public void onPacketSend(PacketSendEvent event) {
@@ -88,6 +86,19 @@ public class PortalListener implements Listener {
                   }
                 }
               });
+      unregisterPacketListener =
+          () -> {
+            try {
+              events.unregisterListener(listener);
+            } catch (RuntimeException | LinkageError error) {
+              // PacketEvents may already be disabled. Let shutdown continue to the portal save.
+              pl.getLogger()
+                  .log(
+                      java.util.logging.Level.WARNING,
+                      "Could not unregister PacketEvents listener",
+                      error);
+            }
+          };
     } catch (Throwable t) {
       pl.getLogger().warning("Failed to register PacketEvents listener: " + t.getMessage());
     }
@@ -95,9 +106,11 @@ public class PortalListener implements Listener {
     Bukkit.getPluginManager().registerEvents(this, pl);
   }
 
-  /** Cancel the portal update repeating task (called during reload). */
-  public void cancelTasks() {
-    // No-op (ticking has been decentralized to individual CompletePortal instances)
+  /** Bukkit's HandlerList does not manage PacketEvents registrations. */
+  public synchronized void cancelTasks() {
+    Runnable unregister = unregisterPacketListener;
+    unregisterPacketListener = null;
+    if (unregister != null) unregister.run();
   }
 
   @EventHandler(ignoreCancelled = true, priority = EventPriority.NORMAL)

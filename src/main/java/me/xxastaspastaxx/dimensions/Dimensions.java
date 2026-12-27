@@ -141,7 +141,6 @@ public class Dimensions extends JavaPlugin {
     addonsManager.unloadAll();
     completePortalManager.save(true);
     HandlerList.unregisterAll(this);
-    // Cancel running tasks explicitly (Folia has no cancelTasks equivalent)
     if (portalsListener != null) portalsListener.cancelTasks();
     if (createPortalManager != null) createPortalManager.cancel();
 
@@ -162,7 +161,7 @@ public class Dimensions extends JavaPlugin {
   }
 
   public void onDisable() {
-
+    if (portalsListener != null) portalsListener.cancelTasks();
     addonsManager.onDisable();
     completePortalManager.save(false);
   }
