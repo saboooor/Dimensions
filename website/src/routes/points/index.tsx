@@ -16,6 +16,7 @@ import {
   claimRequests,
 } from '../../util/db';
 import { Session } from '@auth/qwik';
+import { claimReward } from './claimReward';
 
 /**
  * Loader to fetch points data, available rewards, and user's claim history.
@@ -253,64 +254,23 @@ export const useClaimRewardAction = routeAction$(
       return { success: false, message: 'Invalid reward.' };
     }
 
-    const user = await db.query.users.findFirst({
-      where: eq(users.id, session?.user?.id),
-    });
-    if (!user) return { success: false, message: 'User not found.' };
-
-    if (user.points < reward.price) {
-      return {
-        success: false,
-        message: 'Not enough points to claim this reward.',
-      };
-    }
-
     if (reward.inputPrompt && !input) {
       return { success: false, message: 'Required input fields are missing.' };
     }
 
-    let statusDescription = 'Pending Completion';
-
     try {
-      if (reward.requiresReview === 0) {
-        // Generate an automatic coupon code starting with "R-"
-        const randomPart = Math.random()
-          .toString(36)
-          .substring(2, 10)
-          .toUpperCase();
-        const couponCode = `R-${randomPart}`;
-
-        // Insert the subscription coupon into Drizzle (reward.name suffix determines period)
-        // e.g. "Dimensions Premium Extension" -> "Premium"
-        const subPeriod = reward.name.includes('1 Month')
-          ? '30 days'
-          : '7 days';
-
-        await db.insert(subscriptionCoupons).values({
-          isSubscription: 1, // subscription coupon
-          coupon: couponCode,
-          period: subPeriod,
-          uses: 1,
-          valid: '0000-00-00',
-          usedBy: '',
-        });
-
-        statusDescription = `Coupon: ${couponCode}`;
+      const claimed = await claimReward(
+        db,
+        session.user.id,
+        reward,
+        input || ''
+      );
+      if (!claimed) {
+        return {
+          success: false,
+          message: 'Not enough points to claim this reward.',
+        };
       }
-
-      // Insert claim request
-      await db.insert(claimRequests).values({
-        user: session?.user?.id,
-        type: reward.name,
-        status: statusDescription,
-        input: input || '',
-      });
-
-      // Deduct points
-      await db
-        .update(users)
-        .set({ points: user.points - reward.price })
-        .where(eq(users.id, session?.user?.id));
 
       return {
         success: true,
