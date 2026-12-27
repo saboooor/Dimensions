@@ -2,6 +2,9 @@ package me.xxastaspastaxx.dimensions.completePortal;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.reflect.TypeToken;
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -16,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.logging.Level;
 import me.xxastaspastaxx.dimensions.Dimensions;
+import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause;
 import org.bukkit.Bukkit;
@@ -26,13 +30,12 @@ import org.bukkit.World;
 public class CompletePortalLoader {
 
   // Each scheduled restore gets its own identity, even across successive loads of the same row.
-  private final LinkedHashMap<Object, HashMap<String, Object>> pending = new LinkedHashMap<>();
+  private final LinkedHashMap<Object, JsonElement> pending = new LinkedHashMap<>();
   private boolean snapshotReady;
 
   private final Path target;
 
-  private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
-  private final List<HashMap<String, Object>> inactivePortals = new ArrayList<>();
+  private final Gson gson = new GsonBuilder().serializeNulls().setPrettyPrinting().create();
 
   /** Constructor of the portal loader */
   public CompletePortalLoader() {
@@ -58,7 +61,6 @@ public class CompletePortalLoader {
 
   /** Load all the portals from the .json file */
   public synchronized void loadAll() {
-    inactivePortals.clear();
     pending.clear();
     snapshotReady = false;
     CompletePortalManager owner = Dimensions.getCompletePortalManager();
@@ -68,92 +70,111 @@ public class CompletePortalLoader {
         snapshotReady = true;
         return;
       }
-      ArrayList<HashMap<String, Object>> portals =
-          gson.fromJson(reader, new TypeToken<ArrayList<HashMap<String, Object>>>() {}.getType());
+      JsonArray portals = gson.fromJson(reader, JsonArray.class);
       if (portals == null) throw new IOException("Expected a saved portal list");
 
-      for (HashMap<String, Object> portal : portals) {
-        CustomPortal customPortal =
-            Dimensions.getCustomPortalManager()
-                .getCustomPortal((String) portal.get("customPortal"));
-        // Keep saved locations, links and tags intact until their definition is enabled again.
-        if (customPortal == null || !customPortal.isEnabled()) {
-          inactivePortals.add(portal);
-          continue;
-        }
-        World world = Bukkit.getWorld((String) portal.get("world"));
+      for (int i = 0; i < portals.size(); i++) {
+        // Keep the original JSON until registration succeeds, including unknown or invalid rows.
         Object token = new Object();
-        pending.put(token, portal);
-        if (world == null || customPortal == null) continue;
-        Location loc =
-            new Location(
-                world,
-                (double) portal.get("centerX"),
-                (double) portal.get("centerY"),
-                (double) portal.get("centerZ"));
-
-        me.xxastaspastaxx.dimensions.DimensionsScheduler.run(
-            Dimensions.getInstance(),
-            loc,
-            () -> {
-              try {
-                if (owner != Dimensions.getCompletePortalManager()) return;
-                PortalGeometry geom =
-                    PortalGeometry.getPortalGeometry(customPortal).getPortal(customPortal, loc);
-                if (geom == null) {
-                  // This world is loaded and the frame is gone.
-                  synchronized (this) {
-                    pending.remove(token);
-                  }
-                  return;
-                }
-
-                Location linkedLoc = null;
-
-                if (portal.containsKey("linkedPortalWorld")) {
-                  World linkedWorld = Bukkit.getWorld((String) portal.get("linkedPortalWorld"));
-                  if (linkedWorld != null) {
-                    linkedLoc =
-                        new Location(
-                            linkedWorld,
-                            (double) portal.get("linkedPortalCenterX"),
-                            (double) portal.get("linkedPortalCenterY"),
-                            (double) portal.get("linkedPortalCenterZ"));
-                  }
-                }
-
-                HashMap<String, Object> tags =
-                    gson.fromJson(
-                        (String) portal.get("portalTags"),
-                        new TypeToken<HashMap<String, Object>>() {}.getType());
-                // A save must see either the original row or the restored portal, never both.
-                synchronized (this) {
-                  if (!pending.containsKey(token) || owner != Dimensions.getCompletePortalManager())
-                    return;
-                  // A simultaneous restore may have just registered the other end of this link.
-                  CompletePortal linked =
-                      linkedLoc == null ? null : owner.getCompletePortal(linkedLoc, false, false);
-                  CompletePortal candidate = new CompletePortal(customPortal, world, geom);
-                  if (linked != null) candidate.setLinkedPortal(linked);
-                  candidate.setTags(tags);
-                  CompletePortal restored =
-                      owner.createNew(candidate, null, CustomPortalIgniteCause.LOAD_PORTAL, null);
-                  // A cancelled ignition must leave the saved row and any live peer untouched.
-                  if (restored == null) return;
-                  if (linked != null && restored.getLinkedPortal() == linked)
-                    linked.setLinkedPortal(restored);
-                  pending.remove(token);
-                }
-              } catch (Exception e) {
-                e.printStackTrace();
-              }
-            });
+        JsonElement row = portals.get(i);
+        pending.put(token, row);
+        try {
+          scheduleRestore(owner, token, row.getAsJsonObject(), i + 1);
+        } catch (RuntimeException error) {
+          logRestoreFailure(i + 1, error);
+        }
       }
       snapshotReady = true;
     } catch (Exception e) {
       snapshotReady = false;
       Dimensions.getInstance().getLogger().log(Level.SEVERE, "Cannot load " + target, e);
     }
+  }
+
+  private void scheduleRestore(
+      CompletePortalManager owner, Object token, JsonObject row, int number) {
+    CustomPortal type =
+        Dimensions.getCustomPortalManager().getCustomPortal(text(row, "customPortal"));
+    if (type == null || !type.isEnabled()) return;
+    Location center = location(row, "world", "center");
+    if (center == null) return;
+    Location peer =
+        row.has("linkedPortalWorld")
+            ? location(row, "linkedPortalWorld", "linkedPortalCenter")
+            : null;
+    HashMap<String, Object> tags =
+        row.has("portalTags") && !row.get("portalTags").isJsonNull()
+            ? gson.fromJson(
+                text(row, "portalTags"), new TypeToken<HashMap<String, Object>>() {}.getType())
+            : null;
+    DimensionsScheduler.run(
+        Dimensions.getInstance(),
+        center,
+        () -> {
+          try {
+            if (owner != Dimensions.getCompletePortalManager()) return;
+            PortalGeometry geometry =
+                PortalGeometry.getPortalGeometry(type).getPortal(type, center);
+            // A save must see either the original row or the restored portal, never both.
+            synchronized (this) {
+              if (!pending.containsKey(token) || owner != Dimensions.getCompletePortalManager())
+                return;
+              if (geometry == null) {
+                // This world is loaded and the frame is gone.
+                pending.remove(token);
+                return;
+              }
+              // The other end may have registered while this region was loading.
+              CompletePortal linked =
+                  peer == null ? null : owner.getCompletePortal(peer, false, false);
+              CompletePortal candidate = new CompletePortal(type, center.getWorld(), geometry);
+              if (linked != null) candidate.setLinkedPortal(linked);
+              candidate.setTags(tags);
+              CompletePortal restored =
+                  owner.createNew(candidate, null, CustomPortalIgniteCause.LOAD_PORTAL, null);
+              if (restored == null) return;
+              if (linked != null && restored.getLinkedPortal() == linked)
+                linked.setLinkedPortal(restored);
+              pending.remove(token);
+            }
+          } catch (RuntimeException error) {
+            logRestoreFailure(number, error);
+          }
+        });
+  }
+
+  private void logRestoreFailure(int number, RuntimeException error) {
+    Dimensions.getInstance()
+        .getLogger()
+        .log(
+            Level.WARNING, "Keeping unrestored portal at entry " + number + " in " + target, error);
+  }
+
+  private static String text(JsonObject row, String key) {
+    JsonElement value = row.get(key);
+    if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString())
+      throw new IllegalArgumentException("Expected text for " + key);
+    return value.getAsString();
+  }
+
+  private static Location location(JsonObject row, String worldKey, String prefix) {
+    World world = Bukkit.getWorld(text(row, worldKey));
+    if (world == null) return null;
+    Location location =
+        new Location(
+            world,
+            coordinate(row, prefix + "X"),
+            coordinate(row, prefix + "Y"),
+            coordinate(row, prefix + "Z"));
+    location.checkFinite();
+    return location;
+  }
+
+  private static double coordinate(JsonObject row, String key) {
+    JsonElement value = row.get(key);
+    if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
+      throw new IllegalArgumentException("Expected a number for " + key);
+    return value.getAsDouble();
   }
 
   /**
@@ -176,13 +197,13 @@ public class CompletePortalLoader {
               "Skipping portal save because the existing snapshot has not loaded successfully.");
       return;
     }
-    ArrayList<HashMap<String, Object>> res = new ArrayList<>(pending.values());
+    JsonArray res = new JsonArray();
+    pending.values().forEach(res::add);
 
     List<CompletePortal> portalsCopy;
     synchronized (portals) {
       portalsCopy = new ArrayList<>(portals);
     }
-    res.addAll(inactivePortals);
 
     for (CompletePortal portal : portalsCopy) {
       HashMap<String, Object> map = new HashMap<String, Object>();
@@ -201,7 +222,7 @@ public class CompletePortalLoader {
       }
 
       map.put("portalTags", gson.toJson(portal.getTags()));
-      res.add(map);
+      res.add(gson.toJsonTree(map));
     }
 
     // Never truncate the last good snapshot or tear down live portals on a failed save.
