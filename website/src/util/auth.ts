@@ -36,9 +36,7 @@ export async function getSessionUser(
 
   if (!userId) return null;
   const db = getDB();
-  const user = await db.query.users.findFirst({
-    where: eq(users.id, userId),
-  });
+  const user = await db.select().from(users).where(eq(users.id, userId)).get();
   return user ?? null;
 }
 
