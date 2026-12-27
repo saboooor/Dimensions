@@ -26,8 +26,9 @@ public abstract class CreatePortalGUI {
   }
 
   public void open() {
-    p.openInventory(inventory);
+    // Opening a replacement fires a close event for the previous inventory.
     instance.setCurrentGUI(guiType);
+    p.openInventory(inventory);
   }
 
   public abstract Inventory createInventory();

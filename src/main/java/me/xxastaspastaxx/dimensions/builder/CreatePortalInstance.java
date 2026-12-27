@@ -15,7 +15,7 @@ public class CreatePortalInstance {
 
   public HashMap<DimensionsGUIType, CreatePortalGUI> guiMap =
       new HashMap<DimensionsGUIType, CreatePortalGUI>();
-  private DimensionsGUIType currentGUI = DimensionsGUIType.PLAYER_MAIN;
+  private volatile DimensionsGUIType currentGUI = DimensionsGUIType.PLAYER_MAIN;
 
   public CustomPortal selectedPortal = null;
 
@@ -47,7 +47,10 @@ public class CreatePortalInstance {
 
   public void spawnParticles() {}
 
-  // TO-REMOVE
+  boolean owns(Inventory inventory) {
+    var current = guiMap.get(currentGUI);
+    return current != null && inventory != null && inventory.equals(current.inventory);
+  }
 
   public boolean click(Inventory inv, int index, boolean rightClick, boolean shiftClick) {
     return guiMap.get(currentGUI).handleClick(inv, index, rightClick, shiftClick);
