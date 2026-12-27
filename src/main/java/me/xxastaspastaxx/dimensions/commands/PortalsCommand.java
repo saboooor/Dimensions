@@ -1,9 +1,5 @@
 package me.xxastaspastaxx.dimensions.commands;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonSyntaxException;
-import com.google.gson.reflect.TypeToken;
 import java.io.File;
 import java.io.IOException;
 import java.net.URI;
@@ -14,7 +10,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.Scanner;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalLoader;
@@ -32,6 +30,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -40,12 +39,11 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
 
   private Inventory mainInventory;
   private HashMap<Player, Inventory> portalsInventory = new HashMap<Player, Inventory>();
-  private HashMap<Player, Inventory> browseInventory = new HashMap<Player, Inventory>();
 
-  private ArrayList<CachedPortal> cachedPortals = new ArrayList<CachedPortal>();
-  private long lastUpdate = 0;
+  private record BrowsePage(Inventory inventory, int page, List<CachedPortal> portals) {}
 
-  private Gson gson;
+  private final ConcurrentHashMap<Player, BrowsePage> browseInventory = new ConcurrentHashMap<>();
+  private final PortalCatalog catalog = new PortalCatalog();
 
   public PortalsCommand(
       String command,
@@ -57,8 +55,6 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
     super(command, args, aliases, description, permission, adminCommand);
 
     setupMenu();
-
-    gson = new GsonBuilder().create();
 
     Bukkit.getPluginManager().registerEvents(this, Dimensions.getInstance());
   }
@@ -179,46 +175,17 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
     p.openInventory(inv);
   }
 
-  private void updateBrowseInventory(Player p, int page, boolean forceUpdate) {
-
+  void showBrowsePage(Player p, int page, List<CachedPortal> cachedPortals) {
+    int pages = Math.max(1, (cachedPortals.size() + 44) / 45);
+    if (page < 0 || page >= pages) return;
     Inventory inv =
         Bukkit.createInventory(
-            null,
-            54,
-            Component.text(
-                "Browse portals | Page "
-                    + (page + 1)
-                    + "/"
-                    + ((int) Math.ceil(cachedPortals.size() / 45f))));
-
-    if (forceUpdate || System.currentTimeMillis() - lastUpdate >= 108000000) {
-      p.closeInventory();
-      lastUpdate = System.currentTimeMillis();
-      cachedPortals.clear();
-      p.sendMessage(Component.text("Fetching portals..."));
-
-      HashMap<String, HashMap<String, Object>> portals = null;
-
-      try {
-        portals =
-            gson.fromJson(
-                readStringFromURL(
-                    "https://astaspasta.alwaysdata.net/api/portalData.php?all="
-                        + p.getUniqueId().toString().replace("-", "")),
-                new TypeToken<HashMap<String, HashMap<String, Object>>>() {}.getType());
-      } catch (JsonSyntaxException | IOException e) {
-        p.sendMessage(Component.text("There was an issue while trying to fetch portals"));
-        e.printStackTrace();
-        return;
-      }
-
-      portals.forEach((id, map) -> cachedPortals.add(CachedPortal.create(id, map)));
-    }
+            null, 54, Component.text("Browse portals | Page " + (page + 1) + "/" + pages));
 
     for (int i = page * 45; i < (page + 1) * 45; i++) {
       if (i >= cachedPortals.size()) break;
       CachedPortal portal = cachedPortals.get(i);
-      inv.addItem(portal.getItemStack());
+      inv.setItem(i - page * 45, portal.getItemStack());
     }
 
     ItemStack decor = new ItemStack(Material.BLACK_STAINED_GLASS_PANE);
@@ -239,26 +206,22 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
 
     ItemStack goMprosta =
         new ItemStack((page + 1) * 45 >= cachedPortals.size() ? Material.BARRIER : Material.ARROW);
-    ItemMeta goMprostaMeta = goBack.getItemMeta();
+    ItemMeta goMprostaMeta = goMprosta.getItemMeta();
     goMprostaMeta.displayName(Component.text("Next page", NamedTextColor.GOLD));
-    goMprostaMeta.lore(
-        Arrays.asList(
-            Component.text(
-                "Go to page "
-                    + ((int) Math.min(Math.ceil(cachedPortals.size() / 45f), page + 2)))));
+    goMprostaMeta.lore(Arrays.asList(Component.text("Go to page " + Math.min(pages, page + 2))));
     goMprosta.setItemMeta(goMprostaMeta);
     inv.setItem(53, goMprosta);
 
     p.openInventory(inv);
-    browseInventory.put(p, inv);
+    browseInventory.put(p, new BrowsePage(inv, page, cachedPortals));
   }
 
   public static String readStringFromURL(String requestURL) throws IOException {
-    try (Scanner scanner =
-        new Scanner(
-            URI.create(requestURL).toURL().openStream(), StandardCharsets.UTF_8.toString())) {
-      scanner.useDelimiter("\\A");
-      return scanner.hasNext() ? scanner.next() : "";
+    var connection = URI.create(requestURL).toURL().openConnection();
+    connection.setConnectTimeout(5000);
+    connection.setReadTimeout(10000);
+    try (var stream = connection.getInputStream()) {
+      return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
     }
   }
 
@@ -269,13 +232,14 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
         || !(e.getWhoClicked() instanceof Player)) return;
     ItemStack item = e.getCurrentItem();
     Player p = (Player) e.getWhoClicked();
+    BrowsePage page = browseInventory.get(p);
     if (e.getInventory().equals(mainInventory)) {
       e.setCancelled(true);
       if (e.getClickedInventory() != e.getInventory()) return;
       if (item.getType() == Material.PAPER) updatePortalsMenu(p, 0);
       if (item.getType() == Material.CHEST)
         if (p.hasPermission("dimensions.forceupdatebrowser")) {
-          updateBrowseInventory(p, 0, e.isShiftClick());
+          catalog.show(p, e.isShiftClick(), portals -> showBrowsePage(p, 0, portals));
         } else {
           p.sendMessage(
               DimensionsSettings.getPrefix()
@@ -310,55 +274,45 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
                   .append(Component.text("There was a problem, please try reloading the plugin.")));
         }
       }
-    } else if (browseInventory.containsKey(p) && e.getInventory().equals(browseInventory.get(p))) {
+    } else if (page != null && e.getInventory().equals(page.inventory())) {
       e.setCancelled(true);
       if (e.getClickedInventory() != e.getInventory()) return;
-      String name =
-          PlainTextComponentSerializer.plainText().serialize(item.getItemMeta().displayName());
-      if (name.equalsIgnoreCase(" ") || name.isEmpty()) {
+      int slot = e.getRawSlot();
+      if (slot == 45 || slot == 53) {
+        showBrowsePage(p, page.page() + (slot == 45 ? -1 : 1), page.portals());
         return;
-      } else if (name.equals("Previous page") || name.equals("Next page")) {
-        String lore =
-            PlainTextComponentSerializer.plainText().serialize(item.getItemMeta().lore().get(0));
-        updateBrowseInventory(p, Integer.parseInt(lore.substring(11)) - 1, false);
-        return;
-      } else {
-        CachedPortal cached =
-            cachedPortals.stream()
-                .filter(portal -> name.equals(portal.getFile()))
-                .findAny()
-                .orElse(null);
-        if (cached != null)
-          if (e.isShiftClick()) {
-            try {
-              if (cached.download(p)) {
-                p.sendMessage(
-                    DimensionsSettings.getPrefix()
-                        .append(
-                            Component.text(
-                                "The portal has been succesfully downloaded, please use ",
-                                NamedTextColor.GREEN))
-                        .append(
-                            Component.text("/dim reload", NamedTextColor.GREEN)
-                                .decorate(TextDecoration.UNDERLINED))
-                        .append(Component.text(" to apply changes.", NamedTextColor.GREEN)));
-              }
-            } catch (IOException e1) {
-              p.sendMessage(
-                  DimensionsSettings.getPrefix()
-                      .append(
-                          Component.text(
-                              "There was an issue while trying to download the file.",
-                              NamedTextColor.RED)));
-              e1.printStackTrace();
-            }
-          } else {
+      }
+      int index = page.page() * 45 + slot;
+      if (slot < 0 || slot >= 45 || index >= page.portals().size()) return;
+      CachedPortal cached = page.portals().get(index);
+      if (e.isShiftClick()) {
+        try {
+          if (cached.download(p)) {
             p.sendMessage(
                 DimensionsSettings.getPrefix()
                     .append(
                         Component.text(
-                            "Link to portal: " + cached.getLink(), NamedTextColor.GREEN)));
+                            "The portal has been succesfully downloaded, please use ",
+                            NamedTextColor.GREEN))
+                    .append(
+                        Component.text("/dim reload", NamedTextColor.GREEN)
+                            .decorate(TextDecoration.UNDERLINED))
+                    .append(Component.text(" to apply changes.", NamedTextColor.GREEN)));
           }
+        } catch (IOException e1) {
+          p.sendMessage(
+              DimensionsSettings.getPrefix()
+                  .append(
+                      Component.text(
+                          "There was an issue while trying to download the file.",
+                          NamedTextColor.RED)));
+          e1.printStackTrace();
+        }
+      } else {
+        p.sendMessage(
+            DimensionsSettings.getPrefix()
+                .append(
+                    Component.text("Link to portal: " + cached.getLink(), NamedTextColor.GREEN)));
       }
     }
   }
@@ -369,9 +323,19 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
       portalsInventory.remove(e.getPlayer());
     }
 
-    if (e.getInventory().equals(browseInventory.get(e.getPlayer()))) {
-      browseInventory.remove(e.getPlayer());
+    if (e.getInventory().equals(mainInventory)) catalog.cancel(e.getPlayer().getUniqueId());
+    BrowsePage page = browseInventory.get(e.getPlayer());
+    if (page != null && e.getInventory().equals(page.inventory())) {
+      browseInventory.remove(e.getPlayer(), page);
     }
+  }
+
+  @EventHandler
+  public void onQuit(PlayerQuitEvent event) {
+    Player player = event.getPlayer();
+    catalog.forget(player.getUniqueId());
+    browseInventory.remove(player);
+    portalsInventory.remove(player);
   }
 }
 
@@ -381,11 +345,11 @@ final class CachedPortal {
   private String file;
   private String creator;
   private int likes;
-  private Material block;
+  private String block;
   private String yml;
 
   private CachedPortal(
-      String id, String file, String creator, int likes, Material block, String yml) {
+      String id, String file, String creator, int likes, String block, String yml) {
     this.id = id;
     this.file = file;
     this.creator = creator;
@@ -399,7 +363,9 @@ final class CachedPortal {
   }
 
   public ItemStack getItemStack() {
-    ItemStack item = new ItemStack(block);
+    Material material = Material.matchMaterial(block);
+    if (material == null || material.isAir() || !material.isItem()) material = Material.STONE;
+    ItemStack item = new ItemStack(material);
     ItemMeta meta = item.getItemMeta();
     meta.displayName(Component.text(file, NamedTextColor.GOLD));
     meta.lore(
@@ -442,10 +408,10 @@ final class CachedPortal {
   public static CachedPortal create(String id, HashMap<String, Object> map) {
     return new CachedPortal(
         id,
-        (String) map.get("file"),
-        (String) map.get("creator"),
-        (int) ((double) map.get("likes")),
-        Material.valueOf(((String) map.get("block")).toUpperCase()),
-        (String) map.get("yml"));
+        Objects.requireNonNull((String) map.get("file")),
+        Objects.toString(map.get("creator"), "Unknown"),
+        map.get("likes") instanceof Number likes ? likes.intValue() : 0,
+        Objects.toString(map.get("block"), "STONE"),
+        Objects.requireNonNull((String) map.get("yml")));
   }
 }
