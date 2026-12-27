@@ -53,9 +53,6 @@ public class DimensionsUtils {
     return (int) (Math.random() * ((max - min) + 1)) + min;
   }
 
-  private static final Orientable netherPortalEffect =
-      (Orientable) Material.NETHER_PORTAL.createBlockData();
-
   /**
    * Get the nether portal BlockData for the axis
    *
@@ -63,8 +60,10 @@ public class DimensionsUtils {
    * @return NETHER_PORTAL BlockData facing the set Axis
    */
   public static BlockData getNetherPortalEffect(boolean zAxis) {
-    netherPortalEffect.setAxis(zAxis ? Axis.Z : Axis.X);
-    return netherPortalEffect;
+    // Each region can send effects independently, including on different axes.
+    Orientable effect = (Orientable) Material.NETHER_PORTAL.createBlockData();
+    effect.setAxis(zAxis ? Axis.Z : Axis.X);
+    return effect;
   }
 
   /**
