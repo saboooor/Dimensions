@@ -227,14 +227,25 @@ class CompletePortalTeleporter {
         DimensionsDebbuger.DEBUG.print("Skipping transformation without an owned, valid source");
         return;
       }
-      CompletePortal exit = destination != null ? destination : createExit(portal, target);
-      if (exit == null || exit.brokenPortal) {
-        attempt.finish(false);
-        return;
+      CompletePortal exit;
+      Location arrival;
+      if (destination == null && !portal.customPortal.canBuildExitPortal()) {
+        // A direct landing does not have a portal interior or need a re-entry hold.
+        exit = null;
+        arrival = prepareLanding(portal, target);
+        if (arrival == null) {
+          attempt.finish(false);
+          return;
+        }
+      } else {
+        exit = destination != null ? destination : portal.getDestinationPortal(true, null, null);
+        if (exit == null || exit.brokenPortal) {
+          attempt.finish(false);
+          return;
+        }
+        arrival = exit.getCenter();
+        arrival.setY(exit.getPortalGeometry().getInsideMin().getY());
       }
-
-      Location arrival = exit.getCenter();
-      arrival.setY(exit.getPortalGeometry().getInsideMin().getY());
       if (transformation != null) {
         Location current = en.getLocation();
         arrival.setYaw(current.getYaw());
@@ -246,7 +257,7 @@ class CompletePortalTeleporter {
           replacement.remove();
           throw error;
         }
-        exit.pushToHold(replacement);
+        if (exit != null) exit.pushToHold(replacement);
         en.remove();
         attempt.finish(true);
         playTravelSound(portal, arrival);
@@ -267,18 +278,28 @@ class CompletePortalTeleporter {
     }
   }
 
-  private static CompletePortal createExit(CompletePortal portal, Location target) {
-    if (portal.customPortal.canBuildExitPortal()) {
-      return portal.getDestinationPortal(true, null, null);
+  /** Find standing space in the target block, or on top of it if it is already solid. */
+  static Location prepareLanding(CompletePortal portal, Location target) {
+    World world = target.getWorld();
+    Location arrival = target.toBlockLocation().add(0.5, 0, 0.5);
+    if (arrival.getY() <= world.getMinHeight()
+        || arrival.getY() + 1 >= world.getMaxHeight()
+        || !world.getWorldBorder().isInside(arrival)) return null;
+    Block feet = arrival.getBlock();
+    if (isSolid(feet)) {
+      if (arrival.getY() + 2 >= world.getMaxHeight()) return null;
+      arrival.add(0, 1, 0);
+      feet = feet.getRelative(BlockFace.UP);
     }
-    CompletePortal exit =
-        new CompletePortal(
-            portal.customPortal,
-            target.getWorld(),
-            portal.portalGeometry.createGeometry(target.toVector(), target.toVector()));
-    Block floor = exit.getCenter().getBlock().getRelative(BlockFace.DOWN);
-    if (!floor.getType().isSolid()) floor.setType(portal.customPortal.getOutsideMaterial());
-    return exit;
+    if (!DimensionsUtils.isAir(feet) || !DimensionsUtils.isAir(feet.getRelative(BlockFace.UP)))
+      return null;
+    Block floor = feet.getRelative(BlockFace.DOWN);
+    if (!isSolid(floor)) {
+      if (!DimensionsUtils.isAir(floor) || !portal.customPortal.getOutsideMaterial().isSolid())
+        return null;
+      floor.setType(portal.customPortal.getOutsideMaterial());
+    }
+    return arrival;
   }
 
   private static void teleport(Attempt attempt, CompletePortal exit, Location arrival) {
@@ -288,7 +309,7 @@ class CompletePortalTeleporter {
     try {
       if (portal.queue.get(en) != attempt.task
           || portal.brokenPortal
-          || exit.brokenPortal
+          || (exit != null && exit.brokenPortal)
           || !en.isValid()) {
         attempt.finish(false);
         return;
@@ -298,17 +319,17 @@ class CompletePortalTeleporter {
       arrival.setPitch(current.getPitch());
 
       // Reserve the arrival before teleportAsync fires movement events. Only undo our own hold.
-      exit.hold.putIfAbsent(en, reservation);
+      if (exit != null) exit.hold.putIfAbsent(en, reservation);
       en.teleportAsync(arrival)
           .whenComplete(
               (success, error) -> {
                 if (error != null || !Boolean.TRUE.equals(success)) {
-                  exit.hold.remove(en, reservation);
+                  if (exit != null) exit.hold.remove(en, reservation);
                   attempt.finish(false);
                   if (error != null) logFailure(error);
                   return;
                 }
-                exit.hold.replace(en, reservation, new Object());
+                if (exit != null) exit.hold.replace(en, reservation, new Object());
                 attempt.finish(true);
                 if (DimensionsSettings.enableDebugLogging) {
                   Bukkit.getLogger().info("[Dimensions-Debug] Teleport completed to " + arrival);
@@ -316,7 +337,7 @@ class CompletePortalTeleporter {
                 playTravelSound(portal, arrival);
               });
     } catch (RuntimeException error) {
-      exit.hold.remove(en, reservation);
+      if (exit != null) exit.hold.remove(en, reservation);
       attempt.finish(false);
       throw error;
     }

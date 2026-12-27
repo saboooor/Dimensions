@@ -178,4 +178,52 @@ class ExitPlacementTest {
     verify(geometry).buildPortal(any(), eq(world), eq(type));
     verify(geometry).getPortal(type, new Location(world, 1, 64, 1));
   }
+
+  @Test
+  void directArrivalUsesClearFeetAndHeadBlocksAboveTheSupport() {
+    Location location = new Location(world, -0.8, 64.1, 3.5);
+    assertEquals(
+        new Location(world, -0.5, 64, 3.5),
+        CompletePortalTeleporter.prepareLanding(origin, location));
+    blocks.put(new Vector(-1, 64, 3), solid);
+    assertEquals(
+        new Location(world, -0.5, 65, 3.5),
+        CompletePortalTeleporter.prepareLanding(origin, location));
+    blocks.put(new Vector(-1, 66, 3), solid);
+    assertNull(CompletePortalTeleporter.prepareLanding(origin, location));
+    assertEquals(64.1, location.getY());
+  }
+
+  @Test
+  void directArrivalNeverBuildsInAnOccupiedFloorOrOutsideWorldLimits() {
+    Location location = new Location(world, 3, 64, 2);
+    blocks.put(new Vector(3, 63, 2), mock(Material.class));
+    assertNull(CompletePortalTeleporter.prepareLanding(origin, location));
+    location.setY(-64);
+    assertNull(CompletePortalTeleporter.prepareLanding(origin, location));
+    location.setY(319);
+    assertNull(CompletePortalTeleporter.prepareLanding(origin, location));
+    location.setY(64);
+    blocks.clear();
+    when(border.isInside(any())).thenReturn(false);
+    assertNull(CompletePortalTeleporter.prepareLanding(origin, location));
+  }
+
+  @Test
+  void directArrivalBuildsOnlyBelowClearSpace() {
+    var floor = mock(Block.class);
+    when(floor.getType()).thenReturn(Material.AIR);
+    var feet = block(0, 64, 0);
+    when(feet.getRelative(BlockFace.DOWN)).thenReturn(floor);
+    doReturn(feet).when(world).getBlockAt(any(Location.class));
+    when(type.getOutsideMaterial()).thenReturn(solid);
+    Location target = new Location(world, 0.6, 64, 0.6);
+    blocks.put(new Vector(0, 65, 0), solid);
+    assertNull(CompletePortalTeleporter.prepareLanding(origin, target));
+    verify(floor, never()).setType(any());
+    blocks.clear();
+    assertEquals(
+        new Location(world, 0.5, 64, 0.5), CompletePortalTeleporter.prepareLanding(origin, target));
+    verify(floor).setType(solid);
+  }
 }
