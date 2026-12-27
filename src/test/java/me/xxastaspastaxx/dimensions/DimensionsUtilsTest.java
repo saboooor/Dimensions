@@ -11,6 +11,17 @@ import org.junit.jupiter.api.Test;
 
 class DimensionsUtilsTest {
   @Test
+  void randomBoundsIncludeSingletonsAndDoNotOverflowLargeRanges() {
+    assertEquals(
+        Integer.MAX_VALUE, DimensionsUtils.getRandom(Integer.MAX_VALUE, Integer.MAX_VALUE));
+    assertEquals(-42, DimensionsUtils.getRandom(-42, -42));
+    for (int i = 0; i < 100; i++) {
+      assertTrue(DimensionsUtils.getRandom(Integer.MIN_VALUE, 0) <= 0);
+    }
+    assertThrows(IllegalArgumentException.class, () -> DimensionsUtils.getRandom(1, 0));
+  }
+
+  @Test
   void sendingAnEffectOnAnotherAxisCannotChangeAPreviousPacket() {
     try (var bukkit = mockStatic(Bukkit.class)) {
       bukkit

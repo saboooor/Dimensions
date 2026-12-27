@@ -376,10 +376,10 @@ public class CustomPortal {
 
   /** Get the next entity type to spawn from the list */
   public EntityType getNextSpawn() {
-    return entitySpawnList.keySet().stream()
-        .filter(type -> entitySpawnList.get(type) >= DimensionsUtils.getRandom(0, 100))
-        .findAny()
-        .orElse(null);
+    for (var candidate : getEntitySpawnList().entrySet()) {
+      if (candidate.getValue() >= DimensionsUtils.getRandom(1, 100)) return candidate.getKey();
+    }
+    return null;
   }
 
   /** Get if the portal spawns entities */

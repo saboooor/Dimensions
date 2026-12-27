@@ -4,6 +4,7 @@ import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import io.github.retrooper.packetevents.util.GeyserUtil;
 import io.github.retrooper.packetevents.util.viaversion.ViaVersionUtil;
+import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Axis;
 import org.bukkit.Bukkit;
@@ -50,7 +51,7 @@ public class DimensionsUtils {
    * @return a random integer
    */
   public static int getRandom(int min, int max) {
-    return (int) (Math.random() * ((max - min) + 1)) + min;
+    return (int) ThreadLocalRandom.current().nextLong(min, (long) max + 1);
   }
 
   /**
