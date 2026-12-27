@@ -11,22 +11,29 @@ import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortalManager;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
+import me.xxastaspastaxx.dimensions.customportal.CustomPortalManager;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPistonExtendEvent;
 import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.plugin.PluginManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,7 +44,8 @@ class PortalListenerTest {
   private final Player player = mock(Player.class);
   private final CompletePortalManager manager = mock(CompletePortalManager.class);
   private final CompletePortal portal = mock(CompletePortal.class);
-  private final Location location = new Location(mock(World.class), 2, 65, 1);
+  private final World world = mock(World.class);
+  private final Location location = new Location(world, 2, 65, 1);
   private MockedStatic<Bukkit> bukkit;
   private MockedStatic<Dimensions> dimensions;
   private PortalListener listener;
@@ -154,5 +162,70 @@ class PortalListenerTest {
     listener.onPistonExtend(event);
     verify(manager).removePortal(portal, CustomPortalDestroyCause.PISTON, null);
     verify(event).setCancelled(true);
+  }
+
+  private PlayerInteractEvent igniteWith(ItemStack item, CustomPortal... types) {
+    var event = mock(PlayerInteractEvent.class);
+    var frame = mock(Block.class);
+    var inside = mock(Block.class);
+    var definitions = mock(CustomPortalManager.class);
+    dimensions.when(Dimensions::getCustomPortalManager).thenReturn(definitions);
+    when(definitions.getCustomPortals()).thenReturn(new ArrayList<>(List.of(types)));
+    when(event.getPlayer()).thenReturn(player);
+    when(event.getAction()).thenReturn(Action.RIGHT_CLICK_BLOCK);
+    when(event.getClickedBlock()).thenReturn(frame);
+    when(event.getBlockFace()).thenReturn(BlockFace.UP);
+    when(event.getItem()).thenReturn(item);
+    when(event.getHand()).thenReturn(EquipmentSlot.OFF_HAND);
+    when(frame.getRelative(BlockFace.UP)).thenReturn(inside);
+    when(frame.getLocation()).thenReturn(location);
+    when(player.getEyeLocation()).thenReturn(location.clone().add(0, 1, 0));
+    when(inside.getLocation()).thenReturn(location);
+    listener.onPortalInteract(event);
+    return event;
+  }
+
+  @Test
+  void onlyTheFirstSuccessfulDefinitionConsumesAnIgnitionItem() {
+    var lighter = mock(ItemStack.class);
+    when(lighter.getType()).thenReturn(Material.FIRE_CHARGE);
+    when(lighter.getAmount()).thenReturn(4);
+    var rejected = mock(CustomPortal.class);
+    var matching = mock(CustomPortal.class);
+    var duplicate = mock(CustomPortal.class);
+    when(matching.tryIgnite(player, lighter, location)).thenReturn(portal);
+    when(duplicate.tryIgnite(player, lighter, location)).thenReturn(portal);
+    var event = igniteWith(lighter, rejected, matching, duplicate);
+    verify(rejected).tryIgnite(player, lighter, location);
+    verify(event).setCancelled(true);
+    verify(lighter).setAmount(3);
+    verifyNoInteractions(duplicate);
+  }
+
+  @Test
+  void unbreakableLightersDoNotLoseDurability() {
+    var lighter = mock(ItemStack.class);
+    var meta = mock(Damageable.class);
+    when(lighter.getType()).thenReturn(Material.FLINT_AND_STEEL);
+    when(lighter.getItemMeta()).thenReturn(meta);
+    when(meta.isUnbreakable()).thenReturn(true);
+    var matching = mock(CustomPortal.class);
+    when(matching.tryIgnite(player, lighter, location)).thenReturn(portal);
+    verify(igniteWith(lighter, matching)).setCancelled(true);
+    verify(meta, never()).setDamage(anyInt());
+    verify(player, never()).damageItemStack(any(EquipmentSlot.class), anyInt());
+    verify(lighter, never()).setAmount(anyInt());
+  }
+
+  @Test
+  void damageableLighterUsesTheCorrectHandAndServerDurabilityRules() {
+    var lighter = mock(ItemStack.class);
+    when(lighter.getType()).thenReturn(Material.FLINT_AND_STEEL);
+    when(lighter.getItemMeta()).thenReturn(mock(Damageable.class));
+    var matching = mock(CustomPortal.class);
+    when(matching.tryIgnite(player, lighter, location)).thenReturn(portal);
+    igniteWith(lighter, matching);
+    verify(player).damageItemStack(EquipmentSlot.OFF_HAND, 1);
+    verify(lighter, never()).setAmount(anyInt());
   }
 }

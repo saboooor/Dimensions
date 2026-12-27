@@ -61,7 +61,6 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.WorldSaveEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
-import org.bukkit.inventory.meta.ItemMeta;
 
 public class PortalListener implements Listener {
 
@@ -258,34 +257,36 @@ public class PortalListener implements Listener {
       } catch (IllegalStateException ex) {
       }
     }
-    if (e.getAction() == Action.RIGHT_CLICK_BLOCK) {
-      // if (e.getItem() == null) return;
-      Block block = e.getClickedBlock().getRelative(e.getBlockFace());
-      if (Dimensions.getCompletePortalManager().getCompletePortal(block.getLocation(), false, false)
-          != null) return;
-      for (CustomPortal portals : Dimensions.getCustomPortalManager().getCustomPortals()) {
-        if (portals.tryIgnite(e.getPlayer(), e.getItem(), block.getLocation()) != null) {
-          e.setCancelled(true);
-          if (e.getPlayer().getGameMode() != GameMode.CREATIVE && DimensionsSettings.consumeItems) {
-            ItemStack item = e.getItem();
-            if (item.getType().toString().contains("BUCKET") && item.getType() != Material.BUCKET) {
-              if (e.getHand() != null) {
-                e.getPlayer().getInventory().setItem(e.getHand(), item.withType(Material.BUCKET));
-              }
-            } else if (item.getItemMeta() instanceof Damageable) {
-              Damageable dmg = (Damageable) item.getItemMeta();
-              dmg.setDamage(dmg.getDamage() + 1);
-              item.setItemMeta((ItemMeta) dmg);
-              if (dmg.getDamage() >= item.getType().getMaxDurability()) {
-                item.setAmount(item.getAmount() - 1);
-              }
-            } else {
-              item.setAmount(item.getAmount() - 1);
-            }
-          }
-          clicked.put(e.getPlayer(), System.currentTimeMillis());
-        }
+    if (e.getAction() != Action.RIGHT_CLICK_BLOCK || e.getItem() == null) return;
+    Location target = e.getClickedBlock().getRelative(e.getBlockFace()).getLocation();
+    if (Dimensions.getCompletePortalManager().getCompletePortal(target, false, false) != null)
+      return;
+
+    Player player = e.getPlayer();
+    ItemStack item = e.getItem();
+    for (CustomPortal type : Dimensions.getCustomPortalManager().getCustomPortals()) {
+      if (type.tryIgnite(player, item, target) == null) continue;
+      e.setCancelled(true);
+      clicked.put(player, System.currentTimeMillis());
+      if (player.getGameMode() != GameMode.CREATIVE && DimensionsSettings.consumeItems) {
+        consumeLighter(e, item);
       }
+      return;
+    }
+  }
+
+  private void consumeLighter(PlayerInteractEvent event, ItemStack item) {
+    if (item.getType().name().endsWith("_BUCKET")) {
+      if (event.getHand() != null) {
+        event.getPlayer().getInventory().setItem(event.getHand(), item.withType(Material.BUCKET));
+      }
+    } else if (item.getItemMeta() instanceof Damageable meta
+        && (meta.hasMaxDamage() || item.getType().getMaxDurability() > 0)) {
+      if (!meta.isUnbreakable() && event.getHand() != null) {
+        event.getPlayer().damageItemStack(event.getHand(), 1);
+      }
+    } else {
+      item.setAmount(item.getAmount() - 1);
     }
   }
 
