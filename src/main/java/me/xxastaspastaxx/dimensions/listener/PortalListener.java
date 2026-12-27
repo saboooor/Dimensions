@@ -34,6 +34,7 @@ import org.bukkit.event.block.BlockFadeEvent;
 import org.bukkit.event.block.BlockFromToEvent;
 import org.bukkit.event.block.BlockGrowEvent;
 import org.bukkit.event.block.BlockPhysicsEvent;
+import org.bukkit.event.block.BlockPistonEvent;
 import org.bukkit.event.block.BlockPistonExtendEvent;
 import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.block.BlockRedstoneEvent;
@@ -219,7 +220,7 @@ public class PortalListener implements Listener {
 
   final ConcurrentMap<Player, Long> clicked = new ConcurrentHashMap<>();
 
-  private boolean recentlyIgnited(Entity player) {
+  private boolean recentlyIgnited(Player player) {
     Long last = clicked.get(player);
     if (last == null) return false;
     if (System.currentTimeMillis() - last < 500) return true;
@@ -423,24 +424,33 @@ public class PortalListener implements Listener {
     e.setCancelled(handleBlockChange(e.getBlock(), null, CustomPortalDestroyCause.BLOCK_PHYSICS));
   }
 
-  @EventHandler(ignoreCancelled = true)
+  @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
   public void onPistonExtend(BlockPistonExtendEvent e) {
-    handleBlockChange(e.getBlock(), null, CustomPortalDestroyCause.PISTON);
-    for (Block block : e.getBlocks()) {
-      if (handleBlockChange(block, null, CustomPortalDestroyCause.PISTON)) {
-        e.setCancelled(true);
-        break;
-      }
-    }
+    checkPiston(e, e.getBlocks());
   }
 
-  @EventHandler(ignoreCancelled = true)
+  @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
   public void onPistonRetract(BlockPistonRetractEvent e) {
-    handleBlockChange(e.getBlock(), null, CustomPortalDestroyCause.PISTON);
-    for (Block block : e.getBlocks()) {
-      if (handleBlockChange(block, null, CustomPortalDestroyCause.PISTON)) {
-        e.setCancelled(true);
-        break;
+    checkPiston(e, e.getBlocks());
+  }
+
+  private void checkPiston(BlockPistonEvent event, List<Block> blocks) {
+    var cause = CustomPortalDestroyCause.PISTON;
+    if (!DimensionsSettings.listenToEvents.contains(cause.name())) return;
+    var base = event.getBlock();
+    var direction = event.getDirection();
+    // The base stays in place. The head can enter a portal even when nothing is pushed.
+    if (handleBlockChange(base, null, cause, false)
+        || (event instanceof BlockPistonExtendEvent
+            && handleBlockChange(base.getRelative(direction), null, cause))) {
+      event.setCancelled(true);
+      return;
+    }
+    for (Block block : blocks) {
+      if (handleBlockChange(block, null, cause)
+          || handleBlockChange(block.getRelative(direction), null, cause)) {
+        event.setCancelled(true);
+        return;
       }
     }
   }
@@ -485,7 +495,7 @@ public class PortalListener implements Listener {
     e.setCancelled(handleBlockChange(e.getBlock(), null, CustomPortalDestroyCause.BLOCK_PHYSICS));
   }
 
-  @EventHandler(ignoreCancelled = true)
+  @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
   public void onBlockBreak(BlockBreakEvent e) {
     e.setCancelled(handleBlockChange(e.getBlock(), e.getPlayer(), CustomPortalDestroyCause.PLAYER));
   }
@@ -494,7 +504,17 @@ public class PortalListener implements Listener {
 
   public boolean handleBlockChange(Block block, Entity ent, CustomPortalDestroyCause cause) {
 
-    if (ent != null && recentlyIgnited(ent)) return false;
+    // Break and piston events run before the frame block has been removed. A block that
+    // still matches the frame here cannot be used as evidence that the portal will survive.
+    return handleBlockChange(
+        block,
+        ent,
+        cause,
+        cause == CustomPortalDestroyCause.PLAYER || cause == CustomPortalDestroyCause.PISTON);
+  }
+
+  private boolean handleBlockChange(
+      Block block, Entity ent, CustomPortalDestroyCause cause, boolean replacingBlock) {
     if (!DimensionsSettings.listenToEvents.contains(cause.name())) {
       if (DimensionsSettings.enableDebugLogging) {
         Bukkit.getLogger()
@@ -531,7 +551,7 @@ public class PortalListener implements Listener {
         if (cause == CustomPortalDestroyCause.BLOCK_PHYSICS) {
           continue;
         }
-      } else if (portal.getCustomPortal().isPortalBlock(block)) {
+      } else if (!replacingBlock && portal.getCustomPortal().isPortalBlock(block)) {
         continue;
       }
 

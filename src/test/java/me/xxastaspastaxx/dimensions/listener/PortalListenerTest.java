@@ -9,12 +9,19 @@ import java.util.logging.Logger;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortalManager;
+import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
+import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPistonExtendEvent;
+import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -91,5 +98,61 @@ class PortalListenerTest {
       assertTrue(handler.ignoreCancelled());
       assertEquals(EventPriority.MONITOR, handler.priority());
     }
+  }
+
+  private Block protectedFrame() {
+    var frame = mock(Block.class);
+    var type = mock(CustomPortal.class);
+    when(frame.getLocation()).thenReturn(location);
+    when(manager.getCompletePortals(location, true, false)).thenReturn(List.of(portal));
+    when(portal.getCustomPortal()).thenReturn(type);
+    when(type.isPortalBlock(frame)).thenReturn(true);
+    return frame;
+  }
+
+  @Test
+  void playerBreakingAnIntactFrameCanBeStoppedEvenJustAfterIgnition() {
+    var frame = protectedFrame();
+    listener.clicked.put(player, System.currentTimeMillis());
+    var event = mock(BlockBreakEvent.class);
+    when(event.getBlock()).thenReturn(frame);
+    when(event.getPlayer()).thenReturn(player);
+    listener.onBlockBreak(event);
+    verify(manager).removePortal(portal, CustomPortalDestroyCause.PLAYER, player);
+    verify(event).setCancelled(true);
+  }
+
+  @Test
+  void ordinaryPhysicsDoesNotBreakAnIntactFrame() {
+    assertFalse(
+        listener.handleBlockChange(protectedFrame(), null, CustomPortalDestroyCause.BLOCK_PHYSICS));
+    verify(manager, never()).removePortal(any(), any(), any());
+  }
+
+  @Test
+  void aStickyPistonCannotPullAProtectedFrameBlock() {
+    var frame = protectedFrame();
+    var base = mock(Block.class);
+    var event = mock(BlockPistonRetractEvent.class);
+    when(event.getBlock()).thenReturn(base);
+    when(event.getDirection()).thenReturn(BlockFace.WEST);
+    when(event.getBlocks()).thenReturn(List.of(frame));
+    listener.onPistonRetract(event);
+    verify(manager).removePortal(portal, CustomPortalDestroyCause.PISTON, null);
+    verify(event).setCancelled(true);
+  }
+
+  @Test
+  void anExtendingPistonHeadCannotEnterAProtectedInteriorEvenWithNoPushedBlocks() {
+    var target = protectedFrame();
+    when(portal.isInsidePortal(location, false, false)).thenReturn(true);
+    var base = mock(Block.class);
+    when(base.getRelative(BlockFace.EAST)).thenReturn(target);
+    var event = mock(BlockPistonExtendEvent.class);
+    when(event.getBlock()).thenReturn(base);
+    when(event.getDirection()).thenReturn(BlockFace.EAST);
+    listener.onPistonExtend(event);
+    verify(manager).removePortal(portal, CustomPortalDestroyCause.PISTON, null);
+    verify(event).setCancelled(true);
   }
 }
