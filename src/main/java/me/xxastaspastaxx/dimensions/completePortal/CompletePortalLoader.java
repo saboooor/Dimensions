@@ -4,7 +4,6 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
 import java.io.BufferedWriter;
-import java.io.File;
 import java.io.IOException;
 import java.io.Reader;
 import java.io.UncheckedIOException;
@@ -15,6 +14,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.logging.Level;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause;
@@ -29,24 +29,26 @@ public class CompletePortalLoader {
   private final LinkedHashMap<Object, HashMap<String, Object>> pending = new LinkedHashMap<>();
   private boolean snapshotReady;
 
-  private static final String FILE_PATH = "./plugins/Dimensions/data/savedPortals.json";
+  private final Path target;
 
-  private Gson gson;
+  private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
   private final List<HashMap<String, Object>> inactivePortals = new ArrayList<>();
 
   /** Constructor of the portal loader */
   public CompletePortalLoader() {
-    gson = new GsonBuilder().setPrettyPrinting().create();
+    this(Path.of("./plugins/Dimensions/data/savedPortals.json"));
+  }
 
-    File f = new File(FILE_PATH);
-    snapshotReady = f.length() == 0;
-    if (!f.exists()) {
-      try {
-        f.getParentFile().mkdirs();
-        f.createNewFile();
-      } catch (IOException e) {
-        e.printStackTrace();
+  CompletePortalLoader(Path target) {
+    this.target = target;
+    try {
+      if (Files.notExists(target)) {
+        Files.createDirectories(target.getParent());
+        Files.createFile(target);
       }
+      snapshotReady = Files.size(target) == 0;
+    } catch (IOException e) {
+      Dimensions.getInstance().getLogger().log(Level.SEVERE, "Cannot initialize " + target, e);
     }
   }
 
@@ -55,18 +57,20 @@ public class CompletePortalLoader {
   }
 
   /** Load all the portals from the .json file */
-  public void loadAll() {
+  public synchronized void loadAll() {
     inactivePortals.clear();
-    File f = new File(FILE_PATH);
     pending.clear();
-    snapshotReady = f.length() == 0;
-    if (snapshotReady) return;
+    snapshotReady = false;
     CompletePortalManager owner = Dimensions.getCompletePortalManager();
 
-    try (Reader reader = Files.newBufferedReader(f.toPath())) {
+    try (Reader reader = Files.newBufferedReader(target)) {
+      if (Files.size(target) == 0) {
+        snapshotReady = true;
+        return;
+      }
       ArrayList<HashMap<String, Object>> portals =
           gson.fromJson(reader, new TypeToken<ArrayList<HashMap<String, Object>>>() {}.getType());
-      if (portals == null) return;
+      if (portals == null) throw new IOException("Expected a saved portal list");
 
       for (HashMap<String, Object> portal : portals) {
         CustomPortal customPortal =
@@ -148,7 +152,7 @@ public class CompletePortalLoader {
       snapshotReady = true;
     } catch (Exception e) {
       snapshotReady = false;
-      e.printStackTrace();
+      Dimensions.getInstance().getLogger().log(Level.SEVERE, "Cannot load " + target, e);
     }
   }
 
@@ -164,6 +168,8 @@ public class CompletePortalLoader {
   public synchronized void save(List<CompletePortal> portals, boolean destroy) {
 
     if (!snapshotReady) {
+      // A reload replaces the manager and its pending work as soon as this method returns.
+      if (destroy) throw new IllegalStateException("Cannot reload before loading " + target);
       Dimensions.getInstance()
           .getLogger()
           .warning(
@@ -199,7 +205,6 @@ public class CompletePortalLoader {
     }
 
     // Never truncate the last good snapshot or tear down live portals on a failed save.
-    Path target = Path.of(FILE_PATH);
     try {
       Path pending = Files.createTempFile(target.getParent(), "savedPortals-", ".tmp");
       try {
