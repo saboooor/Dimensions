@@ -62,9 +62,9 @@ public class DimensionsCommandManager implements CommandExecutor, TabCompleter {
     commands.add(
         new ClearCommand(
             "clear",
-            "<all/world/portal>",
+            "<all/world/portal> [--dry-run]",
             new String[] {"clr"},
-            "Delete all saved portals.",
+            "Preview or remove matching portals.",
             "",
             true));
     commands.add(
