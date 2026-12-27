@@ -89,27 +89,19 @@ public class HorizontalPortalGeometry extends PortalGeometry {
   }
 
   public boolean isInside(Location location, boolean outside, boolean corner) {
-    location = location.getBlock().getLocation();
-
+    int x = location.getBlockX();
+    int y = location.getBlockY();
+    int z = location.getBlockZ();
     Vector min = outside ? getMin() : getInsideMin();
     Vector max = outside ? getMax() : getInsideMax();
 
-    if (outside && !corner) {
+    if (y != min.getBlockY()) return false;
+    if (outside
+        && !corner
+        && (x == min.getX() || x == max.getX())
+        && (z == min.getZ() || z == max.getZ())) return false;
 
-      if (min.getX() == location.getX() || max.getX() == location.getX()) {
-        if ((min.getZ() == location.getZ() || max.getZ() == location.getZ())) return false;
-      }
-    }
-
-    if (min.getX() <= location.getX() && max.getX() >= location.getX()) {
-      if (min.getZ() <= location.getZ()
-          && max.getZ() >= location.getZ()
-          && min.getBlockY() == location.getBlockY()) {
-        return true;
-      }
-    }
-
-    return false;
+    return x >= min.getX() && x <= max.getX() && z >= min.getZ() && z <= max.getZ();
   }
 
   @Override
