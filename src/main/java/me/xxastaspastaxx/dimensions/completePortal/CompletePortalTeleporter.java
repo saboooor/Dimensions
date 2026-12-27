@@ -34,7 +34,9 @@ import org.bukkit.util.BoundingBox;
 class CompletePortalTeleporter {
 
   public static void handleEntity(CompletePortal portal, Entity en) {
-    if (portal.linkedPortal == null && portal.customPortal.getWorld() == null) {
+    if (portal.destinationWorldName != null
+        ? Bukkit.getWorld(portal.destinationWorldName) == null
+        : portal.linkedPortal == null && portal.customPortal.getWorld() == null) {
       if (DimensionsSettings.enableDebugLogging) {
         List<World> worlds = Bukkit.getWorlds();
         ArrayList<String> worldNames = new ArrayList<>();
@@ -44,7 +46,9 @@ class CompletePortalTeleporter {
         Bukkit.getLogger()
             .info(
                 "[Dimensions-Debug] Destination world \""
-                    + portal.customPortal.getWorldName()
+                    + (portal.destinationWorldName != null
+                        ? portal.destinationWorldName
+                        : portal.customPortal.getWorldName())
                     + "\" for portal at "
                     + portal.getCenter()
                     + " is missing or not loaded. Loaded worlds: ["
@@ -333,6 +337,9 @@ class CompletePortalTeleporter {
     Location newLocation = overrideLocation == null ? portal.getCenter() : overrideLocation;
 
     World destinationWorld = overrideWorld;
+    if (destinationWorld == null && portal.destinationWorldName != null) {
+      destinationWorld = Bukkit.getWorld(portal.destinationWorldName);
+    }
     if (destinationWorld == null) {
       destinationWorld = portal.customPortal.getWorld();
       if (destinationWorld == null || portal.world.equals(destinationWorld))
@@ -346,8 +353,12 @@ class CompletePortalTeleporter {
     }
     newLocation.setWorld(destinationWorld);
 
-    // Fix world ratio
-    newLocation = newLocation.multiply(getWorldRatio(portal, destinationWorld));
+    // Fixed exit coordinates are already in destination units. Still respect its border.
+    boolean fixed = overrideLocation == null && portal.destinationPosition != null;
+    newLocation =
+        fixed
+            ? portal.destinationPosition.toLocation(destinationWorld)
+            : newLocation.multiply(getWorldRatio(portal, destinationWorld));
     WorldBorder border = destinationWorld.getWorldBorder();
     if (!border.isInside(newLocation)) {
 
@@ -370,6 +381,7 @@ class CompletePortalTeleporter {
       }
     }
 
+    if (fixed) return newLocation;
     WorldConfiguration currWorldConfig = DimensionsSettings.getWorldConfiguration(portal.world);
     WorldConfiguration destWorldConfig = DimensionsSettings.getWorldConfiguration(destinationWorld);
 
@@ -395,6 +407,9 @@ class CompletePortalTeleporter {
       Location overrideLocation,
       World overrideWorld) {
 
+    if (overrideWorld == null
+        && portal.destinationWorldName != null
+        && Bukkit.getWorld(portal.destinationWorldName) == null) return null;
     if (portal.linkedPortal != null) return portal.linkedPortal;
 
     Location newLocation = getDestinationLocation(portal, overrideLocation, overrideWorld);
