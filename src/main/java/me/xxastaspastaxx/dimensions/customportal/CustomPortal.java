@@ -159,13 +159,13 @@ public class CustomPortal {
 
     this.teleportDelay = teleportDelay;
     this.enableParticles = enableParticles;
-    this.lightLevel = lightLevel;
+    this.lightLevel = Math.clamp(lightLevel, 0, 15);
     this.enableEntitiesTeleport = enableEntitiesTeleport;
     this.enableMobsTeleport = enableMobsTeleport;
     this.entityTransformationList = entityTransformationList;
     this.spawnDelay = new SpawnDelay(spawnDelayMin, spawnDelayMax);
     this.entitySpawnList = entitySpawnList;
-    this.opacity = opacity;
+    this.opacity = Float.isFinite(opacity) ? Math.clamp(opacity, 0.0f, 1.0f) : 1.0f;
   }
 
   /** The id of the portal (the file name without the .yml) */
@@ -300,7 +300,7 @@ public class CustomPortal {
   }
 
   public void setLightLevel(int lightLevel) {
-    this.lightLevel = lightLevel;
+    this.lightLevel = Math.clamp(lightLevel, 0, 15);
   }
 
   public int getMinSpawnTime() {

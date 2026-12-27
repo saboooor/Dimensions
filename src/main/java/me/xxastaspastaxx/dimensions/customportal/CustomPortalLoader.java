@@ -306,6 +306,18 @@ public class CustomPortalLoader {
               spawningDelay.maxMillis(),
               entitySpawning,
               opacity);
+      if (portal.getLightLevel() != lightLevel || portal.getOpacity() != opacity) {
+        Dimensions.getInstance()
+            .getLogger()
+            .warning(
+                "Portal "
+                    + portalID
+                    + " has out-of-range display settings. Using light level "
+                    + portal.getLightLevel()
+                    + " (0-15) and sprite opacity "
+                    + portal.getOpacity()
+                    + " (0-1).");
+      }
       if (insideMaterial != null) portal.setInsideBlockData(insideMaterial.createBlockData());
       for (DimensionsAddon addon : Dimensions.getAddonManager().getAddons()) {
         addon.registerPortal(portalConfig, portal);
@@ -404,6 +416,9 @@ public class CustomPortalLoader {
         "Portal.InsideSprite",
         Arrays.asList("Optional MiniMessage-formatted sprite component for the portal inside"));
     commentsMap.put(
+        "Portal.InsideSpriteOpacity",
+        Arrays.asList("Sprite opacity from 0 (transparent) to 1 (opaque)"));
+    commentsMap.put(
         "Portal.LighterMaterial",
         Arrays.asList("The item material used to ignite the portal (e.g. FLINT_AND_STEEL)"));
     commentsMap.put(
@@ -447,7 +462,7 @@ public class CustomPortalLoader {
         Arrays.asList("Whether to enable particle effects for this portal"));
     commentsMap.put(
         "Options.LightLevel",
-        Arrays.asList("The light level emitted by the portal (0 to disable)"));
+        Arrays.asList("The light level emitted by the portal, from 0 (disabled) to 15"));
     commentsMap.put(
         "Options.EnableEntitiesTeleport",
         Arrays.asList("Whether to enable non-player entity teleportation for this portal"));

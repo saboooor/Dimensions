@@ -35,7 +35,7 @@ Portal:
 Options:
   # Whether to enable particle effects for this portal
   EnableParticles: true
-  # The light level emitted by the portal (0 to disable)
+  # The light level emitted by the portal, from 0 (disabled) to 15
   LightLevel: 10
   # List of worlds from which players are allowed to use this portal (use 'all' for all worlds)
   AllowedWorlds: []
