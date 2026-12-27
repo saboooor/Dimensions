@@ -1,8 +1,7 @@
 package me.xxastaspastaxx.dimensions.addons.customworlds;
 
-import java.util.Random;
-import me.xxastaspastaxx.dimensions.Dimensions;
-import me.xxastaspastaxx.dimensions.DimensionsScheduler;
+import java.util.Locale;
+import java.util.logging.Level;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPriority;
 import me.xxastaspastaxx.dimensions.addons.customworlds.generators.WorldGenerator;
@@ -12,11 +11,8 @@ import org.bukkit.World.Environment;
 import org.bukkit.WorldCreator;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.event.Listener;
-import org.bukkit.plugin.Plugin;
 
 public class DimensionsCustomWorlds extends DimensionsAddon implements Listener {
-
-  private Plugin pl;
 
   public DimensionsCustomWorlds() {
     super(
@@ -27,34 +23,30 @@ public class DimensionsCustomWorlds extends DimensionsAddon implements Listener 
   }
 
   @Override
-  public void onEnable(Dimensions pl) {
-    // this.pl = pl;
-
-    Bukkit.getPluginManager().registerEvents(this, pl);
-  }
-
-  @Override
   public void registerPortal(YamlConfiguration portalConfig, CustomPortal portal) {
+    String name = portalConfig.getString("Addon.WorldGenerator.Name", "none").trim();
+    if (name.isEmpty() || name.equalsIgnoreCase("none")) return;
+    String world = portal.getWorldName();
+    if (Bukkit.getWorld(world) != null) return;
 
-    DimensionsScheduler.runDelayed(
-        pl,
-        () -> {
-          // code
-        },
-        20);
-
-    String spl = portalConfig.getString("Addon.WorldGenerator.Name", "none");
-
-    if (spl.equalsIgnoreCase("none")) return;
-
-    WorldGenerator generator = WorldGenerator.valueOf(spl);
-
-    Bukkit.createWorld(
-        new WorldCreator(portal.getWorldName())
-            .generator(generator)
-            .environment(
-                Environment.valueOf(
-                    portalConfig.getString("Addon.WorldGenerator.Environment", "normal")))
-            .seed(portalConfig.getLong("Addon.WorldGenerator.Seed", (new Random()).nextLong())));
+    WorldGenerator generator = WorldGenerator.valueOf(name);
+    if (generator == null) {
+      Bukkit.getLogger().warning("[Dimensions] Unknown generator " + name + " for world " + world);
+      return;
+    }
+    try {
+      String environment = portalConfig.getString("Addon.WorldGenerator.Environment", "NORMAL");
+      var creator =
+          new WorldCreator(world)
+              .generator(generator)
+              .environment(Environment.valueOf(environment.trim().toUpperCase(Locale.ROOT)));
+      if (portalConfig.isSet("Addon.WorldGenerator.Seed"))
+        creator.seed(portalConfig.getLong("Addon.WorldGenerator.Seed"));
+      if (Bukkit.createWorld(creator) == null)
+        Bukkit.getLogger().warning("[Dimensions] Could not load custom world " + world);
+    } catch (RuntimeException error) {
+      Bukkit.getLogger()
+          .log(Level.WARNING, "[Dimensions] Could not create custom world " + world, error);
+    }
   }
 }

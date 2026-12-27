@@ -42,13 +42,14 @@ allprojects {
         val descriptor = when (project.name) {
             "dimensions-bungee" -> "plugin.yml"
             "dimensions-velocity" -> "velocity-plugin.json"
-            else -> null
+            rootProject.name -> null
+            else -> "META-INF/services/me.xxastaspastaxx.dimensions.addons.DimensionsAddon"
         }
         if (descriptor != null) {
             val archive = tasks.named<Jar>("jar").flatMap { it.archiveFile }
-            val verifyProxyDescriptor by tasks.registering {
+            val verifyPluginDescriptor by tasks.registering {
                 group = "verification"
-                description = "Checks that the proxy can discover the packaged plugin."
+                description = "Checks the plugin descriptor and add-on providers in the finished archive."
                 inputs.file(archive)
                 doLast {
                     ZipFile(archive.get().asFile).use { jar ->
@@ -56,10 +57,21 @@ allprojects {
                         check(entry != null && entry.size > 0) {
                             "Missing or empty $descriptor at the root of ${jar.name}"
                         }
+                        if (descriptor.startsWith("META-INF/services/")) {
+                            val providers = jar.getInputStream(entry).bufferedReader().useLines { lines ->
+                                lines.map { it.substringBefore('#').trim() }.filter { it.isNotEmpty() }.toList()
+                            }
+                            check(providers.isNotEmpty()) { "No providers in ${jar.name}" }
+                            providers.forEach { provider ->
+                                check(jar.getEntry(provider.replace('.', '/') + ".class") != null) {
+                                    "Provider $provider is missing from ${jar.name}"
+                                }
+                            }
+                        }
                     }
                 }
             }
-            tasks.named("check") { dependsOn(verifyProxyDescriptor) }
+            tasks.named("check") { dependsOn(verifyPluginDescriptor) }
         }
     }
 

@@ -1,6 +1,7 @@
 package me.xxastaspastaxx.dimensions.addons.customworlds.generators;
 
 import java.util.HashMap;
+import java.util.Locale;
 import org.bukkit.generator.ChunkGenerator;
 
 public class WorldGenerator extends ChunkGenerator {
@@ -16,6 +17,6 @@ public class WorldGenerator extends ChunkGenerator {
       };
 
   public static WorldGenerator valueOf(String key) {
-    return values.get(key.toUpperCase());
+    return values.get(key.toUpperCase(Locale.ROOT));
   }
 }
