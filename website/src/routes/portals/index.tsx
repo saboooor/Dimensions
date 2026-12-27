@@ -1,23 +1,22 @@
 import { component$, useStore, $ } from '@qwik.dev/core';
 import { routeLoader$, routeAction$, zod$, z } from '@qwik.dev/router';
-import { eq, or, desc } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { getDB, userPortals, users } from '../../util/db';
-import { getSessionUser, isAdmin } from '../../util/auth';
+import { isAdmin } from '../../util/auth';
 import { Session } from '@auth/qwik';
 import { togglePortalLike } from './likes';
 import Plus from 'lucide-icons-qwik/icons/Plus';
 import Grid3x3 from 'lucide-icons-qwik/icons/Grid';
 import ChevronDown from 'lucide-icons-qwik/icons/ChevronDown';
 import { Toggle } from '@luminescent/ui-qwik';
+import { listPortalCards } from './cards';
 import { PortalCard } from './components/PortalCard';
 
-export interface PortalCardData {
-  id: number;
-  portalID: string;
-  maker: string;
+export interface PortalCardData extends Pick<
+  typeof userPortals.$inferSelect,
+  'id' | 'portalID' | 'maker' | 'img' | 'public'
+> {
   creator: string;
-  img: string;
-  public: number;
   likesCount: number;
   isLiked: boolean;
 }
@@ -32,60 +31,20 @@ type PortalsResponse =
 export const useInitialPortalsLoader = routeLoader$(async (requestEvent) => {
   const db = getDB();
   const session = requestEvent.sharedMap.get('session') as Session | undefined;
-  const user = await getSessionUser(session?.user?.id);
-
-  const limit = 8;
-
-  // By default, show public portals or self-owned portals
-  const queryWhere = or(
-    eq(userPortals.public, 1),
-    eq(userPortals.maker, session?.user?.id || '')
-  );
+  const viewerId = session?.user?.id;
 
   try {
-    const list = await db.query.userPortals.findMany({
-      where: queryWhere,
-      orderBy: [desc(userPortals.id)],
-      limit,
-    });
-
-    const makerIds = [...new Set(list.map((p) => p.maker))];
-    const makersMap = new Map<string, string>();
-
-    if (makerIds.length > 0) {
-      const makersList = await db.query.users.findMany({
-        where: or(...makerIds.map((id) => eq(users.id, id))),
-      });
-      makersList.forEach((m) => makersMap.set(m.id, m.username || 'Unknown'));
-    }
-
-    const portals: PortalCardData[] = list.map((p) => {
-      let likesList: (string | number)[] = [];
-      try {
-        likesList = JSON.parse(p.liked);
-      } catch {
-        // ignore
-      }
-      return {
-        id: p.id,
-        portalID: p.portalID,
-        maker: p.maker,
-        creator: makersMap.get(p.maker) || 'Unknown',
-        img: p.img,
-        public: p.public,
-        likesCount: likesList.length,
-        isLiked: session?.user?.id
-          ? likesList.map(String).includes(session?.user?.id)
-          : false,
-      };
-    });
-
-    return {
-      portals,
-      hasMore: portals.length === limit,
-      isLoggedIn: !!session?.user?.id,
-      isAdmin: isAdmin(user),
-    };
+    const [page, user] = await Promise.all([
+      listPortalCards(db, 1, viewerId),
+      viewerId
+        ? db
+            .select({ rank: users.rank })
+            .from(users)
+            .where(eq(users.id, viewerId))
+            .get()
+        : null,
+    ]);
+    return { ...page, isLoggedIn: !!viewerId, isAdmin: isAdmin(user) };
   } catch (err) {
     console.error('Initial portals loader error:', err);
     return { portals: [], hasMore: false, isLoggedIn: false, isAdmin: false };
