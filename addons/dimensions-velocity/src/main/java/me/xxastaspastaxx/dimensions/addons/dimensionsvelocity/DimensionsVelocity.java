@@ -18,7 +18,7 @@ import org.slf4j.Logger;
 @Plugin(
     id = "dimensionsvelocity",
     name = "Dimensions Velocity",
-    version = "1.0.3",
+    version = "4.0.1",
     authors = {"astaspasta"})
 public class DimensionsVelocity {
 

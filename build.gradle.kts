@@ -1,3 +1,5 @@
+import java.util.zip.ZipFile
+
 plugins {
     java
     id("com.diffplug.spotless") version "8.7.0" apply false
@@ -35,6 +37,29 @@ allprojects {
     pluginManager.withPlugin("java") {
         java {
             toolchain.languageVersion.set(JavaLanguageVersion.of(21))
+        }
+
+        val descriptor = when (project.name) {
+            "dimensions-bungee" -> "plugin.yml"
+            "dimensions-velocity" -> "velocity-plugin.json"
+            else -> null
+        }
+        if (descriptor != null) {
+            val archive = tasks.named<Jar>("jar").flatMap { it.archiveFile }
+            val verifyProxyDescriptor by tasks.registering {
+                group = "verification"
+                description = "Checks that the proxy can discover the packaged plugin."
+                inputs.file(archive)
+                doLast {
+                    ZipFile(archive.get().asFile).use { jar ->
+                        val entry = jar.getEntry(descriptor)
+                        check(entry != null && entry.size > 0) {
+                            "Missing or empty $descriptor at the root of ${jar.name}"
+                        }
+                    }
+                }
+            }
+            tasks.named("check") { dependsOn(verifyProxyDescriptor) }
         }
     }
 
