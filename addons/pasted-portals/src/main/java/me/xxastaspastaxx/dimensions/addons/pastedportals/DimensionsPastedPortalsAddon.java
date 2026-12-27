@@ -4,7 +4,6 @@ import com.bgsoftware.superiorskyblock.api.SuperiorSkyblock;
 import com.iridium.iridiumskyblock.IridiumSkyblock;
 import com.sk89q.worldedit.bukkit.WorldEditPlugin;
 import me.xxastaspastaxx.dimensions.Dimensions;
-import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPriority;
 import me.xxastaspastaxx.dimensions.addons.pastedportals.skyblock.PastedBentoBox;
@@ -14,8 +13,6 @@ import me.xxastaspastaxx.dimensions.addons.pastedportals.worldedit.WorldEditPast
 import me.xxastaspastaxx.dimensions.settings.DimensionsSettings;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
-import org.bukkit.Material;
-import org.bukkit.block.Block;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.world.ChunkPopulateEvent;
@@ -77,40 +74,6 @@ public class DimensionsPastedPortalsAddon extends DimensionsAddon implements Lis
   public void onChunkPopulate(ChunkPopulateEvent e) {
     if (!onWorldGeneration) return;
     Chunk chunk = e.getChunk();
-    final int minY = chunk.getWorld().getMinHeight();
-    final int maxY = chunk.getWorld().getMaxHeight();
-    final org.bukkit.ChunkSnapshot snapshot = chunk.getChunkSnapshot(true, false, false);
-
-    DimensionsScheduler.runAsync(
-        pl,
-        new Runnable() {
-
-          @Override
-          public void run() {
-            for (int x = 0; x <= 15; ++x) {
-              for (int y = minY; y <= maxY; ++y) {
-                for (int z = 0; z <= 15; ++z) {
-                  if (snapshot.getBlockType(x, y, z) != Material.OAK_WALL_SIGN) continue;
-
-                  final int fx = x;
-                  final int fy = y;
-                  final int fz = z;
-
-                  DimensionsScheduler.run(
-                      pl,
-                      chunk.getBlock(fx, fy, fz).getLocation(),
-                      new Runnable() {
-
-                        @Override
-                        public void run() {
-                          Block block = chunk.getBlock(fx, fy, fz);
-                          PastedPortalSign.ignite(block, null);
-                        }
-                      });
-                }
-              }
-            }
-          }
-        });
+    PortalSignScanner.scanChunk(pl, chunk.getWorld(), chunk.getX(), chunk.getZ(), block -> true);
   }
 }

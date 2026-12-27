@@ -1,12 +1,8 @@
 package me.xxastaspastaxx.dimensions.addons.pastedportals.skyblock;
 
-import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.addons.pastedportals.DimensionsPastedPortalsAddon;
-import me.xxastaspastaxx.dimensions.addons.pastedportals.PastedPortalSign;
+import me.xxastaspastaxx.dimensions.addons.pastedportals.PortalSignScanner;
 import org.bukkit.Bukkit;
-import org.bukkit.Location;
-import org.bukkit.Material;
-import org.bukkit.block.Block;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import world.bentobox.bentobox.api.events.island.IslandCreateEvent;
@@ -45,69 +41,14 @@ public class PastedBentoBox implements Listener {
   }
 
   public void onIslandCreate(Island island) {
-
-    Location min =
-        new Location(island.getWorld(), island.getMinProtectedX(), 0, island.getMinProtectedZ());
-    Location max =
-        new Location(island.getWorld(), island.getMaxProtectedX(), 0, island.getMaxProtectedZ());
-
-    final org.bukkit.World world = island.getWorld();
-    final java.util.HashMap<Long, org.bukkit.ChunkSnapshot> snapshots = new java.util.HashMap<>();
-    int minChunkX = Math.min(min.getBlockX(), max.getBlockX()) >> 4;
-    int maxChunkX = Math.max(min.getBlockX(), max.getBlockX()) >> 4;
-    int minChunkZ = Math.min(min.getBlockZ(), max.getBlockZ()) >> 4;
-    int maxChunkZ = Math.max(min.getBlockZ(), max.getBlockZ()) >> 4;
-
-    for (int cx = minChunkX; cx <= maxChunkX; cx++) {
-      for (int cz = minChunkZ; cz <= maxChunkZ; cz++) {
-        if (world.isChunkLoaded(cx, cz)) {
-          snapshots.put(
-              ((long) cx << 32) | (cz & 0xFFFFFFFFL),
-              world.getChunkAt(cx, cz).getChunkSnapshot(true, false, false));
-        }
-      }
-    }
-
-    DimensionsScheduler.runAsync(
+    // BentoBox's upper bounds are exclusive.
+    PortalSignScanner.scanArea(
         main.getPlugin(),
-        new Runnable() {
-
-          @Override
-          public void run() {
-            for (int x = (int) Math.max(max.getBlockX(), min.getBlockX());
-                x >= (int) Math.min(min.getBlockX(), max.getBlockX());
-                x--) {
-              for (int y = 200; y >= 50; y--) {
-                for (int z = (int) Math.max(max.getBlockZ(), min.getBlockZ());
-                    z >= (int) Math.min(min.getBlockZ(), max.getBlockZ());
-                    z--) {
-                  int cx = x >> 4;
-                  int cz = z >> 4;
-                  long chunkKey = ((long) cx << 32) | (cz & 0xFFFFFFFFL);
-                  org.bukkit.ChunkSnapshot snapshot = snapshots.get(chunkKey);
-                  if (snapshot == null) continue;
-                  if (snapshot.getBlockType(x & 15, y, z & 15) != Material.OAK_WALL_SIGN) continue;
-
-                  final int fx = x;
-                  final int fy = y;
-                  final int fz = z;
-
-                  DimensionsScheduler.run(
-                      main.getPlugin(),
-                      new Location(world, fx, fy, fz),
-                      new Runnable() {
-
-                        @Override
-                        public void run() {
-                          Block block = new Location(world, fx, fy, fz).getBlock();
-                          PastedPortalSign.ignite(block, null);
-                        }
-                      });
-                }
-              }
-            }
-          }
-        });
+        island.getWorld(),
+        island.getMinProtectedX(),
+        island.getMinProtectedZ(),
+        island.getMaxProtectedX() - 1,
+        island.getMaxProtectedZ() - 1);
   }
 
   @EventHandler(ignoreCancelled = true)
