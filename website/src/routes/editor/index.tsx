@@ -1,5 +1,7 @@
 import {
   component$,
+  noSerialize,
+  type NoSerialize,
   useContextProvider,
   useSignal,
   useStore,
@@ -45,7 +47,7 @@ import textureManifest from '~/lib/texture-manifest.json';
 import blocksRegistry from '~/lib/blocks.json';
 import registeredAddons from '~/lib/registered-addons.json';
 import { Nav } from '~/components/Nav';
-import { ViewportCanvas } from './portal-editor';
+import { Viewport as ViewportCanvas } from './lib/viewport';
 import {
   ShapeDefaults,
   ShapeParamLabels,
@@ -322,60 +324,52 @@ export default component$(() => {
     }
   });
 
-  // 3D Viewport setup
+  // The canvas owns one renderer for its lifetime, including across design edits.
+  const viewport = useSignal<NoSerialize<ViewportCanvas>>();
+
   // eslint-disable-next-line qwik/no-use-visible-task
   useVisibleTask$(({ track, cleanup }) => {
-    track(() => store.frameBlock);
-    track(() => store.portalBlock);
-    track(() => store.width);
-    track(() => store.height);
-
-    if (!canvasRef.value) return;
-
-    const viewport = new ViewportCanvas(canvasRef.value);
-    (canvasRef.value as any).__viewport = viewport;
-    viewport.setMaterials(store.frameBlock, store.portalBlock);
-    viewport.setDimensions(store.width, store.height);
-    viewport.start();
-
+    const canvas = track(() => canvasRef.value);
+    if (!canvas) return;
+    const view = new ViewportCanvas(canvas);
+    viewport.value = noSerialize(view);
     cleanup(() => {
-      viewport.stop();
+      viewport.value = undefined;
+      view.dispose();
     });
   });
 
-  // Particle animation loop
+  // eslint-disable-next-line qwik/no-use-visible-task
+  useVisibleTask$(({ track }) => {
+    const view = track(() => viewport.value);
+    if (!view) return;
+    view.setPortal(
+      track(() => store.frameBlock),
+      track(() => store.portalBlock),
+      track(() => store.width),
+      track(() => store.height)
+    );
+    view.start();
+  });
+
   // eslint-disable-next-line qwik/no-use-visible-task
   useVisibleTask$(({ track, cleanup }) => {
-    track(() => store.particleLayers);
-    track(() => store.activeTab);
+    const view = track(() => viewport.value);
+    const active = track(
+      () => store.activeTab === 'particles' && store.particleLayers.length > 0
+    );
+    if (!view || !active) return;
 
-    if (!canvasRef.value) return;
-
-    const startTime = Date.now();
-    let animId: number | null = null;
-
-    const loop = () => {
-      const elapsed = (Date.now() - startTime) / 1000;
-      const vp = (canvasRef.value as any)?.__viewport as
-        | ViewportCanvas
-        | undefined;
-      if (vp) {
-        if (
-          store.activeTab === 'particles' &&
-          store.particleLayers.length > 0
-        ) {
-          vp.updateParticles(store.particleLayers, elapsed);
-        } else {
-          vp.clearParticles();
-        }
-      }
+    const start = performance.now();
+    let animId: number;
+    const loop = (now: number) => {
+      view.updateParticles(store.particleLayers, (now - start) / 1000);
       animId = requestAnimationFrame(loop);
     };
-
-    loop();
-
+    animId = requestAnimationFrame(loop);
     cleanup(() => {
-      if (animId) cancelAnimationFrame(animId);
+      cancelAnimationFrame(animId);
+      view.clearParticles();
     });
   });
 

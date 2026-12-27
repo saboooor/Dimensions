@@ -63,6 +63,7 @@ export class Viewport {
 
   animId: number | null = null;
   resizeObserver: ResizeObserver | null = null;
+  private readonly events = new AbortController();
 
   constructor(canvasEl?: HTMLCanvasElement | null) {
     if (!canvasEl) return;
@@ -102,12 +103,12 @@ export class Viewport {
     this.particleGroup = new THREE.Group();
     this.scene.add(this.particleGroup);
 
-    // 6. Interaction Event Listeners
+    const { signal } = this.events;
     canvasEl.addEventListener("pointerdown", (e: MouseEvent) => {
       this.isDragging = true;
       this.lastMouseX = e.clientX;
       this.lastMouseY = e.clientY;
-    });
+    }, { signal });
 
     window.addEventListener("pointermove", (e: MouseEvent) => {
       if (!this.isDragging) return;
@@ -118,11 +119,11 @@ export class Viewport {
       this.lastMouseX = e.clientX;
       this.lastMouseY = e.clientY;
       this._updateCameraPosition();
-    });
+    }, { signal });
 
     window.addEventListener("pointerup", () => {
       this.isDragging = false;
-    });
+    }, { signal });
 
     canvasEl.addEventListener(
       "wheel",
@@ -131,7 +132,7 @@ export class Viewport {
         this.cameraDistance = Utils.clamp(this.cameraDistance + e.deltaY * 0.01, 4, 40);
         this._updateCameraPosition();
       },
-      { passive: false },
+      { passive: false, signal },
     );
 
     const parent = canvasEl.parentElement;
@@ -211,6 +212,7 @@ export class Viewport {
     let candidateIndex = 0;
 
     const tryNextCandidate = () => {
+      if (this.events.signal.aborted) return;
       if (candidateIndex >= uniqueCandidates.length) {
         console.warn(`[Viewport] Could not load texture for block '${name}'`);
         return;
@@ -220,6 +222,7 @@ export class Viewport {
 
       const img = new Image();
       img.onload = () => {
+        if (this.events.signal.aborted) return;
         texture.image = img;
         texture.needsUpdate = true;
         this._registerAnimatedTextureIfNeeded(texture);
@@ -259,34 +262,53 @@ export class Viewport {
   }
 
   setDimensions(pw: number, ph: number): void {
-    this.portalWidth = pw > 0 ? pw : 4;
-    this.portalHeight = ph > 0 ? ph : 5;
-    this._buildPortal();
+    this.setPortal(this.frameMat, this.insideMat, pw, ph);
   }
 
   setMaterials(frame?: string, inside?: string, lighter?: string): void {
-    if (frame) this.frameMat = frame.toLowerCase();
-    if (inside) this.insideMat = inside.toLowerCase();
     if (lighter) this.lighterMat = lighter.toLowerCase();
+    this.setPortal(frame || this.frameMat, inside || this.insideMat, this.portalWidth, this.portalHeight);
+  }
+
+  setPortal(frame: string, inside: string, pw: number, ph: number): void {
+    if (this.events.signal.aborted) return;
+    const width = pw > 0 ? pw : 4;
+    const height = ph > 0 ? ph : 5;
+    const frameMat = frame.toLowerCase();
+    const insideMat = inside.toLowerCase();
+    if (this.portalGroup?.children.length && this.portalWidth === width &&
+        this.portalHeight === height && this.frameMat === frameMat && this.insideMat === insideMat) {
+      return;
+    }
+    this.portalWidth = width;
+    this.portalHeight = height;
+    this.frameMat = frameMat;
+    this.insideMat = insideMat;
     this._buildPortal();
+  }
+
+  private clearPortal(): void {
+    this.animatedTextures = [];
+    if (!this.portalGroup) return;
+    // The blocks share a box geometry and the same few materials on many faces.
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    for (const child of this.portalGroup.children as THREE.Mesh[]) {
+      geometries.add(child.geometry);
+      if (Array.isArray(child.material)) {
+        child.material.forEach((material) => materials.add(material));
+      } else {
+        materials.add(child.material);
+      }
+    }
+    this.portalGroup.clear();
+    geometries.forEach((geometry) => geometry.dispose());
+    materials.forEach((material) => material.dispose());
   }
 
   _buildPortal(): void {
     if (!this.portalGroup) return;
-
-    this.animatedTextures = [];
-
-    // Dispose old mesh geometries & materials to avoid memory leaks
-    while (this.portalGroup.children.length > 0) {
-      const child = this.portalGroup.children[0] as THREE.Mesh;
-      if (child.geometry) child.geometry.dispose();
-      if (Array.isArray(child.material)) {
-        child.material.forEach((m) => m.dispose());
-      } else if (child.material) {
-        child.material.dispose();
-      }
-      this.portalGroup.remove(child);
-    }
+    this.clearPortal();
 
     const pw = this.portalWidth;
     const ph = this.portalHeight;
@@ -571,15 +593,15 @@ export class Viewport {
   }
 
   start(): void {
-    if (!this.canvas) return;
-    if (!this.animId) {
-      this._buildPortal();
+    if (!this.canvas || this.events.signal.aborted) return;
+    if (this.animId === null) {
+      if (!this.portalGroup.children.length) this._buildPortal();
       this.render();
     }
   }
 
   stop(): void {
-    if (this.animId) {
+    if (this.animId !== null) {
       cancelAnimationFrame(this.animId);
       this.animId = null;
     }
@@ -587,6 +609,17 @@ export class Viewport {
       this.resizeObserver.disconnect();
       this.resizeObserver = null;
     }
+  }
+
+  dispose(): void {
+    if (this.events.signal.aborted) return;
+    this.events.abort();
+    this.stop();
+    this.clearPortal();
+    this.clearParticles();
+    Object.values(this.textureCache).forEach((texture) => texture.dispose());
+    this.textureCache = {};
+    this.renderer?.dispose();
   }
 
   captureImage(): string {
