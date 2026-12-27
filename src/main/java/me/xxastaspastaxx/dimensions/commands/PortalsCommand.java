@@ -19,6 +19,7 @@ import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalLoader;
 import me.xxastaspastaxx.dimensions.settings.DimensionsSettings;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -337,10 +338,13 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
           e1.printStackTrace();
         }
       } else {
+        String link = cached.getLink();
         p.sendMessage(
             DimensionsSettings.getPrefix()
+                .append(Component.text("Link to portal: ", NamedTextColor.GREEN))
                 .append(
-                    Component.text("Link to portal: " + cached.getLink(), NamedTextColor.GREEN)));
+                    Component.text(link, NamedTextColor.GREEN)
+                        .clickEvent(ClickEvent.openUrl(link))));
       }
     }
   }
@@ -412,7 +416,7 @@ final class CachedPortal {
   }
 
   public String getLink() {
-    return "https://astaspasta.alwaysdata.net/editor/portal/?portal=" + id;
+    return Dimensions.WEBSITE_URL + "/editor/?portal=" + id;
   }
 
   public boolean download(Player p) throws IOException {

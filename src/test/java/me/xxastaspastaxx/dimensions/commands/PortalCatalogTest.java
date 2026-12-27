@@ -99,6 +99,19 @@ class PortalCatalogTest {
   }
 
   @Test
+  void catalogUsesTheWebsiteAndLinksToTheSelectedDesign() {
+    catalog.show(first, false, results -> shown.add(results.getFirst().getLink()));
+    workers.remove().run();
+    requests.verify(
+        () ->
+            PortalsCommand.readStringFromURL(
+                "https://dimensions.luminescent.dev/api/portalData.php/?all="
+                    + first.getUniqueId().toString().replace("-", "")));
+    viewers.remove().run();
+    assertEquals(List.of("https://dimensions.luminescent.dev/editor/?portal=7"), shown);
+  }
+
+  @Test
   void requestsAreDeferredCoalescedAndCachedPerViewer() {
     show(first, false);
     show(first, false);

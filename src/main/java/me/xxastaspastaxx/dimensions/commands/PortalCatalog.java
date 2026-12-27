@@ -96,7 +96,8 @@ final class PortalCatalog {
     try {
       String json =
           PortalsCommand.readStringFromURL(
-              "https://astaspasta.alwaysdata.net/api/portalData.php?all="
+              Dimensions.WEBSITE_URL
+                  + "/api/portalData.php/?all="
                   + id.toString().replace("-", ""));
       LinkedHashMap<String, HashMap<String, Object>> data =
           GSON.fromJson(

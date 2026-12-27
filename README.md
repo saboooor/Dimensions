@@ -1,9 +1,7 @@
 # Dimensions3
  Spigot page: https://www.spigotmc.org/resources/dimensions-custom-portals.83982/
  
- Wiki: https://astaspastagam.gitbook.io/first-steps/
-
- Javadocs: https://astaspasta.alwaysdata.net/javadocs/
+ [Documentation](https://dimensions.luminescent.dev/docs/) · [Portal editor](https://dimensions.luminescent.dev/editor/) · [API setup](https://dimensions.luminescent.dev/docs/dimensions-api/setting-up/)
  
  The source code for the free addons can be found here: https://github.com/xXastaspastaXx/Dimensions-3-Free-Addons
 

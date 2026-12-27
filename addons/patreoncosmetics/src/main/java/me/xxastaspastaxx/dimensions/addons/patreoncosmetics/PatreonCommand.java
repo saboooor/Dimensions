@@ -57,17 +57,10 @@ public class PatreonCommand extends DimensionsCommand {
             .append(Component.text("UUID: ", NamedTextColor.GRAY))
             .append(Component.text(p.getUniqueId().toString(), NamedTextColor.GREEN))
             .append(Component.newline())
-            .append(Component.text("Supporter: ", NamedTextColor.GRAY));
+            .append(Component.text("Active effects:", NamedTextColor.GRAY));
 
-    var effects = main.effectsFor(p.getUniqueId());
-    if (effects != null) {
-      builder.append(Component.text("true", NamedTextColor.GREEN));
-    } else {
-      builder.append(Component.text("false", NamedTextColor.RED));
-    }
     builder.append(Component.newline());
-    builder.append(Component.text("Effects:\n", NamedTextColor.GRAY));
-
+    var effects = main.effectsFor(p.getUniqueId());
     if (effects != null) {
       for (String s : effects.keySet()) {
         builder.append(

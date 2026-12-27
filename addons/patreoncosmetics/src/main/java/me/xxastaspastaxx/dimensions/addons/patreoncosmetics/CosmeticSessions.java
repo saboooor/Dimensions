@@ -28,7 +28,7 @@ final class CosmeticSessions {
     return request;
   }
 
-  /** Empty means a confirmed non-supporter. Failures are not cached. */
+  /** Empty means no active effects. Failures are not cached. */
   synchronized void complete(UUID player, Object request, HashMap<String, CosmeticEffect> effects) {
     if (!pending.remove(player, request) || effects == null) return;
     recent.put(player, effects);

@@ -18,6 +18,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 /** Main class of the plugin */
 public class Dimensions extends JavaPlugin {
 
+  public static final String WEBSITE_URL = "https://dimensions.luminescent.dev";
+
   private static Dimensions instance;
   private static DimensionsCommandManager commandManager;
   private static DimensionsAddonManager addonsManager;

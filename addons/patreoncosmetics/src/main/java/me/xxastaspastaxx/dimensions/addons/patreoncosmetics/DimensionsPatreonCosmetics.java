@@ -3,10 +3,9 @@ package me.xxastaspastaxx.dimensions.addons.patreoncosmetics;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
-import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
+import java.io.Reader;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -86,7 +85,7 @@ public class DimensionsPatreonCosmetics extends DimensionsAddon implements Liste
                 "patreon",
                 "[player]",
                 new String[0],
-                "Check your or a player's patreon status",
+                "Check active portal cosmetics for yourself or another player",
                 "none",
                 false,
                 this));
@@ -188,7 +187,7 @@ public class DimensionsPatreonCosmetics extends DimensionsAddon implements Liste
         () -> {
           HashMap<String, CosmeticEffect> effects = null;
           try {
-            effects = loadEffects(player.toString().replace("-", ""));
+            effects = loadEffects(player);
           } catch (IOException | RuntimeException error) {
             pl.getLogger().warning("Could not load portal cosmetics: " + error.getMessage());
           } finally {
@@ -197,51 +196,33 @@ public class DimensionsPatreonCosmetics extends DimensionsAddon implements Liste
         });
   }
 
-  private static HttpURLConnection connection(String path) throws IOException {
-    var http =
-        (HttpURLConnection)
-            URI.create("https://astaspasta.alwaysdata.net/" + path).toURL().openConnection();
+  private static HashMap<String, CosmeticEffect> loadEffects(UUID player) throws IOException {
+    String url =
+        Dimensions.WEBSITE_URL
+            + "/api/userData.php/?ingameCosmetics="
+            + player.toString().replace("-", "");
+    var http = (HttpURLConnection) URI.create(url).toURL().openConnection();
     http.setConnectTimeout(5000);
     http.setReadTimeout(10000);
-    return http;
-  }
-
-  private static HashMap<String, CosmeticEffect> loadEffects(String uuid) throws IOException {
-    var http = connection("linkPatreon.php");
-    try {
-      http.setRequestMethod("POST");
-      http.setDoOutput(true);
-      byte[] body = ("verifySimple=" + uuid).getBytes(StandardCharsets.UTF_8);
-      http.setFixedLengthStreamingMode(body.length);
-      http.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
-      try (OutputStream output = http.getOutputStream()) {
-        output.write(body);
-      }
-      try (var response =
-          new BufferedReader(
-              new InputStreamReader(http.getInputStream(), StandardCharsets.UTF_8))) {
-        String line = response.readLine();
-        if (line == null) throw new IOException("Empty supporter response");
-        if (!line.contains("premium=1")) return new HashMap<>();
-      }
+    try (var reader = new InputStreamReader(http.getInputStream(), StandardCharsets.UTF_8)) {
+      return parseEffects(reader);
     } finally {
       http.disconnect();
     }
+  }
 
-    var preferences = connection("api/userData.php?ingameCosmetics=" + uuid);
-    try (var reader = new InputStreamReader(preferences.getInputStream(), StandardCharsets.UTF_8)) {
-      HashMap<String, String> names =
-          new Gson().fromJson(reader, new TypeToken<HashMap<String, String>>() {}.getType());
-      var effects = new HashMap<String, CosmeticEffect>();
-      for (String event :
-          new String[] {"postIgnitePortal", "postDestroyPortal", "postUsePortal", "onPortalTick"}) {
-        if (names == null || names.get(event) == null)
-          throw new IOException("Incomplete cosmetic preferences");
-        effects.put(event, CosmeticEffect.valueOf(names.get(event)));
-      }
-      return effects;
-    } finally {
-      preferences.disconnect();
+  static HashMap<String, CosmeticEffect> parseEffects(Reader reader) throws IOException {
+    // The site checks grants per event and returns NOTHING for every slot of an unlinked account.
+    HashMap<String, String> names =
+        new Gson().fromJson(reader, new TypeToken<HashMap<String, String>>() {}.getType());
+    var effects = new HashMap<String, CosmeticEffect>();
+    for (String event :
+        new String[] {"postIgnitePortal", "postDestroyPortal", "postUsePortal", "onPortalTick"}) {
+      if (names == null || names.get(event) == null)
+        throw new IOException("Incomplete cosmetic preferences");
+      CosmeticEffect effect = CosmeticEffect.valueOf(names.get(event));
+      if (effect != CosmeticEffect.NOTHING) effects.put(event, effect);
     }
+    return effects;
   }
 }
