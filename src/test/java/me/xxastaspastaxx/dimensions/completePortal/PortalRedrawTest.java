@@ -1,0 +1,128 @@
+package me.xxastaspastaxx.dimensions.completePortal;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+import java.util.ArrayList;
+import me.xxastaspastaxx.dimensions.Dimensions;
+import me.xxastaspastaxx.dimensions.DimensionsScheduler;
+import me.xxastaspastaxx.dimensions.DimensionsUtils;
+import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.Player;
+import org.bukkit.util.Vector;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+
+class PortalRedrawTest {
+  private final World world = mock(World.class);
+  private final Player viewer = mock(Player.class);
+  private final CustomPortal type = mock(CustomPortal.class);
+  private final CompletePortal portal =
+      new CompletePortal(
+          type, world, new PortalGeometry(new Vector(0, 64, 0), new Vector(4, 69, 0)));
+  private final PortalEntity first = mock(PortalEntity.class);
+  private final PortalEntity second = mock(PortalEntity.class);
+  private final ArrayList<Runnable> redraws = new ArrayList<>();
+  private MockedStatic<Bukkit> bukkit;
+  private MockedStatic<Dimensions> dimensions;
+  private MockedStatic<DimensionsUtils> utils;
+  private MockedStatic<DimensionsScheduler> scheduler;
+
+  @BeforeEach
+  void setUp() {
+    bukkit = mockStatic(Bukkit.class);
+    dimensions = mockStatic(Dimensions.class);
+    utils = mockStatic(DimensionsUtils.class);
+    scheduler = mockStatic(DimensionsScheduler.class);
+    bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(any(Location.class))).thenReturn(true);
+    scheduler
+        .when(
+            () ->
+                DimensionsScheduler.runDelayed(
+                    isNull(), any(Location.class), any(Runnable.class), anyLong()))
+        .thenAnswer(
+            call -> {
+              redraws.add(call.getArgument(2));
+              return mock(ScheduledTask.class);
+            });
+    when(viewer.isOnline()).thenReturn(true);
+    when(viewer.getWorld()).thenReturn(world);
+    when(world.isChunkLoaded(0, 0)).thenReturn(true);
+    when(type.getInsideBlockData(false)).thenReturn(mock(BlockData.class));
+    when(first.getLocation()).thenReturn(portal.getCenter());
+    when(second.getLocation()).thenReturn(portal.getCenter());
+    portal.getPortalEntities().add(first);
+    portal.getPortalEntities().add(second);
+  }
+
+  @AfterEach
+  void close() {
+    scheduler.close();
+    utils.close();
+    dimensions.close();
+    bukkit.close();
+  }
+
+  @Test
+  void duplicateChunkNotificationsShareOneRedrawForAllBlocks() {
+    portal.fill(viewer);
+    portal.fill(viewer);
+    assertEquals(1, redraws.size());
+    redraws.getFirst().run();
+    verify(first).summon(viewer);
+    verify(second).summon(viewer);
+    portal.fill(viewer);
+    assertEquals(2, redraws.size());
+  }
+
+  @Test
+  void destroyedPortalCannotBeRedrawnEvenByLateCallbacks() {
+    portal.fill(viewer);
+    portal.destroy(null);
+    redraws.getFirst().run();
+    portal.fill(viewer);
+    assertEquals(1, redraws.size());
+    verify(first, never()).summon(viewer);
+  }
+
+  @Test
+  void hiddenOrDisconnectedViewersReceiveNoLatePackets() {
+    portal.fill(viewer);
+    portal.setTag("hidePortalInside", true);
+    redraws.getFirst().run();
+    portal.setTag("hidePortalInside", null);
+    portal.fill(viewer);
+    when(viewer.getWorld()).thenReturn(mock(World.class));
+    redraws.get(1).run();
+    when(viewer.getWorld()).thenReturn(world);
+    portal.fill(viewer);
+    when(viewer.isOnline()).thenReturn(false);
+    redraws.get(2).run();
+    verify(first, never()).summon(viewer);
+  }
+
+  @Test
+  void cancellingOneViewerAndUnloadingTheChunkPreventRedraws() {
+    portal.fill(viewer);
+    portal.destroy(viewer);
+    redraws.getFirst().run();
+    portal.fill(viewer);
+    when(world.isChunkLoaded(0, 0)).thenReturn(false);
+    redraws.get(1).run();
+    verify(first, never()).summon(viewer);
+  }
+}

@@ -38,6 +38,8 @@ public class CompletePortal {
   private ScheduledTask entitiesTask;
   private ScheduledTask updateTask;
   private ScheduledTask ambientSoundTask;
+  // Both redraws and teardown run on the region owning the portal center.
+  private final HashMap<Player, ScheduledTask> pendingRedraws = new HashMap<>();
 
   // We store the last linked world in case the plugin needs to return the player to the world he
   // came from but for some reason the portal is broken
@@ -328,6 +330,7 @@ public class CompletePortal {
     if (p == null) {
       Runnable fillRunnable =
           () -> {
+            if (brokenPortal) return;
             if (DimensionsSettings.enablePortalLighting && customPortal.getLightLevel() > 0) {
               int level = customPortal.getLightLevel();
               for (PortalEntity en : spawnedEntities) {
@@ -446,16 +449,20 @@ public class CompletePortal {
 
     Runnable fillPlayerRunnable =
         () -> {
-          if (getTag("hidePortalInside") != null) return;
+          if (spawnedEntities.isEmpty() || pendingRedraws.containsKey(p) || !canShowInside(p))
+            return;
 
-          for (PortalEntity en : spawnedEntities) {
-            en.destroy(p);
-            DimensionsScheduler.runDelayed(
-                Dimensions.getInstance(),
-                en.getLocation(),
-                () -> en.summon(p),
-                DimensionsSettings.portalInsideDelay);
-          }
+          for (PortalEntity en : spawnedEntities) en.destroy(p);
+          ScheduledTask redraw =
+              DimensionsScheduler.runDelayed(
+                  Dimensions.getInstance(),
+                  getCenter(),
+                  () -> {
+                    if (pendingRedraws.remove(p) == null || !canShowInside(p)) return;
+                    for (PortalEntity en : spawnedEntities) en.summon(p);
+                  },
+                  Math.max(1, DimensionsSettings.portalInsideDelay));
+          pendingRedraws.put(p, redraw);
         };
 
     if (Bukkit.isOwnedByCurrentRegion(getCenter())) {
@@ -463,6 +470,14 @@ public class CompletePortal {
     } else {
       DimensionsScheduler.run(Dimensions.getInstance(), getCenter(), fillPlayerRunnable);
     }
+  }
+
+  private boolean canShowInside(Player player) {
+    return !brokenPortal
+        && getTag("hidePortalInside") == null
+        && player.isOnline()
+        && world.equals(player.getWorld())
+        && isActive();
   }
 
   /**
@@ -474,6 +489,8 @@ public class CompletePortal {
     Runnable destroyRunnable =
         () -> {
           if (p == null) {
+            pendingRedraws.values().forEach(DimensionsScheduler::cancel);
+            pendingRedraws.clear();
             DimensionsScheduler.cancel(particlesTask);
             DimensionsScheduler.cancel(entitiesTask);
             DimensionsScheduler.cancel(updateTask);
@@ -491,6 +508,8 @@ public class CompletePortal {
               }
             }
             savedEntities.clear();
+          } else {
+            DimensionsScheduler.cancel(pendingRedraws.remove(p));
           }
 
           Object soundOpt =
