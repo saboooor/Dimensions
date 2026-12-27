@@ -8,22 +8,18 @@ import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPriority;
+import me.xxastaspastaxx.dimensions.addons.PortalExpiry;
 import me.xxastaspastaxx.dimensions.addons.particles.ParticlePack;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
-import me.xxastaspastaxx.dimensions.completePortal.PortalGeometry;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
-import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
 import me.xxastaspastaxx.dimensions.events.CustomPortalBreakEvent;
 import me.xxastaspastaxx.dimensions.events.CustomPortalIgniteEvent;
 import org.bukkit.Bukkit;
-import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.util.Vector;
 
 public class DimensionsTimedPortals extends DimensionsAddon implements Listener {
 
@@ -115,37 +111,11 @@ public class DimensionsTimedPortals extends DimensionsAddon implements Listener 
   public void destroy(CompletePortal completePortal, String action) {
     threads.remove(completePortal);
 
-    if (action.startsWith("Close")) {
-      Dimensions.getCompletePortalManager()
-          .removePortal(completePortal, CustomPortalDestroyCause.PLUGIN, null);
-    } else if (action.startsWith("Destroy")) {
-      Dimensions.getCompletePortalManager()
-          .removePortal(completePortal, CustomPortalDestroyCause.PLUGIN, null);
-
-      PortalGeometry geom = completePortal.getPortalGeometry();
-      Vector min = geom.getMin();
-      Vector max = geom.getMax();
-      boolean zAxis = geom.iszAxis();
-
-      for (double y = min.getY(); y <= max.getY(); y++) {
-        for (double side = zAxis ? min.getZ() : min.getX();
-            side <= (zAxis ? max.getZ() : max.getX());
-            side++) {
-          (new Location(
-                  completePortal.getWorld(),
-                  zAxis ? min.getX() : side,
-                  y,
-                  !zAxis ? min.getZ() : side))
-              .getBlock()
-              .setType(Material.AIR);
-        }
-      }
-    }
-
-    if (action.contains("{explode%")
-        && Math.random() <= Integer.parseInt(action.split("%")[1].replace("}", "")) / 100) {
-      completePortal.getWorld().createExplosion(completePortal.getCenter(), 5);
-    }
+    PortalExpiry.expire(
+        completePortal,
+        null,
+        action,
+        () -> completePortal.getWorld().createExplosion(completePortal.getCenter(), 5));
   }
 
   @Override
