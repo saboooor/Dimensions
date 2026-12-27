@@ -19,8 +19,6 @@ public class DimensionsGUIUtils {
     return createItem(Material.BLACK_STAINED_GLASS_PANE, Component.text(" "));
   }
 
-  private static Enchantment DECOR_ENCHANT = Enchantment.SMITE;
-
   // Create ItemStack
   public static ItemStack createItem(Material material, Component title) {
     return createItem(material, 1, title);
@@ -62,9 +60,9 @@ public class DimensionsGUIUtils {
   public static void updateItem(
       ItemStack item, Component title, java.util.List<Component> lore, int toggleEnchant) {
     if (toggleEnchant == 1) {
-      item.addUnsafeEnchantment(DECOR_ENCHANT, 1);
+      item.addUnsafeEnchantment(Enchantment.SMITE, 1);
     } else if (toggleEnchant == -1) {
-      item.removeEnchantment(DECOR_ENCHANT);
+      item.removeEnchantment(Enchantment.SMITE);
     }
 
     ItemMeta meta = item.getItemMeta();
