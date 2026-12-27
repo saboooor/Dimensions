@@ -108,9 +108,11 @@ public class CustomPortalGeometry extends PortalGeometry {
   @Override
   public void buildPortal(Location newLocation, World destinationWorld, CustomPortal customPortal) {
 
+    newLocation = newLocation.toBlockLocation();
     boolean zAxis = iszAxis();
-    double maxY = (newLocation.getY() + getPortalHeight());
-    double maxSide = ((zAxis ? newLocation.getZ() : newLocation.getX()) + getPortalWidth());
+    double maxY = newLocation.getY() + getPortalHeight(customPortal);
+    double maxSide =
+        ((zAxis ? newLocation.getZ() : newLocation.getX()) + getPortalWidth(customPortal));
 
     for (double y = newLocation.getY(); y <= maxY; y++) {
       for (double side = (zAxis ? newLocation.getZ() : newLocation.getX());

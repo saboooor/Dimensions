@@ -11,6 +11,18 @@ dependencies {
         isTransitive = false
     }
     compileOnly(files("../custom-lighter/libs/CustomItemsAPI_PLACEHOLDER.jar"))
+
+    testImplementation("org.junit.jupiter:junit-jupiter:5.12.2")
+    testImplementation("org.mockito:mockito-core:5.20.0")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+configurations.testImplementation {
+    extendsFrom(configurations.compileOnly.get())
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
 
 tasks.jar {
