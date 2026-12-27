@@ -5,6 +5,8 @@ import { SettingsTab } from './profile/SettingsTab';
 import { LinkedAccountsTab } from './profile/LinkedAccountsTab';
 import { SavedPortalsTab } from './profile/SavedPortalsTab';
 import { CosmeticsTab } from './profile/CosmeticsTab';
+import type { Choice, Preferences } from '~/util/cosmetics';
+import type { useUpdateCosmeticsAction } from '~/routes/profile/index';
 
 export interface ProfileViewProps {
   profileUser: {
@@ -20,16 +22,11 @@ export interface ProfileViewProps {
   isSelf: boolean;
   earnedBadges: any[];
   portals: any[];
-  availableCosmetics: any[];
-  currentCosmetics: {
-    postIgnitePortal: string;
-    postUsePortal: string;
-    postDestroyPortal: string;
-    onPortalTick: string;
-  };
+  availableCosmetics: Choice[];
+  currentCosmetics: Preferences;
   updateAvatarAction: any;
   removeAvatarAction: any;
-  updateCosmeticsAction: any;
+  updateCosmeticsAction: ReturnType<typeof useUpdateCosmeticsAction>;
   changeUsernameAction: any;
 }
 

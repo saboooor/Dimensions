@@ -1,18 +1,22 @@
 import { component$ } from '@qwik.dev/core';
 import { Form } from '@qwik.dev/router';
 import Info from 'lucide-icons-qwik/icons/Info';
+import type { Choice, Preferences } from '~/util/cosmetics';
+import type { useUpdateCosmeticsAction } from '~/routes/profile/index';
 
 interface CosmeticsTabProps {
   minecraftAccount: string | null;
-  availableCosmetics: any[];
-  currentCosmetics: {
-    postIgnitePortal: string;
-    postUsePortal: string;
-    postDestroyPortal: string;
-    onPortalTick: string;
-  };
-  updateCosmeticsAction: any;
+  availableCosmetics: Choice[];
+  currentCosmetics: Preferences;
+  updateCosmeticsAction: ReturnType<typeof useUpdateCosmeticsAction>;
 }
+
+const slots = [
+  ['postIgnite', 'postIgnitePortal', 'ignite', 'On Portal Ignite'],
+  ['postDestroy', 'postDestroyPortal', 'destroy', 'On Portal Destroy'],
+  ['postUse', 'postUsePortal', 'use', 'On Portal Use'],
+  ['onTick', 'onPortalTick', 'tick', 'Portal effect'],
+] as const;
 
 export const CosmeticsTab = component$<CosmeticsTabProps>(
   ({
@@ -33,7 +37,7 @@ export const CosmeticsTab = component$<CosmeticsTabProps>(
           </p>
         </div>
 
-        {minecraftAccount === '' ? (
+        {!minecraftAccount ? (
           <p class="flex items-center gap-2 text-sm text-gray-500 italic">
             <Info class="h-4 w-4 text-gray-500" />
             <span>
@@ -44,7 +48,14 @@ export const CosmeticsTab = component$<CosmeticsTabProps>(
         ) : (
           <div>
             {updateCosmeticsAction.value && (
-              <div class="mb-4 rounded-lg border border-emerald-900/50 bg-emerald-950/40 p-3 text-xs text-emerald-400">
+              <div
+                role="status"
+                class={`mb-4 rounded-lg border p-3 text-xs ${
+                  updateCosmeticsAction.value.success
+                    ? 'border-emerald-900/50 bg-emerald-950/40 text-emerald-400'
+                    : 'border-red-900/50 bg-red-950/40 text-red-400'
+                }`}
+              >
                 {updateCosmeticsAction.value.message}
               </div>
             )}
@@ -53,91 +64,36 @@ export const CosmeticsTab = component$<CosmeticsTabProps>(
               action={updateCosmeticsAction}
               class="flex max-w-md flex-col gap-4"
             >
-              <div>
-                <label class="mb-1.5 block text-xs text-gray-400">
-                  On Portal Ignite
-                </label>
-                <select
-                  name="postIgnite"
-                  value={currentCosmetics.postIgnitePortal}
-                  class="border-gray-850 block w-full rounded-lg border bg-gray-950 px-3.5 py-2 text-sm text-gray-300 focus:border-gray-500 focus:outline-none"
-                >
-                  <option value="NOTHING">NOTHING</option>
-                  {availableCosmetics
-                    .filter((c: any) => JSON.parse(c.used).includes('ignite'))
-                    .map((c: any, idx: number) => (
-                      <option key={idx} value={c.name}>
-                        {c.name}
-                      </option>
-                    ))}
-                </select>
-              </div>
-
-              <div>
-                <label class="mb-1.5 block text-xs text-gray-400">
-                  On Portal Destroy
-                </label>
-                <select
-                  name="postDestroy"
-                  value={currentCosmetics.postDestroyPortal}
-                  class="border-gray-850 block w-full rounded-lg border bg-gray-950 px-3.5 py-2 text-sm text-gray-300 focus:border-gray-500 focus:outline-none"
-                >
-                  <option value="NOTHING">NOTHING</option>
-                  {availableCosmetics
-                    .filter((c: any) => JSON.parse(c.used).includes('destroy'))
-                    .map((c: any, idx: number) => (
-                      <option key={idx} value={c.name}>
-                        {c.name}
-                      </option>
-                    ))}
-                </select>
-              </div>
-
-              <div>
-                <label class="mb-1.5 block text-xs text-gray-400">
-                  On Portal Use
-                </label>
-                <select
-                  name="postUse"
-                  value={currentCosmetics.postUsePortal}
-                  class="border-gray-850 block w-full rounded-lg border bg-gray-950 px-3.5 py-2 text-sm text-gray-300 focus:border-gray-500 focus:outline-none"
-                >
-                  <option value="NOTHING">NOTHING</option>
-                  {availableCosmetics
-                    .filter((c: any) => JSON.parse(c.used).includes('use'))
-                    .map((c: any, idx: number) => (
-                      <option key={idx} value={c.name}>
-                        {c.name}
-                      </option>
-                    ))}
-                </select>
-              </div>
-
-              <div>
-                <label class="mb-1.5 block text-xs text-gray-400">
-                  Portal effect
-                </label>
-                <select
-                  name="onTick"
-                  value={currentCosmetics.onPortalTick}
-                  class="border-gray-850 block w-full rounded-lg border bg-gray-950 px-3.5 py-2 text-sm text-gray-300 focus:border-gray-500 focus:outline-none"
-                >
-                  <option value="NOTHING">NOTHING</option>
-                  {availableCosmetics
-                    .filter((c: any) => JSON.parse(c.used).includes('tick'))
-                    .map((c: any, idx: number) => (
-                      <option key={idx} value={c.name}>
-                        {c.name}
-                      </option>
-                    ))}
-                </select>
-              </div>
-
+              {slots.map(([field, key, event, label]) => (
+                <div key={field}>
+                  <label for={field} class="mb-1.5 block text-xs text-gray-400">
+                    {label}
+                  </label>
+                  <select
+                    id={field}
+                    name={field}
+                    value={currentCosmetics[key]}
+                    class="border-gray-850 block w-full rounded-lg border border-gray-900 bg-gray-950 px-3.5 py-2 text-sm text-gray-300 focus:border-gray-500 focus:outline-none"
+                  >
+                    <option value="NOTHING">NOTHING</option>
+                    {availableCosmetics
+                      .filter((c) => c.used.includes(event))
+                      .map((c) => (
+                        <option key={c.name} value={c.name}>
+                          {c.name}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              ))}
               <button
                 type="submit"
+                disabled={updateCosmeticsAction.isRunning}
                 class="rounded-lg bg-gray-600 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-gray-500"
               >
-                Save Preferences
+                {updateCosmeticsAction.isRunning
+                  ? 'Saving…'
+                  : 'Save Preferences'}
               </button>
             </Form>
           </div>

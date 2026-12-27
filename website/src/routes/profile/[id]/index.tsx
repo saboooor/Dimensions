@@ -5,6 +5,9 @@ import { getDB, users } from '../../../util/db';
 import { publicProfile } from '../publicProfile';
 import { Session } from '@auth/qwik';
 import { ProfileView } from '~/components/ProfileView';
+import { useUpdateCosmeticsAction } from '../index';
+
+export { useUpdateCosmeticsAction };
 
 /**
  * Loader to fetch profile details for a specific user ID.
@@ -81,48 +84,6 @@ export const useRemoveAvatarAction = routeAction$(async (_, requestEvent) => {
     return { success: false, message: 'Failed to remove profile image.' };
   }
 });
-
-/**
- * Action to update cosmetic preferences.
- */
-export const useUpdateCosmeticsAction = routeAction$(
-  async (formData, requestEvent) => {
-    const { postIgnite, postDestroy, postUse, onTick } = formData;
-    const session = requestEvent.sharedMap.get('session') as
-      | Session
-      | undefined;
-    const userId = session?.user?.id;
-    if (!userId) return { success: false, message: 'Not authenticated.' };
-    const db = getDB();
-
-    const newCosmetics = {
-      postIgnitePortal: postIgnite,
-      postUsePortal: postUse,
-      postDestroyPortal: postDestroy,
-      onPortalTick: onTick,
-    };
-
-    try {
-      await db
-        .update(users)
-        .set({ ingameCosmetics: JSON.stringify(newCosmetics) })
-        .where(eq(users.id, userId));
-      return {
-        success: true,
-        message: 'Successfully updated in-game cosmetics.',
-      };
-    } catch (err) {
-      console.error(err);
-      return { success: false, message: 'Failed to update cosmetic settings.' };
-    }
-  },
-  zod$({
-    postIgnite: z.string().default('NOTHING'),
-    postDestroy: z.string().default('NOTHING'),
-    postUse: z.string().default('NOTHING'),
-    onTick: z.string().default('NOTHING'),
-  })
-);
 
 /**
  * Action to change username.
