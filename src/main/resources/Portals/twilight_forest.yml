@@ -55,7 +55,7 @@ Entities:
   # List of entity transformations when they pass through the portal (format: SOURCE_ENTITY->TARGET_ENTITY)
   Transformation: []
   Spawning:
-    # The delay range in ticks between entity spawns from the portal (format: min-max or single value)
+    # Spawn delay in milliseconds, seconds (s) or ticks (t). Use 5s-10s for a range or 0 to disable.
     Delay: 0
     # List of entities that can spawn from the portal and their weight/chance (format: ENTITY;WEIGHT)
     List: []

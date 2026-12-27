@@ -268,18 +268,8 @@ public class CustomPortalLoader {
         entityTransformation.put(EntityType.valueOf(spl[0]), EntityType.valueOf(spl[1]));
       }
 
-      String s = portalConfig.getString("Entities.Spawning.Delay", "5000-10000");
-      int[] spawningDelay = new int[2];
-      if (s.contains("-")) {
-        String[] spawningDelayString = s.split("-");
-        spawningDelay =
-            new int[] {
-              Integer.parseInt(spawningDelayString[0]), Integer.parseInt(spawningDelayString[1])
-            };
-      } else {
-        int delay = Integer.parseInt(s);
-        spawningDelay = new int[] {delay, delay};
-      }
+      SpawnDelay spawningDelay =
+          SpawnDelay.parse(portalConfig.getString("Entities.Spawning.Delay", "5000-10000"));
       HashMap<EntityType, Integer> entitySpawning = new HashMap<EntityType, Integer>();
       for (String entity : portalConfig.getStringList("Entities.Spawning.List")) {
         String[] spl = entity.toUpperCase().split(";");
@@ -312,8 +302,8 @@ public class CustomPortalLoader {
               enableEntitiesTeleport,
               enableMobsTeleport,
               entityTransformation,
-              spawningDelay[0],
-              spawningDelay[1],
+              spawningDelay.minMillis(),
+              spawningDelay.maxMillis(),
               entitySpawning,
               opacity);
       if (insideMaterial != null) portal.setInsideBlockData(insideMaterial.createBlockData());
@@ -472,8 +462,8 @@ public class CustomPortalLoader {
     commentsMap.put(
         "Entities.Spawning.Delay",
         Arrays.asList(
-            "The delay range in ticks between entity spawns from the portal (format: min-max or"
-                + " single value)"));
+            "Spawn delay in milliseconds, seconds (s) or ticks (t). Use 5s-10s for a range or 0 to"
+                + " disable."));
     commentsMap.put(
         "Entities.Spawning.List",
         Arrays.asList(
