@@ -3,134 +3,67 @@ package me.xxastaspastaxx.dimensions.addons.pastedportals.skyblock;
 import com.bgsoftware.superiorskyblock.api.events.IslandChunkResetEvent;
 import com.bgsoftware.superiorskyblock.api.events.IslandCreateEvent;
 import com.bgsoftware.superiorskyblock.api.events.IslandDisbandEvent;
+import com.bgsoftware.superiorskyblock.api.events.PostIslandCreateEvent;
 import com.bgsoftware.superiorskyblock.api.island.Island;
-import java.util.HashMap;
-import me.xxastaspastaxx.dimensions.Dimensions;
-import me.xxastaspastaxx.dimensions.DimensionsScheduler;
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
 import me.xxastaspastaxx.dimensions.addons.pastedportals.DimensionsPastedPortalsAddon;
-import me.xxastaspastaxx.dimensions.addons.pastedportals.PastedPortalSign;
-import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
-import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
+import me.xxastaspastaxx.dimensions.addons.pastedportals.PortalSignScanner;
 import org.bukkit.Bukkit;
-import org.bukkit.Chunk;
-import org.bukkit.Material;
-import org.bukkit.World.Environment;
-import org.bukkit.block.Block;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 
 public class PastedSuperiorSkyblock implements Listener {
+  private final DimensionsPastedPortalsAddon main;
 
-  DimensionsPastedPortalsAddon main;
-
-  HashMap<Island, Boolean> creating = new HashMap<Island, Boolean>();
+  // An island can reset many chunks during creation or disbanding. Treat these as one
+  // operation, without keeping disbanded islands alive.
+  private final Set<Island> changing =
+      Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
   public PastedSuperiorSkyblock(DimensionsPastedPortalsAddon main) {
     this.main = main;
-
-    Bukkit.getServer().getPluginManager().registerEvents(this, main.getPlugin());
+    Bukkit.getPluginManager().registerEvents(this, main.getPlugin());
   }
 
-  @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+  @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
   public void onIslandCreated(IslandCreateEvent e) {
-    creating.put(e.getIsland(), true);
+    changing.add(e.getIsland());
   }
 
-  @SuppressWarnings("deprecation")
-  @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
-  public void onIslandRegen(IslandChunkResetEvent e) {
-
-    Chunk chunk = e.getWorld().getChunkAt(e.getChunkX(), e.getChunkZ());
-
-    if (!e.getIsland().getAllChunks(Environment.NORMAL, true, false).contains(chunk)) return;
-
-    DimensionsScheduler.runAsync(
+  @EventHandler(priority = EventPriority.MONITOR)
+  public void onIslandReady(PostIslandCreateEvent e) {
+    Island island = e.getIsland();
+    changing.remove(island);
+    var min = island.getMinimum();
+    var max = island.getMaximum();
+    PortalSignScanner.scanArea(
         main.getPlugin(),
-        new Runnable() {
-
-          @Override
-          public void run() {
-            while (!e.getIsland().getLoadedChunks(Environment.NORMAL, true, false).contains(chunk)
-                && creating.containsKey(e.getIsland())) {
-              try {
-                Thread.sleep(1000);
-              } catch (InterruptedException e1) {
-                e1.printStackTrace();
-              }
-            }
-
-            DimensionsScheduler.run(
-                main.getPlugin(),
-                chunk.getBlock(0, 64, 0).getLocation(),
-                new Runnable() {
-
-                  @Override
-                  public void run() {
-                    if (!chunk.isLoaded()) return;
-
-                    if (creating.get(e.getIsland())) {
-                      final org.bukkit.ChunkSnapshot snapshot =
-                          chunk.getChunkSnapshot(true, false, false);
-
-                      DimensionsScheduler.runAsync(
-                          main.getPlugin(),
-                          new Runnable() {
-
-                            @Override
-                            public void run() {
-                              for (int X = 0; X < 16; X++) {
-                                for (int Z = 0; Z < 16; Z++) {
-                                  for (int Y = 1; Y < 255; Y++) {
-                                    if (snapshot.getBlockType(X, Y, Z) != Material.OAK_WALL_SIGN)
-                                      continue;
-
-                                    final int fx = X;
-                                    final int fy = Y;
-                                    final int fz = Z;
-
-                                    DimensionsScheduler.run(
-                                        main.getPlugin(),
-                                        chunk.getBlock(fx, fy, fz).getLocation(),
-                                        new Runnable() {
-
-                                          @Override
-                                          public void run() {
-                                            Block block = chunk.getBlock(fx, fy, fz);
-                                            PastedPortalSign.ignite(block, null);
-                                          }
-                                        });
-                                  }
-                                }
-                              }
-                              creating.remove(e.getIsland());
-                            }
-                          });
-                    } else {
-                      // Highly optimized chunk-based portal lookup: no block loop required!
-                      java.util.List<CompletePortal> toRemove = new java.util.ArrayList<>();
-                      for (CompletePortal portal :
-                          Dimensions.getCompletePortalManager().getCompletePortals()) {
-                        if (portal.getWorld().equals(chunk.getWorld())
-                            && (portal.getCenter().getBlockX() >> 4) == chunk.getX()
-                            && (portal.getCenter().getBlockZ() >> 4) == chunk.getZ()) {
-                          toRemove.add(portal);
-                        }
-                      }
-                      for (CompletePortal portal : toRemove) {
-                        Dimensions.getCompletePortalManager()
-                            .removePortal(portal, CustomPortalDestroyCause.PLUGIN, null);
-                      }
-                      creating.remove(e.getIsland());
-                    }
-                  }
-                });
-          }
-        });
+        min.getWorld(),
+        min.getBlockX(),
+        min.getBlockZ(),
+        max.getBlockX(),
+        max.getBlockZ());
   }
 
-  @EventHandler(ignoreCancelled = true)
+  @EventHandler(priority = EventPriority.MONITOR)
+  public void onIslandRegen(IslandChunkResetEvent e) {
+    Island island = e.getIsland();
+    if (changing.contains(island) || e.getWorld() != island.getMinimum().getWorld()) return;
+    PortalSignScanner.scanChunk(
+        main.getPlugin(),
+        e.getWorld(),
+        e.getChunkX(),
+        e.getChunkZ(),
+        block -> !changing.contains(island) && island.isInside(block.getLocation()));
+  }
+
+  @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
   public void onIslandDeleted(IslandDisbandEvent e) {
-    creating.put(e.getIsland(), false);
+    Island island = e.getIsland();
+    changing.add(island);
+    IslandPortals.remove(island.getMinimum().getWorld(), island::isInside);
   }
 }
