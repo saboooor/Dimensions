@@ -25,16 +25,22 @@ public class DimensionsCommandManager implements CommandExecutor, TabCompleter {
   public DimensionsCommandManager(Dimensions main) {
 
     commands.add(
-        new HelpCommand("help", "", new String[] {"h"}, "List all commands", "none", false));
+        new HelpCommand(
+            "help", "[filter] [page]", new String[] {"h"}, "List all commands", "none", false));
     commands.add(
         new InfoCommand("info", "", new String[0], "Info about the plugin", "none", false));
     commands.add(
         new AdminHelpCommand(
-            "adminHelp", "", new String[] {"ah"}, "List all admin commands", "", false));
+            "adminHelp",
+            "[filter] [page]",
+            new String[] {"ah"},
+            "List all admin commands",
+            "",
+            false));
     commands.add(
         new PermissionsCommand(
             "permissions",
-            "",
+            "[filter] [page]",
             new String[] {"perms"},
             "List all commands with their permissions",
             "",
@@ -48,7 +54,7 @@ public class DimensionsCommandManager implements CommandExecutor, TabCompleter {
     commands.add(
         new AdminPermissionsCommand(
             "adminPermissions",
-            "",
+            "[filter] [page]",
             new String[] {"aperms"},
             "List all admin commands with their permissions",
             "",
