@@ -59,6 +59,11 @@ public class CustomPortalUseEvent extends Event implements Cancellable {
     else results.add(listener);
   }
 
+  /** Whether the dispatcher handles travel after event dispatch and reports its outcome. */
+  public boolean isManagedTeleport() {
+    return results != null;
+  }
+
   /** Get the portal being used */
   public CompletePortal getCompletePortal() {
     return completePortal;

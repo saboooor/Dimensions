@@ -21,7 +21,8 @@ public class HorizontalPortalGeometry extends PortalGeometry {
     getInsideMin().copy(min).subtract(new Vector(-1, 0, -1));
     getInsideMax().copy(max).subtract(new Vector(1, 0, 1));
 
-    getBoundingBox().copy(BoundingBox.of(getInsideMin(), getInsideMax()));
+    getBoundingBox()
+        .copy(BoundingBox.of(getInsideMin(), getInsideMax().clone().add(new Vector(1, 1, 1))));
   }
 
   public PortalGeometry createGeometry(Vector min, Vector max) {
@@ -105,10 +106,20 @@ public class HorizontalPortalGeometry extends PortalGeometry {
   }
 
   @Override
+  protected Vector getExitSpan(CustomPortal type) {
+    int width = getPortalWidth(type);
+    int depth =
+        type.getFixedExitPortalWidth() == -1 ? getMax().getBlockZ() - getMin().getBlockZ() : width;
+    return new Vector(width, 0, depth);
+  }
+
+  @Override
   public void buildPortal(Location newLocation, World destinationWorld, CustomPortal customPortal) {
 
-    double maxX = (newLocation.getX() + getPortalWidth());
-    double maxZ = (newLocation.getZ() + getPortalWidth());
+    newLocation = newLocation.toBlockLocation();
+    var span = getExitSpan(customPortal);
+    double maxX = newLocation.getX() + span.getBlockX();
+    double maxZ = newLocation.getZ() + span.getBlockZ();
 
     for (double x = newLocation.getX(); x <= maxX; x++) {
       for (double z = newLocation.getZ(); z <= maxZ; z++) {

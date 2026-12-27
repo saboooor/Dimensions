@@ -254,6 +254,13 @@ public class PortalGeometry {
     return y >= min.getY() && y <= max.getY() && side >= start && side <= end;
   }
 
+  /** Block offsets from the minimum to the maximum corner the exit builder will use. */
+  protected Vector getExitSpan(CustomPortal type) {
+    int width = getPortalWidth(type);
+    int height = getPortalHeight(type);
+    return iszAxis() ? new Vector(0, height, width) : new Vector(width, height, 0);
+  }
+
   /**
    * Build a portal
    *

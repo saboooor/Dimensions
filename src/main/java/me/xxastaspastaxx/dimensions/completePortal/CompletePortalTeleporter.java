@@ -26,6 +26,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.util.BoundingBox;
+import org.bukkit.util.Vector;
 
 /**
  * Utility class holding teleportation and location-finding logic for CompletePortal. This keeps
@@ -452,15 +453,8 @@ class CompletePortalTeleporter {
         DimensionsDebbuger.DEBUG.print("buildExitPortal var is false, skipping this time");
         return null;
       }
-      boolean zAxis = portal.portalGeometry.iszAxis();
-      byte width = portal.portalGeometry.getPortalWidth(portal.customPortal);
-      byte height = portal.portalGeometry.getPortalHeight(portal.customPortal);
-
-      DimensionsDebbuger.DEBUG.print(
-          "Exit portal info: zAxis: " + zAxis + ", width: " + width + ", height: " + height);
-
-      Location checkLocation =
-          getSafeLocation(portal, newLocation, zAxis, destinationWorld, height, width);
+      Vector span = portal.portalGeometry.getExitSpan(portal.customPortal);
+      Location checkLocation = getSafeLocation(portal, newLocation, span);
       DimensionsDebbuger.DEBUG.print("SafeLocation found: " + checkLocation);
       // An exhausted search must never authorize construction at an unchecked location.
       if (checkLocation == null) return null;
@@ -474,7 +468,13 @@ class CompletePortalTeleporter {
       PortalGeometry geom =
           PortalGeometry.getPortalGeometry(portal.customPortal)
               .getPortal(
-                  portal.customPortal, newLocation.clone().add(zAxis ? 0 : 1, 1, zAxis ? 1 : 0));
+                  portal.customPortal,
+                  newLocation
+                      .toBlockLocation()
+                      .add(
+                          span.getBlockX() == 0 ? 0 : 1,
+                          span.getBlockY() == 0 ? 0 : 1,
+                          span.getBlockZ() == 0 ? 0 : 1));
 
       DimensionsDebbuger.DEBUG.print(
           "Identify built structure: " + (geom == null ? "NOPE" : "Yep"));
@@ -512,13 +512,15 @@ class CompletePortalTeleporter {
   }
 
   private static Location getSafeLocation(
-      CompletePortal portal,
-      Location newLocation,
-      boolean zAxis,
-      World destinationWorld,
-      int height,
-      int width) {
-    if (width < 2 || height < 2) return null;
+      CompletePortal portal, Location newLocation, Vector span) {
+    World destinationWorld = newLocation.getWorld();
+    int sizeX = span.getBlockX();
+    int sizeZ = span.getBlockZ();
+    int height = span.getBlockY();
+    boolean horizontal = height == 0;
+    boolean zAxis = sizeX == 0;
+    int width = zAxis ? sizeZ : sizeX;
+    if (width < 2 || (horizontal ? sizeZ < 2 || sizeX < 2 : height < 2)) return null;
     Location supported = null;
     Location floating = null;
     Location checkLocation;
@@ -527,14 +529,17 @@ class CompletePortalTeleporter {
     int minWorldHeight =
         Math.max(destinationWorld.getMinHeight() + 1, destWorldConfig.getMinHeight());
     int maxWorldHeight =
-        Math.min(destinationWorld.getMaxHeight(), destWorldConfig.getMaxHeight()) - 1 - height;
+        Math.min(destinationWorld.getMaxHeight(), destWorldConfig.getMaxHeight())
+            - 1
+            - Math.max(1, height);
     if (minWorldHeight > maxWorldHeight) return null;
 
     var border = destinationWorld.getWorldBorder();
     int radius = Math.max(1, DimensionsSettings.safeSpotSearchRadius);
     var overlaps =
         Dimensions.getCompletePortalManager()
-            .createExitOverlapTest(destinationWorld, newLocation, radius + width + 1.0);
+            .createExitOverlapTest(
+                destinationWorld, newLocation, radius + Math.max(sizeX, sizeZ) + 1.0);
     BoundingBox candidateBox = new BoundingBox();
     Location corner = newLocation.clone();
 
@@ -542,7 +547,8 @@ class CompletePortalTeleporter {
       checkLocation = newLocation.clone();
 
       boolean isCenter =
-          DimensionsSettings.safeSpotSearchRadius <= 0
+          horizontal
+              || DimensionsSettings.safeSpotSearchRadius <= 0
               || !DimensionsSettings.safeSpotSearchAllY
               || m < radius - 1;
       int y = 0;
@@ -576,10 +582,10 @@ class CompletePortalTeleporter {
             int bz = checkLocation.getBlockZ();
             // The builder always uses the entrance axis. Include its two platform strips and
             // use whole block extents, even when the scaled destination is fractional.
-            int minX = zAxis ? bx - 1 : bx;
-            int minZ = zAxis ? bz : bz - 1;
-            int maxX = zAxis ? bx + 1 : bx + width;
-            int maxZ = zAxis ? bz + width : bz + 1;
+            int minX = sizeX == 0 ? bx - 1 : bx;
+            int minZ = sizeZ == 0 ? bz - 1 : bz;
+            int maxX = bx + Math.max(1, sizeX);
+            int maxZ = bz + Math.max(1, sizeZ);
             corner.setX(minX + 0.5);
             corner.setZ(minZ + 0.5);
             boolean inside = border.isInside(corner);
@@ -587,10 +593,18 @@ class CompletePortalTeleporter {
             corner.setZ(maxZ + 0.5);
             if (inside && border.isInside(corner)) {
               candidateBox.resize(
-                  bx, by, bz, (zAxis ? bx : maxX) + 1, by + height + 1, (zAxis ? maxZ : bz) + 1);
+                  bx,
+                  horizontal ? by - 1 : by,
+                  bz,
+                  bx + sizeX + 1,
+                  by + height + 1,
+                  bz + sizeZ + 1);
               if (!overlaps.test(candidateBox)) {
                 boolean original = m == 0 && y == 0;
-                var fit = checkExit(portal, checkLocation, zAxis, height, width, original);
+                var fit =
+                    horizontal
+                        ? checkHorizontalExit(portal, checkLocation, sizeX, sizeZ)
+                        : checkExit(portal, checkLocation, zAxis, height, width, original);
                 if (fit == Fit.LEVEL) return checkLocation;
                 if (fit == Fit.SUPPORTED && supported == null) supported = checkLocation.clone();
                 if (fit == Fit.FLOATING) floating = checkLocation.clone();
@@ -637,6 +651,28 @@ class CompletePortalTeleporter {
     FLOATING,
     SUPPORTED,
     LEVEL
+  }
+
+  private static Fit checkHorizontalExit(
+      CompletePortal portal, Location base, int width, int depth) {
+    Fit fit = Fit.LEVEL;
+    for (int dx = 0; dx <= width; dx++) {
+      for (int dz = 0; dz <= depth; dz++) {
+        Block block =
+            base.getWorld()
+                .getBlockAt(base.getBlockX() + dx, base.getBlockY(), base.getBlockZ() + dz);
+        boolean frame = dx == 0 || dx == width || dz == 0 || dz == depth;
+        if (!DimensionsUtils.isAir(block) && (!frame || !portal.customPortal.isPortalBlock(block)))
+          return Fit.BLOCKED;
+        if (!frame && !DimensionsUtils.isAir(block.getRelative(BlockFace.UP))) return Fit.BLOCKED;
+        Block floor = block.getRelative(BlockFace.DOWN);
+        if (!isSolid(floor)) {
+          if (!frame && !DimensionsUtils.isAir(floor)) return Fit.BLOCKED;
+          fit = Fit.SUPPORTED;
+        }
+      }
+    }
+    return fit;
   }
 
   private static Fit checkExit(

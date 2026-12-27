@@ -2,7 +2,6 @@ package me.xxastaspastaxx.dimensions.addons.horizontalportals;
 
 import java.util.ArrayList;
 import me.xxastaspastaxx.dimensions.Dimensions;
-import me.xxastaspastaxx.dimensions.DimensionsUtils;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPriority;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
@@ -12,21 +11,16 @@ import me.xxastaspastaxx.dimensions.completePortal.PortalEntitySolid;
 import me.xxastaspastaxx.dimensions.completePortal.PortalEntityText;
 import me.xxastaspastaxx.dimensions.completePortal.PortalGeometry;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
-import me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause;
 import me.xxastaspastaxx.dimensions.events.CustomPortalIgniteEvent;
 import me.xxastaspastaxx.dimensions.events.CustomPortalUseEvent;
-import me.xxastaspastaxx.dimensions.settings.DimensionsSettings;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.World;
-import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 
 public class DimensionsHorizontalPortals extends DimensionsAddon implements Listener {
@@ -98,164 +92,19 @@ public class DimensionsHorizontalPortals extends DimensionsAddon implements List
 
   @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
   public void postPortalUse(CustomPortalUseEvent e) {
-    if (e.getDestinationPortal() != null) return;
-    CompletePortal complete = e.getCompletePortal();
-    if (getOption(complete, "horizontalPortal") == null) return;
-    if (!(complete.getPortalGeometry() instanceof HorizontalPortalGeometry)) return;
-
-    CustomPortal customPortal = complete.getCustomPortal();
-
-    CompletePortal destination = null;
-
-    PortalGeometry portalGeometry = complete.getPortalGeometry();
-    byte width = portalGeometry.getPortalWidth();
-
-    Location newLocation = complete.getDestinationLocation(null, null);
-    World destinationWorld = newLocation.getWorld();
-    Location checkLocation = getSafeLocation(customPortal, newLocation, destinationWorld, width);
-    if (checkLocation != null) newLocation = checkLocation;
-
-    portalGeometry.buildPortal(newLocation, destinationWorld, customPortal);
-
-    PortalGeometry geom =
-        PortalGeometry.getPortalGeometry(customPortal)
-            .getPortal(customPortal, newLocation.add(1.5, 0, 1.5));
-    if (geom == null) return;
-    destination =
-        Dimensions.getCompletePortalManager()
-            .createNew(
-                new CompletePortal(customPortal, destinationWorld, geom),
-                null,
-                CustomPortalIgniteCause.EXIT_PORTAL,
-                null);
-    if (destination == null) return;
-
-    e.setDestinationPortal(destination);
-  }
-
-  private Location getSafeLocation(
-      CustomPortal customPortal, Location newLocation, World destinationWorld, int width) {
-    Location backupLocation = null;
-    Location checkLocation;
-
-    //		int minWorldHeight = (int)
-    // DimensionsSettings.get("Worlds."+destinationWorld.getName()+".MinHeight", 0);
-    //		int maxWorldHeight = (int)
-    // DimensionsSettings.get("Worlds."+destinationWorld.getName()+".MaxHeight",
-    // destinationWorld.getMaxHeight());
-
-    var border = destinationWorld.getWorldBorder();
-    int radius = DimensionsSettings.safeSpotSearchRadius;
-    var overlaps =
-        Dimensions.getCompletePortalManager()
-            .createExitOverlapTest(
-                destinationWorld, newLocation, radius + Math.abs((double) width));
-    BoundingBox candidateBox = new BoundingBox();
-
-    for (int m = 0; m < radius; m++) {
-      checkLocation = newLocation.clone();
-
-      int y = 0;
-      int yAdd = 1;
-      while (y != m + 1) {
-        checkLocation.setY(newLocation.getY() + y);
-
-        int dir = 0;
-
-        int x = 0;
-        int z = 0;
-        float travel = 1;
-        if (y != m && y != -m) {
-          travel = m * 2 - 0.5f;
-          x = -m + 1;
-          z = m;
-          dir = 1;
-        }
-        int travelCurr = (int) travel;
-        // 0 up
-        // 1 right
-        // 2 down
-        // 3 left
-        while (x != -m || z != m + 1) {
-
-          checkLocation.setZ(newLocation.getZ() + z);
-          checkLocation.setX(newLocation.getX() + x);
-
-          if (border.isInside(checkLocation)) {
-            candidateBox.resize(
-                checkLocation.getX(),
-                checkLocation.getY(),
-                checkLocation.getZ(),
-                checkLocation.getX() + width,
-                checkLocation.getY(),
-                checkLocation.getZ() + width);
-            if (!overlaps.test(candidateBox)) {
-              if (canBuildPortal(customPortal, checkLocation, destinationWorld, width, true))
-                return checkLocation;
-              if (backupLocation == null
-                  && canBuildPortal(customPortal, checkLocation, destinationWorld, width, false))
-                backupLocation = checkLocation.clone();
-            }
-          }
-
-          switch (dir) {
-            case 0:
-              z++;
-              break;
-            case 1:
-              x++;
-              break;
-            case 2:
-              z--;
-              break;
-            case 3:
-              x--;
-              break;
-            default:
-              break;
-          }
-          if (--travelCurr <= 0) {
-            travel += 0.5f;
-            travelCurr = (int) travel;
-            if (++dir == 4) dir = 0;
-            // continue;
-          }
-        }
-
-        y += yAdd;
-        if (yAdd > 0) yAdd = -(++yAdd);
-        else yAdd = Math.abs(--yAdd);
-      }
+    // Core travel builds after all handlers have run and the destination region is loaded.
+    // Preserve the synchronous event contract for other plugins dispatching their own use.
+    if (e.isManagedTeleport() || e.getDestinationPortal() != null) return;
+    var portal = e.getCompletePortal();
+    if (!(portal.getPortalGeometry() instanceof HorizontalPortalGeometry)
+        || !portal.getCustomPortal().canBuildExitPortal()) return;
+    if (!Bukkit.isOwnedByCurrentRegion(portal.getDestinationLocation(null, null))) {
+      e.setCancelled(true);
+      return;
     }
-
-    return backupLocation;
-  }
-
-  private boolean canBuildPortal(
-      CustomPortal customPortal,
-      Location checkLocation,
-      World destinationWorld,
-      int width,
-      boolean checkPlatform) {
-
-    double maxX = (checkLocation.getX() + width);
-    double maxZ = (checkLocation.getZ() + width);
-
-    for (double x = checkLocation.getX(); x <= maxX; x++) {
-      for (double z = checkLocation.getZ(); z <= maxZ; z++) {
-        Block block = new Location(destinationWorld, x, checkLocation.getY(), z).getBlock();
-        if (checkPlatform && !block.getRelative(BlockFace.DOWN).getType().isSolid())
-          return false; // check if has bottom
-
-        if ((x == checkLocation.getX() || x == maxX)
-            || ((z == checkLocation.getZ()) || z == maxZ)) {
-          if (!customPortal.isPortalBlock(block) && !DimensionsUtils.isAir(block)) return false;
-        } else {
-          if (!DimensionsUtils.isAir(block)) return false;
-        }
-      }
-    }
-    return true;
+    var destination = portal.getDestinationPortal(true, null, null);
+    if (destination == null) e.setCancelled(true);
+    else e.setDestinationPortal(destination);
   }
 
   @Override

@@ -66,6 +66,7 @@ class ExitPlacementTest {
     when(geometry.getCenter()).thenReturn(new Vector(200, 65, 200));
     when(geometry.getPortalWidth(type)).thenReturn((byte) 3);
     when(geometry.getPortalHeight(type)).thenReturn((byte) 4);
+    when(geometry.getExitSpan(type)).thenCallRealMethod();
     origin.portalGeometry = geometry;
     origin.setDestinationOverride(null, new Vector(0, 64, 0));
     PortalGeometry.setCustomGeometry(type, geometry);
@@ -162,5 +163,19 @@ class ExitPlacementTest {
             argThat(location -> location.getBlockZ() != 0 && location.getBlockY() == 64),
             eq(world),
             eq(type));
+  }
+
+  @Test
+  void horizontalExitChecksTheEntireRectangleAndFloor() {
+    doReturn(new Vector(3, 0, 6)).when(geometry).getExitSpan(type);
+    blocks.put(new Vector(1, 63, 5), mock(Material.class));
+    assertNoBuild();
+    blocks.clear();
+    blocks.put(new Vector(1, 65, 5), solid);
+    assertNoBuild();
+    blocks.clear();
+    origin.getDestinationPortal(true, null, world);
+    verify(geometry).buildPortal(any(), eq(world), eq(type));
+    verify(geometry).getPortal(type, new Location(world, 1, 64, 1));
   }
 }
