@@ -36,6 +36,7 @@ import Sparkles from 'lucide-icons-qwik/icons/Sparkles';
 import Library from 'lucide-icons-qwik/icons/Library';
 import Plus from 'lucide-icons-qwik/icons/Plus';
 import Layers from 'lucide-icons-qwik/icons/Layers';
+import Copy from 'lucide-icons-qwik/icons/Copy';
 import X from 'lucide-icons-qwik/icons/X';
 import Circle from 'lucide-icons-qwik/icons/Circle';
 import Check from 'lucide-icons-qwik/icons/Check';
@@ -66,6 +67,7 @@ import {
   PresetIconComponents,
 } from '~/routes/editor/lib/shapes';
 import { Presets } from '~/routes/editor/lib/presets';
+import { duplicateLayer, instantiateLayer } from './layers';
 import { Utils } from '~/routes/editor/lib/utils';
 import type { LayerData } from '~/routes/editor/lib/types';
 
@@ -461,7 +463,7 @@ export default component$(() => {
   const applyPreset = $((presetName: string) => {
     const def = Presets.definitions[presetName];
     if (def) {
-      store.particleLayers = JSON.parse(JSON.stringify(def.layers));
+      store.particleLayers = def.layers.map(instantiateLayer);
       store.particleFreq = def.frequency || 20;
       store.selectedParticleLayerId = store.particleLayers[0]?.id || null;
       store.showParticlePresetsModal = false;
@@ -878,43 +880,66 @@ export default component$(() => {
                         <div
                           key={layer.id}
                           class={[
-                            'lum-card group flex cursor-pointer items-center justify-between p-2.5 transition-all duration-150',
+                            'lum-card flex items-center gap-1.5 p-2.5 transition-all duration-150',
                             isSelected ? 'border-gray-600 text-white' : '',
                             !layer.enabled ? 'opacity-50' : '',
                           ]}
-                          onClick$={() =>
-                            (store.selectedParticleLayerId = layer.id || null)
-                          }
                         >
-                          <div class="flex min-w-0 flex-grow items-center gap-2">
-                            <button
-                              class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-gray-800 bg-gray-950 text-gray-400 transition-colors hover:border-gray-700 hover:text-gray-200"
-                              title={layer.enabled ? 'Hide' : 'Show'}
-                              onClick$={(e) => {
-                                e.stopPropagation();
-                                void toggleParticleLayer(layer.id || '');
-                              }}
-                            >
-                              {layer.enabled ? (
-                                <Eye size={14} />
-                              ) : (
-                                <EyeOff size={14} />
-                              )}
-                            </button>
-                            <span class="flex h-7 w-7 items-center justify-center rounded-lg border border-gray-800/60 bg-gray-950/60 text-gray-400">
-                              <ShapeIcon size={14} />
-                            </span>
-                            <span class="flex-grow truncate text-xs font-semibold text-gray-200">
+                          <button
+                            type="button"
+                            class="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-gray-800 bg-gray-950 text-gray-400 hover:border-gray-700 hover:text-gray-200"
+                            title={layer.enabled ? 'Hide' : 'Show'}
+                            aria-label={`${layer.enabled ? 'Hide' : 'Show'} ${layer.name}`}
+                            onClick$={() =>
+                              layer.id && toggleParticleLayer(layer.id)
+                            }
+                          >
+                            {layer.enabled ? (
+                              <Eye size={14} />
+                            ) : (
+                              <EyeOff size={14} />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+                            aria-pressed={isSelected}
+                            onClick$={() =>
+                              (store.selectedParticleLayerId = layer.id || null)
+                            }
+                          >
+                            <ShapeIcon
+                              class="shrink-0 text-gray-400"
+                              size={14}
+                            />
+                            <span class="truncate text-xs font-semibold text-gray-200">
                               {layer.name}
                             </span>
-                          </div>
+                          </button>
                           <button
-                            class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-red-900/40 bg-red-950/30 text-red-400 transition-colors hover:border-red-700/60 hover:bg-red-900/50 hover:text-red-300"
-                            title="Delete"
-                            onClick$={(e) => {
-                              e.stopPropagation();
-                              void deleteParticleLayer(layer.id || '');
+                            type="button"
+                            class="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-gray-800 bg-gray-950 text-gray-400 hover:border-gray-700 hover:text-gray-200"
+                            title="Duplicate layer"
+                            aria-label={`Duplicate ${layer.name}`}
+                            onClick$={() => {
+                              if (!layer.id) return;
+                              const id = duplicateLayer(
+                                store.particleLayers,
+                                layer.id
+                              );
+                              if (id) store.selectedParticleLayerId = id;
                             }}
+                          >
+                            <Copy size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            class="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-red-900/40 bg-red-950/30 text-red-400 transition-colors hover:border-red-700/60 hover:bg-red-900/50 hover:text-red-300"
+                            title="Delete"
+                            aria-label={`Delete ${layer.name}`}
+                            onClick$={() =>
+                              layer.id && deleteParticleLayer(layer.id)
+                            }
                           >
                             <Trash2 size={14} />
                           </button>
