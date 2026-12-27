@@ -6,7 +6,6 @@ import com.lauriethefish.betterportals.api.PortalDirection;
 import com.lauriethefish.betterportals.api.PortalPosition;
 import com.lauriethefish.betterportals.api.PortalPredicate;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -27,7 +26,6 @@ import me.xxastaspastaxx.dimensions.events.CustomPortalUseEvent;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -42,7 +40,12 @@ public class DimensionsBetterPortals extends DimensionsAddon implements Listener
 
   private BetterPortalsAPI bpAPI;
 
-  HashMap<CompletePortal, ScheduledTask> tasks = new HashMap<CompletePortal, ScheduledTask>();
+  private static final class PendingExit {
+    volatile ScheduledTask task;
+    volatile boolean running;
+  }
+
+  private final Map<CompletePortal, PendingExit> tasks = new ConcurrentHashMap<>();
 
   private final Map<CompletePortal, UUID> views = new ConcurrentHashMap<>();
   private TravelPredicate predicate;
@@ -101,8 +104,8 @@ public class DimensionsBetterPortals extends DimensionsAddon implements Listener
     Object temp = getOption(complete, "betterPortal");
     if (temp == null) return;
 
-    ScheduledTask task = tasks.get(complete);
-    if ((task != null && task.getExecutionState() == ScheduledTask.ExecutionState.RUNNING)
+    PendingExit pending = tasks.get(complete);
+    if ((pending != null && pending.running)
         || (e.isManagedTeleport() && views.containsKey(complete))) e.setCancelled(true);
   }
 
@@ -129,31 +132,50 @@ public class DimensionsBetterPortals extends DimensionsAddon implements Listener
 
     if (e.getCause() == CustomPortalIgniteCause.LOAD_PORTAL) return;
 
-    Entity entity = e.getEntity();
-
-    tasks.put(
-        complete,
-        DimensionsScheduler.run(
-            pl,
-            entity.getLocation(),
-            new Runnable() {
-
-              @Override
-              public void run() {
-                if (entity instanceof Player player) {
-                  player.sendActionBar(Component.text("Creating exit portal...."));
+    if (!complete.getCustomPortal().canBuildExitPortal()) return;
+    var target = complete.getDestinationLocation(null, null);
+    var owner = Dimensions.getCompletePortalManager();
+    var pending = new PendingExit();
+    if (tasks.putIfAbsent(complete, pending) != null) return;
+    try {
+      if (e.getEntity() instanceof Player player && Bukkit.isOwnedByCurrentRegion(player))
+        player.sendActionBar(Component.text("Creating exit portal..."));
+      pending.task =
+          DimensionsScheduler.run(
+              pl,
+              target,
+              () -> {
+                pending.running = true;
+                try {
+                  // Ignition can have no entity. A later listener can also cancel or replace the
+                  // portal.
+                  if (tasks.get(complete) != pending
+                      || owner != Dimensions.getCompletePortalManager()
+                      || owner.getCompletePortal(complete.getCenter(), false, false) != complete
+                      || !Bukkit.isOwnedByCurrentRegion(
+                          complete.getDestinationLocation(null, null))) return;
+                  CompletePortal exit = complete.getDestinationPortal(true, null, null);
+                  if (exit != null
+                      && tasks.get(complete) == pending
+                      && !views.containsKey(complete)) {
+                    link(complete, exit, false);
+                  }
+                } finally {
+                  tasks.remove(complete, pending);
                 }
+              });
+      if (pending.task == null) tasks.remove(complete, pending);
+      else if (tasks.get(complete) != pending && !pending.running)
+        DimensionsScheduler.cancel(pending.task);
+    } catch (RuntimeException failure) {
+      tasks.remove(complete, pending);
+      throw failure;
+    }
+  }
 
-                CompletePortal tpPortal = complete.getDestinationPortal(true, null, null);
-
-                if (tpPortal == null) return;
-
-                if (tpPortal.getLinkedPortal() == null
-                    || tpPortal.getLinkedPortal().equals(complete)) {
-                  link(complete, tpPortal, false);
-                }
-              }
-            }));
+  private void cancelExit(CompletePortal portal) {
+    PendingExit pending = tasks.remove(portal);
+    if (pending != null) DimensionsScheduler.cancel(pending.task);
   }
 
   @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
@@ -279,8 +301,8 @@ public class DimensionsBetterPortals extends DimensionsAddon implements Listener
     Object temp = getOption(complete, "betterPortal");
     if (temp == null) return;
 
-    if (tasks.containsKey(complete)
-        && tasks.get(complete).getExecutionState() == ScheduledTask.ExecutionState.RUNNING) {
+    PendingExit pending = tasks.get(complete);
+    if (pending != null && pending.running) {
       e.setCancelled(true);
       return;
     }
@@ -291,12 +313,14 @@ public class DimensionsBetterPortals extends DimensionsAddon implements Listener
 
   @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
   public void postDestroyPortal(CustomPortalBreakEvent e) {
+    cancelExit(e.getCompletePortal());
     removeViews(e.getCompletePortal(), false);
   }
 
   @Override
   public void onDisable() {
     if (predicate != null) predicate.active = false;
+    tasks.keySet().forEach(this::cancelExit);
     for (CompletePortal portal : views.keySet()) clearView(portal, false);
   }
 

@@ -7,10 +7,12 @@ import com.lauriethefish.betterportals.api.BetterPortal;
 import com.lauriethefish.betterportals.api.BetterPortalsAPI;
 import com.lauriethefish.betterportals.api.PortalPosition;
 import com.lauriethefish.betterportals.api.PortalPredicate;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import me.xxastaspastaxx.dimensions.Dimensions;
+import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.commands.DimensionsCommandManager;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortalManager;
@@ -18,7 +20,9 @@ import me.xxastaspastaxx.dimensions.completePortal.PortalEntity;
 import me.xxastaspastaxx.dimensions.completePortal.PortalGeometry;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
+import me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause;
 import me.xxastaspastaxx.dimensions.events.CustomPortalBreakEvent;
+import me.xxastaspastaxx.dimensions.events.CustomPortalIgniteEvent;
 import me.xxastaspastaxx.dimensions.events.CustomPortalUseEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -150,5 +154,46 @@ class BetterViewsTest {
     addon.onDisable();
     assertTrue(predicate.test(forward, player));
     verify(events).callEvent(any(CustomPortalUseEvent.class));
+  }
+
+  @Test
+  void nonPlayerIgnitionBuildsOnceOnTheDestinationAndReleasesTheSlot() {
+    var manager = mock(CompletePortalManager.class);
+    dimensions.when(Dimensions::getCompletePortalManager).thenReturn(manager);
+    var source = first.getCenter();
+    var target = second.getCenter();
+    when(manager.getCompletePortal(source, false, false)).thenReturn(first);
+    when(type.canBuildExitPortal()).thenReturn(true);
+    when(first.getDestinationLocation(null, null)).thenReturn(target);
+    var event = new CustomPortalIgniteEvent(first, CustomPortalIgniteCause.PLUGIN, null, null);
+    var jobs = new ArrayList<Runnable>();
+    var scheduled = mock(ScheduledTask.class);
+    try (var scheduler = mockStatic(DimensionsScheduler.class)) {
+      scheduler
+          .when(() -> DimensionsScheduler.run(any(), eq(target), any()))
+          .thenAnswer(
+              i -> {
+                jobs.add(i.getArgument(2));
+                return scheduled;
+              });
+      addon.postIgnitePortal(event);
+      addon.postIgnitePortal(event);
+      assertEquals(1, jobs.size());
+      jobs.getFirst().run();
+      verify(first).getDestinationPortal(true, null, null);
+      addon.postIgnitePortal(event);
+      assertEquals(2, jobs.size());
+      addon.onDisable();
+      scheduler.verify(() -> DimensionsScheduler.cancel(scheduled));
+      jobs.getLast().run();
+      verify(first).getDestinationPortal(true, null, null);
+    }
+  }
+
+  @Test
+  void noExitModeNeverStartsASeparateBuild() {
+    var event = new CustomPortalIgniteEvent(first, CustomPortalIgniteCause.EVENT, null, null);
+    addon.postIgnitePortal(event);
+    verify(first, never()).getDestinationLocation(any(), any());
   }
 }
