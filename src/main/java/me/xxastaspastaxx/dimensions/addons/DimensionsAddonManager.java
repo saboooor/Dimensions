@@ -5,21 +5,27 @@ import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.Map;
 import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
+import java.util.Set;
 import java.util.logging.Level;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsDebbuger;
+import me.xxastaspastaxx.dimensions.commands.DimensionsCommand;
 import me.xxastaspastaxx.dimensions.settings.Oogabooga;
 import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
 
 /** Loads and enables all the Dimensions addons */
 public class DimensionsAddonManager {
 
   private final Dimensions pl;
   private final ArrayList<DimensionsAddon> loadedAddons = new ArrayList<>();
+  private final Map<DimensionsAddon, Registrations> active = new IdentityHashMap<>();
 
   /**
    * Constructor of the Addon manager. Creates the directory containing the addons and loads all the
@@ -99,39 +105,60 @@ public class DimensionsAddonManager {
     }
   }
 
-  /** Enable all the addons */
-  public void enableAddons() {
-    for (DimensionsAddon addon : loadedAddons) {
-      DimensionsDebbuger.MEDIUM.print(
-          "Enabling addon: " + addon.getName() + " v" + addon.getVersion());
-      addon.onEnable(pl);
+  // Bukkit registers every addon under the same plugin. Track the actual listener and command
+  // instances installed during each enable, including helper objects created by an addon.
+  private record Registrations(Set<Listener> listeners, Set<DimensionsCommand> commands) {
+    static Registrations capture(Dimensions plugin) {
+      Set<Listener> listeners = Collections.newSetFromMap(new IdentityHashMap<>());
+      for (var registration : HandlerList.getRegisteredListeners(plugin)) {
+        listeners.add(registration.getListener());
+      }
+      Set<DimensionsCommand> commands = Collections.newSetFromMap(new IdentityHashMap<>());
+      var manager = Dimensions.getCommandManager();
+      if (manager != null) {
+        commands.addAll(manager.getCommands());
+        commands.addAll(manager.getAdminCommands());
+      }
+      return new Registrations(listeners, commands);
+    }
+
+    void exclude(Registrations previous) {
+      listeners.removeAll(previous.listeners);
+      commands.removeAll(previous.commands);
+    }
+
+    void unregister() {
+      listeners.forEach(HandlerList::unregisterAll);
+      var manager = Dimensions.getCommandManager();
+      if (manager != null) commands.forEach(manager::unregisterCommand);
     }
   }
 
-  /*public DimensionsAddon downloadAndExportAddon(String jarName, String updateJarURL) {
+  /** Enable all the addons */
+  public void enableAddons() {
+    for (var iter = loadedAddons.iterator(); iter.hasNext(); ) {
+      DimensionsAddon addon = iter.next();
+      if (active.containsKey(addon)) continue;
+      var previous = Registrations.capture(pl);
+      boolean enabled = false;
       try {
-      	URLConnection urlConn = URI.create(updateJarURL).toURL().openConnection();
-      	urlConn.addRequestProperty("User-Agent", "Mozilla/4.0 (compatible; MSIE 6.0; Windows NT 5.1)");
-
-      	File file = new File(ADDONS_PATH+jarName);
-
-      	if (file.exists()) {
-      		FileOutputStream fos = new FileOutputStream(file);
-  	    	fos.flush();
-  	    	fos.write(urlConn.getInputStream().readAllBytes());
-  	    	fos.close();
-      	} else {
-      		Files.copy(urlConn.getInputStream(), Paths.get(ADDONS_PATH+jarName), StandardCopyOption.REPLACE_EXISTING);
-      	}
-  	} catch (IOException e) {
-  		e.printStackTrace();
-  		return null;
-  	}
-
-      return null;
-  	//return loader.load(new File(ADDONS_PATH+jarName), DimensionsAddon.class, urls);
-
-  }*/
+        DimensionsDebbuger.MEDIUM.print(
+            "Enabling addon: " + addon.getName() + " v" + addon.getVersion());
+        addon.onEnable(pl);
+        enabled = true;
+      } catch (RuntimeException | LinkageError | ServiceConfigurationError error) {
+        pl.getLogger()
+            .log(Level.WARNING, "Could not enable addon " + addon.getClass().getName(), error);
+      }
+      var installed = Registrations.capture(pl);
+      installed.exclude(previous);
+      active.put(addon, installed);
+      if (!enabled) {
+        disable(addon);
+        iter.remove();
+      }
+    }
+  }
 
   /**
    * Get the instance of the addon from the addon's name if loaded
@@ -157,67 +184,33 @@ public class DimensionsAddonManager {
 
   /** Disable all the addons */
   public void onDisable() {
-    for (DimensionsAddon addon : loadedAddons) {
-      addon.onDisable();
-    }
-
-    DimensionsAddon.resetOptions();
+    unloadAll();
   }
 
-  /** Disable all addons and cancel their running tasks */
+  /** Release all registrations, keeping the providers available for the next reload. */
   public void unloadAll() {
-
-    for (DimensionsAddon addon : loadedAddons) {
-      unload(addon);
-    }
-
+    for (DimensionsAddon addon : new ArrayList<>(loadedAddons)) disable(addon);
     DimensionsAddon.resetOptions();
   }
 
-  ArrayList<String> dontUnload =
-      new ArrayList<String>(
-          Arrays.asList(
-              new String[] {
-                "me.xxastaspastaxx.dimensions.listener.PortalListener",
-                "me.xxastaspastaxx.dimensions.commands.AddonCommand"
-              }));
-
-  /**
-   * Unload the given addon
-   *
-   * @param plugin the addon to unload
-   * @return true
-   */
-  public boolean unload(DimensionsAddon plugin) {
-    plugin.onDisable();
-
-    HandlerList.getRegisteredListeners(pl).stream()
-        .filter(r -> !dontUnload.contains(r.getListener().getClass().getName()))
-        .forEach(r -> HandlerList.unregisterAll(r.getListener()));
-    //
-    //		for (RegisteredListener r : HandlerList.getRegisteredListeners(pl)) {
-    //			String s = r.getListener().getClass().getName();
-    //			if (dontUnload.contains(s)) continue;
-    //
-    //			HandlerList.unregisterAll(r.getListener());
-    //		}
-    //
-    return true;
+  /** Unload one addon without unregistering core listeners or other addons. */
+  public boolean unload(DimensionsAddon addon) {
+    if (!loadedAddons.remove(addon)) return false;
+    return disable(addon);
   }
 
-  /*public boolean update(DimensionsAddon addon) {
-  	try {
-  		if (!addon.needsUpdate()) return false;
-  		DimensionsDebbuger.debug("Found new version for "+addon.getName()+". Updating addon...", DimensionsDebbuger.MEDIUM);
-
-  		addon = downloadAndExportAddon(jarFiles.get(addon).getName(), addon.getUpdateJarURL());
-  		DimensionsDebbuger.debug("Update complete for "+addon.getName()+".", DimensionsDebbuger.MEDIUM);
-  	} catch (Exception e) {
-  		DimensionsDebbuger.debug("Could not update", DimensionsDebbuger.MEDIUM);
-  		e.printStackTrace();
-  		return false;
-  	}
-
-  	return true;
-  }*/
+  private boolean disable(DimensionsAddon addon) {
+    Registrations registrations = active.remove(addon);
+    if (registrations == null) return false;
+    try {
+      addon.onDisable();
+      return true;
+    } catch (RuntimeException | LinkageError | ServiceConfigurationError error) {
+      pl.getLogger()
+          .log(Level.WARNING, "Could not disable addon " + addon.getClass().getName(), error);
+      return false;
+    } finally {
+      registrations.unregister();
+    }
+  }
 }
