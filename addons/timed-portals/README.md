@@ -17,5 +17,15 @@ Add the following to your portal's configuration file:
 ```yaml
 Addon:
   TimedPortals:
-    DestroyAfter: 200    # Time in ticks before the portal closes (20 ticks = 1 second)
+    DestroyAfterMillis: 10000
+    Action: Close
+    Effects:
+      - '9000->timer1'
 ```
+
+This closes the portal after ten seconds and plays the optional `timer1` particle pack
+after nine seconds. Omit `Effects` if you only need a timer.
+
+The original `DestroyAfter: 200` example also works and uses server ticks.
+When both are set, `DestroyAfterMillis` takes precedence. A value of zero disables
+the timer. Positive delays shorter than one tick run on the next tick.

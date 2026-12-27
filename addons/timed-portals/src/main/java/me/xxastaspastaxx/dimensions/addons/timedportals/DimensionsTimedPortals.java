@@ -25,8 +25,7 @@ public class DimensionsTimedPortals extends DimensionsAddon implements Listener 
 
   private Plugin pl;
 
-  private HashMap<CompletePortal, ArrayList<ScheduledTask>> threads =
-      new HashMap<CompletePortal, ArrayList<ScheduledTask>>();
+  private final HashMap<CompletePortal, List<ScheduledTask>> threads = new HashMap<>();
 
   public DimensionsTimedPortals() {
     super(
@@ -44,72 +43,79 @@ public class DimensionsTimedPortals extends DimensionsAddon implements Listener 
   }
 
   @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
-  public void postPortalIgnite(CustomPortalIgniteEvent e) {
-
+  public synchronized void postPortalIgnite(CustomPortalIgniteEvent e) {
     CompletePortal complete = e.getCompletePortal();
+    stop(complete);
+    if (!(getOption(complete, "timedPortalsDestroyAfter") instanceof Number delay)
+        || delay.longValue() <= 0) return;
 
-    Object destroyAfter = getOption(complete, "timedPortalsDestroyAfter");
-    if (destroyAfter == null) return;
-
-    if (threads.containsKey(complete)) {
-      for (ScheduledTask task : threads.remove(complete)) {
-        task.cancel();
+    List<ScheduledTask> countdown = new ArrayList<>();
+    threads.put(complete, countdown);
+    try {
+      if (getOption(complete, "timedPortalsEffects") instanceof List<?> effects) {
+        for (Object value : effects) {
+          if (!(value instanceof String effect)) continue;
+          String[] parts = effect.split("->", 2);
+          if (parts.length != 2 || parts[1].isBlank()) continue;
+          long millis;
+          try {
+            millis = Long.parseLong(parts[0].trim());
+          } catch (NumberFormatException ignored) {
+            continue;
+          }
+          if (millis < 0 || millis > delay.longValue()) continue;
+          String pack = parts[1].trim();
+          countdown.add(
+              DimensionsScheduler.runDelayed(
+                  pl,
+                  complete.getCenter(),
+                  () -> {
+                    if (isCurrent(complete, countdown)) ParticlePack.get(pack).begin(complete);
+                  },
+                  ticks(millis)));
+        }
       }
+      countdown.add(
+          DimensionsScheduler.runDelayed(
+              pl,
+              complete.getCenter(),
+              () -> {
+                if (isCurrent(complete, countdown))
+                  destroy(complete, (String) getOption(complete, "timedPortalsAction"));
+              },
+              ticks(delay.longValue())));
+    } catch (RuntimeException error) {
+      stop(complete);
+      throw error;
     }
+  }
 
-    ArrayList<ScheduledTask> ids = new ArrayList<ScheduledTask>();
+  private static long ticks(long millis) {
+    return Math.max(1, millis / 50);
+  }
 
-    @SuppressWarnings("unchecked")
-    List<String> effects = (List<String>) getOption(complete, "timedPortalsEffects");
-    if (!effects.isEmpty()) {
-      for (String effect : effects) {
-        String[] spl = effect.split("->");
-        ids.add(
-            DimensionsScheduler.runDelayed(
-                pl,
-                complete.getCenter(),
-                new Runnable() {
+  private synchronized boolean isCurrent(CompletePortal portal, List<ScheduledTask> countdown) {
+    return threads.get(portal) == countdown;
+  }
 
-                  @Override
-                  public void run() {
-                    ParticlePack.get(spl[1]).begin(complete);
-                  }
-                },
-                (Integer.parseInt(spl[0])) / 50));
-      }
-    }
-
-    ids.add(
-        DimensionsScheduler.runDelayed(
-            pl,
-            complete.getCenter(),
-            new Runnable() {
-
-              @Override
-              public void run() {
-
-                destroy(complete, (String) getOption(complete, "timedPortalsAction"));
-              }
-            },
-            ((int) destroyAfter) / 50));
-
-    threads.put(complete, ids);
+  private synchronized void stop(CompletePortal portal) {
+    var tasks = threads.remove(portal);
+    if (tasks != null) tasks.forEach(ScheduledTask::cancel);
   }
 
   @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
   public void postPortalDestroy(CustomPortalBreakEvent e) {
+    stop(e.getCompletePortal());
+  }
 
-    CompletePortal complete = e.getCompletePortal();
-
-    if (threads.containsKey(complete)) {
-      for (ScheduledTask task : threads.remove(complete)) {
-        task.cancel();
-      }
-    }
+  @Override
+  public synchronized void onDisable() {
+    threads.values().forEach(tasks -> tasks.forEach(ScheduledTask::cancel));
+    threads.clear();
   }
 
   public void destroy(CompletePortal completePortal, String action) {
-    threads.remove(completePortal);
+    stop(completePortal);
 
     PortalExpiry.expire(
         completePortal,
@@ -121,10 +127,16 @@ public class DimensionsTimedPortals extends DimensionsAddon implements Listener 
   @Override
   public void registerPortal(YamlConfiguration portalConfig, CustomPortal portal) {
 
-    int uses = portalConfig.getInt("Addon.TimedPortals.DestroyAfterMillis", 0);
-    if (uses == 0) return;
+    int millis =
+        portalConfig.contains("Addon.TimedPortals.DestroyAfterMillis")
+            ? portalConfig.getInt("Addon.TimedPortals.DestroyAfterMillis")
+            : Math.clamp(
+                portalConfig.getInt("Addon.TimedPortals.DestroyAfter", 0) * 50L,
+                0,
+                Integer.MAX_VALUE);
+    if (millis <= 0) return;
 
-    setOption(portal, "timedPortalsDestroyAfter", uses);
+    setOption(portal, "timedPortalsDestroyAfter", millis);
     setOption(
         portal, "timedPortalsAction", portalConfig.getString("Addon.TimedPortals.Action", "Close"));
     setOption(
