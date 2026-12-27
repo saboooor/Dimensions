@@ -462,7 +462,9 @@ class CompletePortalTeleporter {
       Location checkLocation =
           getSafeLocation(portal, newLocation, zAxis, destinationWorld, height, width);
       DimensionsDebbuger.DEBUG.print("SafeLocation found: " + checkLocation);
-      if (checkLocation != null) newLocation = checkLocation;
+      // An exhausted search must never authorize construction at an unchecked location.
+      if (checkLocation == null) return null;
+      newLocation = checkLocation;
       DimensionsDebbuger.DEBUG.print("Final location: " + newLocation);
 
       DimensionsDebbuger.DEBUG.print("Attempting to build portal...");
@@ -471,7 +473,8 @@ class CompletePortalTeleporter {
 
       PortalGeometry geom =
           PortalGeometry.getPortalGeometry(portal.customPortal)
-              .getPortal(portal.customPortal, newLocation.add(zAxis ? 0 : 1, 1, zAxis ? 1 : 0));
+              .getPortal(
+                  portal.customPortal, newLocation.clone().add(zAxis ? 0 : 1, 1, zAxis ? 1 : 0));
 
       DimensionsDebbuger.DEBUG.print(
           "Identify built structure: " + (geom == null ? "NOPE" : "Yep"));
@@ -515,32 +518,40 @@ class CompletePortalTeleporter {
       World destinationWorld,
       int height,
       int width) {
-    Location backupLocation = null;
-    Location backupLocation2 = null;
+    if (width < 2 || height < 2) return null;
+    Location supported = null;
+    Location floating = null;
     Location checkLocation;
 
     WorldConfiguration destWorldConfig = DimensionsSettings.getWorldConfiguration(destinationWorld);
-    int maxWorldHeight = destWorldConfig.getMaxHeight() - height;
+    int minWorldHeight =
+        Math.max(destinationWorld.getMinHeight() + 1, destWorldConfig.getMinHeight());
+    int maxWorldHeight =
+        Math.min(destinationWorld.getMaxHeight(), destWorldConfig.getMaxHeight()) - 1 - height;
+    if (minWorldHeight > maxWorldHeight) return null;
 
     var border = destinationWorld.getWorldBorder();
-    int radius = DimensionsSettings.safeSpotSearchRadius;
+    int radius = Math.max(1, DimensionsSettings.safeSpotSearchRadius);
     var overlaps =
         Dimensions.getCompletePortalManager()
-            .createExitOverlapTest(
-                destinationWorld, newLocation, radius + Math.abs((double) width));
+            .createExitOverlapTest(destinationWorld, newLocation, radius + width + 1.0);
     BoundingBox candidateBox = new BoundingBox();
+    Location corner = newLocation.clone();
 
     for (int m = 0; m < radius; m++) {
       checkLocation = newLocation.clone();
 
-      boolean isCenter = !DimensionsSettings.safeSpotSearchAllY || m < radius - 1;
+      boolean isCenter =
+          DimensionsSettings.safeSpotSearchRadius <= 0
+              || !DimensionsSettings.safeSpotSearchAllY
+              || m < radius - 1;
       int y = 0;
       int yAdd = 1;
       boolean step1 = true;
       while ((isCenter && y != m + 1) || !isCenter) {
         checkLocation.setY(newLocation.getY() + y);
-        if (checkLocation.getY() >= destWorldConfig.getMinHeight()
-            && checkLocation.getY() <= maxWorldHeight) {
+        if (checkLocation.getBlockY() >= minWorldHeight
+            && checkLocation.getBlockY() <= maxWorldHeight) {
           step1 = true;
 
           int dir = 0;
@@ -560,26 +571,29 @@ class CompletePortalTeleporter {
             checkLocation.setZ(newLocation.getZ() + z);
             checkLocation.setX(newLocation.getX() + x);
 
-            if (border.isInside(checkLocation)) {
+            int bx = checkLocation.getBlockX();
+            int by = checkLocation.getBlockY();
+            int bz = checkLocation.getBlockZ();
+            // The builder always uses the entrance axis. Include its two platform strips and
+            // use whole block extents, even when the scaled destination is fractional.
+            int minX = zAxis ? bx - 1 : bx;
+            int minZ = zAxis ? bz : bz - 1;
+            int maxX = zAxis ? bx + 1 : bx + width;
+            int maxZ = zAxis ? bz + width : bz + 1;
+            corner.setX(minX + 0.5);
+            corner.setZ(minZ + 0.5);
+            boolean inside = border.isInside(corner);
+            corner.setX(maxX + 0.5);
+            corner.setZ(maxZ + 0.5);
+            if (inside && border.isInside(corner)) {
               candidateBox.resize(
-                  checkLocation.getX(),
-                  checkLocation.getY(),
-                  checkLocation.getZ(),
-                  zAxis ? checkLocation.getX() : checkLocation.getX() + width,
-                  checkLocation.getY() + height,
-                  zAxis ? checkLocation.getZ() + width : checkLocation.getZ());
+                  bx, by, bz, (zAxis ? bx : maxX) + 1, by + height + 1, (zAxis ? maxZ : bz) + 1);
               if (!overlaps.test(candidateBox)) {
-                if (canBuildPortal(
-                    portal, checkLocation, zAxis, destinationWorld, height, width, true))
-                  return checkLocation;
-                if (backupLocation == null
-                    && canBuildPortal(
-                        portal, checkLocation, !zAxis, destinationWorld, height, width, true))
-                  backupLocation = checkLocation.clone();
-                if (backupLocation2 == null
-                    && canBuildPortal(
-                        portal, checkLocation, zAxis, destinationWorld, height, width, false))
-                  backupLocation2 = checkLocation.clone();
+                boolean original = m == 0 && y == 0;
+                var fit = checkExit(portal, checkLocation, zAxis, height, width, original);
+                if (fit == Fit.LEVEL) return checkLocation;
+                if (fit == Fit.SUPPORTED && supported == null) supported = checkLocation.clone();
+                if (fit == Fit.FLOATING) floating = checkLocation.clone();
               }
             }
 
@@ -615,58 +629,61 @@ class CompletePortalTeleporter {
       }
     }
 
-    return backupLocation != null ? backupLocation : backupLocation2;
+    return supported != null ? supported : floating;
   }
 
-  private static boolean canBuildPortal(
+  private enum Fit {
+    BLOCKED,
+    FLOATING,
+    SUPPORTED,
+    LEVEL
+  }
+
+  private static Fit checkExit(
       CompletePortal portal,
-      Location checkLocation,
+      Location base,
       boolean zAxis,
-      World destinationWorld,
       int height,
       int width,
-      boolean checkPlatform) {
+      boolean allowFloating) {
+    Fit fit = Fit.LEVEL;
+    var world = base.getWorld();
+    var left = zAxis ? BlockFace.WEST : BlockFace.NORTH;
+    var right = left.getOppositeFace();
+    for (int side = 0; side <= width; side++) {
+      int x = base.getBlockX() + (zAxis ? 0 : side);
+      int z = base.getBlockZ() + (zAxis ? side : 0);
+      Block bottom = world.getBlockAt(x, base.getBlockY(), z);
+      Block below = bottom.getRelative(BlockFace.DOWN);
+      boolean supported = isSolid(below);
+      if (!supported) {
+        // A clear target in a void world may still use the builder's floating platform.
+        if (!allowFloating) return Fit.BLOCKED;
+        fit = Fit.FLOATING;
+      } else if (fit == Fit.LEVEL
+          && (!isSolid(below.getRelative(left)) || !isSolid(below.getRelative(right)))) {
+        fit = Fit.SUPPORTED;
+      }
 
-    double maxY = (checkLocation.getY() + height);
-    double maxSide = ((zAxis ? checkLocation.getZ() : checkLocation.getX()) + width);
-
-    for (double y = checkLocation.getY(); y <= maxY; y++) {
-      for (double side = (zAxis ? checkLocation.getZ() : checkLocation.getX());
-          side <= maxSide;
-          side++) {
-        Block block =
-            new Location(
-                    destinationWorld,
-                    zAxis ? checkLocation.getX() : side,
-                    y,
-                    !zAxis ? checkLocation.getZ() : side)
-                .getBlock();
-        if (y == checkLocation.getY() && !block.getRelative(BlockFace.DOWN).getType().isSolid())
-          return false; // check if has bottom
-
-        if (checkPlatform
-            && y == checkLocation.getY()
-            && (!block
-                    .getRelative(BlockFace.DOWN)
-                    .getRelative(zAxis ? BlockFace.WEST : BlockFace.SOUTH)
-                    .getType()
-                    .isSolid()
-                || !block
-                    .getRelative(BlockFace.DOWN)
-                    .getRelative(zAxis ? BlockFace.EAST : BlockFace.NORTH)
-                    .getType()
-                    .isSolid())) return false;
-
-        if ((y == checkLocation.getY() || y == maxY)
-            || ((side == (zAxis ? checkLocation.getZ() : checkLocation.getX()))
-                || side == maxSide)) {
-          if (!portal.customPortal.isPortalBlock(block) && !DimensionsUtils.isAir(block))
-            return false;
-        } else {
-          if (!DimensionsUtils.isAir(block)) return false;
-        }
+      if ((side > 0 && side < width) || !supported) {
+        if (!safePlatform(bottom.getRelative(left), supported)
+            || !safePlatform(bottom.getRelative(right), supported)) return Fit.BLOCKED;
+      }
+      for (int dy = 0; dy <= height; dy++) {
+        Block block = dy == 0 ? bottom : world.getBlockAt(x, base.getBlockY() + dy, z);
+        if (DimensionsUtils.isAir(block)) continue;
+        boolean frame = dy == 0 || dy == height || side == 0 || side == width;
+        if (!frame || !portal.customPortal.isPortalBlock(block)) return Fit.BLOCKED;
       }
     }
-    return true;
+    return fit;
+  }
+
+  private static boolean safePlatform(Block block, boolean supported) {
+    return DimensionsUtils.isAir(block) || (supported && block.getType().isSolid());
+  }
+
+  private static boolean isSolid(Block block) {
+    return !DimensionsUtils.isAir(block) && block.getType().isSolid();
   }
 }

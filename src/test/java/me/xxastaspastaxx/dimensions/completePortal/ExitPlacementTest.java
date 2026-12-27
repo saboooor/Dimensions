@@ -1,0 +1,166 @@
+package me.xxastaspastaxx.dimensions.completePortal;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import java.util.HashMap;
+import java.util.Map;
+import me.xxastaspastaxx.dimensions.Dimensions;
+import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
+import me.xxastaspastaxx.dimensions.settings.DimensionsSettings;
+import me.xxastaspastaxx.dimensions.settings.WorldConfiguration;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.WorldBorder;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.util.Vector;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+
+class ExitPlacementTest {
+  private final World world = mock(World.class);
+  private final WorldBorder border = mock(WorldBorder.class);
+  private final CustomPortal type = mock(CustomPortal.class);
+  private final PortalGeometry geometry = mock(PortalGeometry.class);
+  private final CompletePortal origin = new CompletePortal(type, world, null);
+  private final CompletePortalManager manager = mock(CompletePortalManager.class);
+  private final Map<Vector, Material> blocks = new HashMap<>();
+  private final Material solid = mock(Material.class);
+  private final int radius = DimensionsSettings.safeSpotSearchRadius;
+  private final boolean allY = DimensionsSettings.safeSpotSearchAllY;
+  private MockedStatic<Bukkit> bukkit;
+  private MockedStatic<Dimensions> dimensions;
+  private MockedStatic<DimensionsSettings> settings;
+  private boolean supported = true;
+
+  @BeforeEach
+  void setUp() {
+    bukkit = mockStatic(Bukkit.class);
+    dimensions = mockStatic(Dimensions.class);
+    settings = mockStatic(DimensionsSettings.class);
+    dimensions.when(Dimensions::getCompletePortalManager).thenReturn(manager);
+    settings
+        .when(() -> DimensionsSettings.getWorldConfiguration(world))
+        .thenReturn(new WorldConfiguration(-64, 320, 200));
+    DimensionsSettings.safeSpotSearchRadius = 1;
+    DimensionsSettings.safeSpotSearchAllY = false;
+    when(world.getMinHeight()).thenReturn(-64);
+    when(world.getMaxHeight()).thenReturn(320);
+    when(world.getWorldBorder()).thenReturn(border);
+    when(border.isInside(any())).thenReturn(true);
+    when(manager.createExitOverlapTest(eq(world), any(), anyDouble())).thenReturn(box -> false);
+    when(solid.isSolid()).thenReturn(true);
+    when(world.getBlockAt(any(Location.class)))
+        .thenAnswer(
+            call -> {
+              Location location = call.getArgument(0);
+              return block(location.getBlockX(), location.getBlockY(), location.getBlockZ());
+            });
+    when(world.getBlockAt(anyInt(), anyInt(), anyInt()))
+        .thenAnswer(call -> block(call.getArgument(0), call.getArgument(1), call.getArgument(2)));
+    when(geometry.getCenter()).thenReturn(new Vector(200, 65, 200));
+    when(geometry.getPortalWidth(type)).thenReturn((byte) 3);
+    when(geometry.getPortalHeight(type)).thenReturn((byte) 4);
+    origin.portalGeometry = geometry;
+    origin.setDestinationOverride(null, new Vector(0, 64, 0));
+    PortalGeometry.setCustomGeometry(type, geometry);
+  }
+
+  private Block block(int x, int y, int z) {
+    assertTrue(y >= -64 && y < 320, "illegal block height " + y);
+    Block block = mock(Block.class);
+    when(block.getType())
+        .thenReturn(
+            blocks.getOrDefault(new Vector(x, y, z), supported && y == 63 ? solid : Material.AIR));
+    when(block.getRelative(any(BlockFace.class)))
+        .thenAnswer(
+            call -> {
+              BlockFace face = call.getArgument(0);
+              return block(x + face.getModX(), y + face.getModY(), z + face.getModZ());
+            });
+    return block;
+  }
+
+  @AfterEach
+  void tearDown() {
+    PortalGeometry.resetCustomGeometries();
+    DimensionsSettings.safeSpotSearchRadius = radius;
+    DimensionsSettings.safeSpotSearchAllY = allY;
+    settings.close();
+    dimensions.close();
+    bukkit.close();
+  }
+
+  private void assertNoBuild() {
+    assertNull(origin.getDestinationPortal(true, null, world));
+    verify(geometry, never()).buildPortal(any(), any(), any());
+  }
+
+  @Test
+  void aClearRotatedSiteDoesNotAuthorizeAnObstructedFrame() {
+    blocks.put(new Vector(2, 65, 0), solid);
+    assertNoBuild();
+  }
+
+  @Test
+  void noRawFallbackOnTopOfAnotherPortal() {
+    when(manager.createExitOverlapTest(eq(world), any(), anyDouble())).thenReturn(box -> true);
+    assertNoBuild();
+  }
+
+  @Test
+  void topOfFrameMustBeBelowTheExclusiveWorldLimit() {
+    origin.setDestinationOverride(null, new Vector(0, 316, 0));
+    assertNoBuild();
+  }
+
+  @Test
+  void worldBorderMustContainTheFarEndOfTheFrame() {
+    when(border.isInside(any())).thenAnswer(call -> call.<Location>getArgument(0).getX() < 2);
+    assertNoBuild();
+  }
+
+  @Test
+  void zeroRadiusStillChecksForObstructions() {
+    DimensionsSettings.safeSpotSearchRadius = 0;
+    blocks.put(new Vector(1, 65, 0), solid);
+    assertNoBuild();
+  }
+
+  @Test
+  void floatingExitCanStillBuildAtAClearTarget() {
+    supported = false;
+    origin.getDestinationPortal(true, null, world);
+    verify(geometry).buildPortal(any(), eq(world), eq(type));
+  }
+
+  @Test
+  void thePlatformCannotReplaceAnExistingNonSolidBlock() {
+    blocks.put(new Vector(1, 64, -1), mock(Material.class));
+    assertNoBuild();
+  }
+
+  @Test
+  void anObstructionOnTheZAxisPreventsConstruction() {
+    when(geometry.iszAxis()).thenReturn(true);
+    blocks.put(new Vector(0, 66, 2), solid);
+    assertNoBuild();
+  }
+
+  @Test
+  void aNearbyClearSiteCanStillBeUsed() {
+    DimensionsSettings.safeSpotSearchRadius = 2;
+    blocks.put(new Vector(1, 65, 0), solid);
+    origin.getDestinationPortal(true, null, world);
+    verify(geometry)
+        .buildPortal(
+            argThat(location -> location.getBlockZ() != 0 && location.getBlockY() == 64),
+            eq(world),
+            eq(type));
+  }
+}
