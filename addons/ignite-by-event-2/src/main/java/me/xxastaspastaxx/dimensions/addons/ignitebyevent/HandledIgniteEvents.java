@@ -2,6 +2,7 @@ package me.xxastaspastaxx.dimensions.addons.ignitebyevent;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.completePortal.PortalGeometry;
@@ -24,7 +25,9 @@ public abstract class HandledIgniteEvents {
 
   public boolean ignite(Location loc) {
 
-    if (!portal.isAllowedWorld(loc.getWorld())) return false;
+    if (!portal.isEnabled() || !portal.isAllowedWorld(loc.getWorld())) return false;
+    if (Dimensions.getCompletePortalManager().getCompletePortal(loc, false, false) != null)
+      return false;
     PortalGeometry temp = PortalGeometry.getPortalGeometry(portal).getPortal(portal, loc);
     if (temp == null) return false;
 
@@ -66,7 +69,7 @@ class DropItem extends HandledIgniteEvents {
       if (item.contains("%")) {
 
       } else {
-        allowedMaterials.add(Material.valueOf(item.toUpperCase()));
+        allowedMaterials.add(Material.valueOf(item.trim().toUpperCase(Locale.ROOT)));
       }
     }
   }
@@ -89,7 +92,7 @@ class BlockEvents extends HandledIgniteEvents {
       if (item.contains("%")) {
 
       } else {
-        allowedMaterials.add(Material.valueOf(item.toUpperCase()));
+        allowedMaterials.add(Material.valueOf(item.trim().toUpperCase(Locale.ROOT)));
       }
     }
   }
@@ -112,7 +115,7 @@ class EntityDeath extends HandledIgniteEvents {
       if (item.contains("%")) {
 
       } else {
-        allowedMaterials.add(EntityType.valueOf(item.toUpperCase()));
+        allowedMaterials.add(EntityType.valueOf(item.trim().toUpperCase(Locale.ROOT)));
       }
     }
   }

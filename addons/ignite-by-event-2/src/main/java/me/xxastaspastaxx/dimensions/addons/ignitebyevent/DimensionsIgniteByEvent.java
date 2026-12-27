@@ -1,8 +1,9 @@
 package me.xxastaspastaxx.dimensions.addons.ignitebyevent;
 
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Map;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPriority;
@@ -11,10 +12,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 public class DimensionsIgniteByEvent extends DimensionsAddon {
 
-  // private Plugin pl;
-  private HashMap<CustomPortal, HandledIgniteEvents> handlers =
-      new HashMap<CustomPortal, HandledIgniteEvents>();
-
+  private final Map<CustomPortal, List<HandledIgniteEvents>> handlers = new LinkedHashMap<>();
   private ListenerHandler handler;
 
   public DimensionsIgniteByEvent() {
@@ -27,58 +25,36 @@ public class DimensionsIgniteByEvent extends DimensionsAddon {
 
   @Override
   public void onEnable(Dimensions pl) {
-    // this.pl = pl;
-
     handler = new ListenerHandler(pl, this);
   }
 
-  /*public DropItem onItemDrop;
-  public BlockEvents onBlockBreak;
-  public BlockEvents onBlockPlace;
-  public EntityDeath onEntityDeath;*/
-
   @Override
-  public void registerPortal(YamlConfiguration portalConfig, CustomPortal portal) {
-
-    if (!portalConfig.getBoolean("Addon.IgniteByEvent.Enable", false)) return;
-
-    // Events:
-    // DropItem:
-    //  - 'diamond'
-    //  - '%item%'
-
-    //  PlaceBlock/BreakBlock:
-    //    - 'stone'
-    //    - '%frame%'
-    //    - '%inside%'
-
-    //  Death:
-    //    - 'PLAYER'
-
-    DropItem onItemDrop =
-        new DropItem(portal, portalConfig.getStringList("Addon.IgniteByEvent.Events.DropItem"));
-    handlers.put(portal, onItemDrop);
-    // setOption(portal, "IngniteOnDrop", onItemDrop);
-
-    //
-    //		onBlockBreak = new BlockEvents(portal,
-    // portalConfig.getStringList("Addon.IgniteByEvent.Events.BlockBreak"));
-    //		setOption(portal, "IngniteOnBlockBreak", onBlockBreak);
-    //
-    //		onBlockPlace = new BlockEvents(portal,
-    // portalConfig.getStringList("Addon.IgniteByEvent.Events.BlockPlace"));
-    //		setOption(portal, "IngniteOnBlockPlace", onBlockPlace);
-
-    EntityDeath onEntityDeath =
-        new EntityDeath(
-            portal, portalConfig.getStringList("Addon.IgniteByEvent.Events.EntityDeath"));
-    handlers.put(portal, onEntityDeath);
-    // setOption(portal, "IngniteOnDeath", onEntityDeath);
-
-    return;
+  public synchronized void onDisable() {
+    if (handler != null) handler.close();
+    handler = null;
+    handlers.clear();
   }
 
-  public List<HandledIgniteEvents> getHandler(Class<?> cl) {
-    return handlers.values().stream().filter(i -> cl.isInstance(i)).collect(Collectors.toList());
+  @Override
+  public synchronized void registerPortal(YamlConfiguration portalConfig, CustomPortal portal) {
+    handlers.remove(portal);
+    if (!portalConfig.getBoolean("Addon.IgniteByEvent.Enable", false)) return;
+
+    var drops = portalConfig.getStringList("Addon.IgniteByEvent.Events.DropItem");
+    var deaths = portalConfig.getStringList("Addon.IgniteByEvent.Events.EntityDeath");
+    var triggers = new ArrayList<HandledIgniteEvents>(2);
+    if (!drops.isEmpty()) triggers.add(new DropItem(portal, drops));
+    if (!deaths.isEmpty()) triggers.add(new EntityDeath(portal, deaths));
+    if (!triggers.isEmpty()) handlers.put(portal, triggers);
+  }
+
+  public synchronized List<HandledIgniteEvents> getHandler(Class<?> cl) {
+    var matches = new ArrayList<HandledIgniteEvents>();
+    for (var triggers : handlers.values()) {
+      for (var trigger : triggers) {
+        if (cl.isInstance(trigger)) matches.add(trigger);
+      }
+    }
+    return matches;
   }
 }
