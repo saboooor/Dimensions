@@ -167,7 +167,8 @@ class CompletePortalTeleporter {
       }
       CustomPortalUseEvent event = new CustomPortalUseEvent(portal, en, preview, attempt.results);
       Bukkit.getPluginManager().callEvent(event);
-      boolean disabled = portal.tags.remove("disableTP") != null;
+      // Keep accepting the one-shot tag from older add-ons.
+      boolean disabled = portal.takeTag("disableTP") != null || event.isTeleportDisabled();
       if (event.isCancelled() || disabled) {
         if (DimensionsSettings.enableDebugLogging) {
           Bukkit.getLogger()

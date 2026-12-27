@@ -57,7 +57,7 @@ public class CompletePortal {
   final ConcurrentMap<Entity, Object> hold = new ConcurrentHashMap<>();
   final ConcurrentMap<Entity, ScheduledTask> queue = new ConcurrentHashMap<>();
 
-  HashMap<String, Object> tags = new HashMap<String, Object>();
+  private final HashMap<String, Object> tags = new HashMap<>();
 
   volatile boolean brokenPortal = false;
 
@@ -615,8 +615,16 @@ public class CompletePortal {
    * @param value the value of the tag
    */
   public void setTag(String key, Object value) {
-    if (value == null) tags.remove(key);
-    else tags.put(key, value);
+    synchronized (tags) {
+      if (value == null) tags.remove(key);
+      else tags.put(key, value);
+    }
+  }
+
+  Object takeTag(String key) {
+    synchronized (tags) {
+      return tags.remove(key);
+    }
   }
 
   /**
@@ -626,7 +634,9 @@ public class CompletePortal {
    * @return the value
    */
   public Object getTag(String key) {
-    return tags.get(key);
+    synchronized (tags) {
+      return tags.get(key);
+    }
   }
 
   /**
@@ -635,7 +645,9 @@ public class CompletePortal {
    * @return the portal tags
    */
   public HashMap<String, Object> getTags() {
-    return new HashMap<>(tags);
+    synchronized (tags) {
+      return new HashMap<>(tags);
+    }
   }
 
   /**
@@ -644,9 +656,9 @@ public class CompletePortal {
    * @param tags
    */
   public void setTags(HashMap<String, Object> tags) {
-    this.tags.clear();
-    if (tags != null) {
-      this.tags.putAll(tags);
+    synchronized (this.tags) {
+      this.tags.clear();
+      if (tags != null) this.tags.putAll(tags);
     }
   }
 

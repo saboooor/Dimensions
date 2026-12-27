@@ -78,6 +78,7 @@ public class DimensionsBetterPortals extends DimensionsAddon implements Listener
                   Dimensions.getCompletePortalManager()
                       .getCompletePortal(portal.getOriginPos().getLocation(), false, false);
 
+              if (complete == null) return false;
               CustomPortalUseEvent useEvent =
                   new CustomPortalUseEvent(
                       complete,
@@ -89,7 +90,7 @@ public class DimensionsBetterPortals extends DimensionsAddon implements Listener
               boolean cheat = complete.getTag("cheatPredicate") != null;
               complete.setTag("cheatPredicate", null);
 
-              return !useEvent.isCancelled() || cheat;
+              return !useEvent.isTeleportDisabled() && (!useEvent.isCancelled() || cheat);
             }
           });
     } catch (IllegalStateException ex) {

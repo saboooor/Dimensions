@@ -1,6 +1,5 @@
 package me.xxastaspastaxx.dimensions.addons.commandsonuse;
 
-import java.util.ArrayList;
 import java.util.List;
 import me.clip.placeholderapi.PlaceholderAPI;
 import me.xxastaspastaxx.dimensions.Dimensions;
@@ -25,8 +24,6 @@ public class DimensionsCommandsOnUse extends DimensionsAddon implements Listener
 
   private Plugin pl;
   private boolean placeholderEnabled;
-
-  private ArrayList<CompletePortal> cancelled = new ArrayList<CompletePortal>();
 
   public DimensionsCommandsOnUse() {
     super(
@@ -58,10 +55,8 @@ public class DimensionsCommandsOnUse extends DimensionsAddon implements Listener
   public void onPortalUse(CustomPortalUseEvent e) {
     CompletePortal complete = e.getCompletePortal();
     if (getOption(complete, "disableTp") != null) {
-      cancelled.add(complete);
       e.setDestinationPortal(null);
-
-      complete.setTag("disableTP", true);
+      e.disableTeleport();
     }
   }
 
@@ -70,10 +65,9 @@ public class DimensionsCommandsOnUse extends DimensionsAddon implements Listener
 
     CompletePortal complete = e.getCompletePortal();
 
-    if (cancelled.contains(complete)) {
-      complete.pushToHold(e.getEntity());
-      cancelled.remove(complete);
-    }
+    if (!e.isManagedTeleport() && e.isTeleportDisabled()) complete.pushToHold(e.getEntity());
+    Object commandsOBJ = getOption(complete, "commandsOnUse");
+    if (commandsOBJ == null) return;
 
     CustomPortal portal = complete.getCustomPortal();
 
@@ -84,9 +78,6 @@ public class DimensionsCommandsOnUse extends DimensionsAddon implements Listener
           (e.getDestinationPortal() == null)
               ? complete.getDestinationLocation(null, null)
               : e.getDestinationPortal().getCenter();
-
-    Object commandsOBJ = getOption(complete, "commandsOnUse");
-    if (commandsOBJ == null) return;
 
     Entity entity = e.getEntity();
 

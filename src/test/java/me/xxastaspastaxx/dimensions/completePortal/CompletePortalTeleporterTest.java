@@ -408,4 +408,41 @@ class CompletePortalTeleporterTest {
     assertNull(origin.getLinkedPortal());
     assertNull(exit.getLinkedPortal());
   }
+
+  @Test
+  void aCommandOnlyUseHoldsThisEntryWithoutPersistingOrCancellingOtherTrips() {
+    origin.removeFromHold(entity);
+    var manager = Bukkit.getPluginManager();
+    doAnswer(
+            i -> {
+              CustomPortalUseEvent event = i.getArgument(0);
+              event.onTeleportResult(outcomes::add);
+              event.disableTeleport();
+              return null;
+            })
+        .doNothing()
+        .when(manager)
+        .callEvent(any(CustomPortalUseEvent.class));
+    origin.handleEntity(entity);
+    countdown.run();
+    assertEquals(List.of(false), outcomes);
+    assertTrue(origin.hasInHold(entity));
+    assertTrue(origin.getTags().isEmpty());
+    origin.removeFromHold(entity);
+    origin.handleEntity(entity);
+    countdown.run();
+    loading.complete(mock(Chunk.class));
+    verify(entity).teleportAsync(any(Location.class));
+  }
+
+  @Test
+  void olderAddonSuppressionTagsAreConsumedOnce() {
+    origin.removeFromHold(entity);
+    origin.setTag("disableTP", true);
+    origin.handleEntity(entity);
+    countdown.run();
+    assertTrue(origin.getTags().isEmpty());
+    assertTrue(origin.hasInHold(entity));
+    assertEquals(List.of(false), outcomes);
+  }
 }

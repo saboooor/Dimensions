@@ -19,6 +19,7 @@ public class CustomPortalUseEvent extends Event implements Cancellable {
   private static final HandlerList HANDLERS = new HandlerList();
 
   private boolean cancelled = false;
+  private boolean teleportDisabled;
 
   private CompletePortal completePortal;
   private Entity entity;
@@ -60,6 +61,15 @@ public class CustomPortalUseEvent extends Event implements Cancellable {
   public void onTeleportResult(Consumer<Boolean> listener) {
     if (results == null) listener.accept(!isCancelled());
     else results.add(listener);
+  }
+
+  /** Suppress movement for this use while still letting other listeners handle the event. */
+  public void disableTeleport() {
+    teleportDisabled = true;
+  }
+
+  public boolean isTeleportDisabled() {
+    return teleportDisabled;
   }
 
   /** Whether the dispatcher handles travel after event dispatch and reports its outcome. */
