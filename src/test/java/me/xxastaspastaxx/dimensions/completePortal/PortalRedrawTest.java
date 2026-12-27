@@ -100,6 +100,21 @@ class PortalRedrawTest {
   }
 
   @Test
+  void onlyGlobalTeardownCancelsTravelAndDropsHolds() {
+    var countdown = mock(ScheduledTask.class);
+    var traveller = mock(Player.class);
+    portal.pushToHold(viewer);
+    portal.queue.put(traveller, countdown);
+    portal.destroy(viewer);
+    assertEquals(1, portal.hold.size());
+    assertEquals(1, portal.queue.size());
+    portal.destroy(null);
+    assertEquals(0, portal.hold.size());
+    assertEquals(0, portal.queue.size());
+    scheduler.verify(() -> DimensionsScheduler.cancel(countdown));
+  }
+
+  @Test
   void hiddenOrDisconnectedViewersReceiveNoLatePackets() {
     portal.fill(viewer);
     portal.setTag("hidePortalInside", true);

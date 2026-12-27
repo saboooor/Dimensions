@@ -18,6 +18,7 @@ import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Predicate;
 import java.util.logging.Logger;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
@@ -32,6 +33,7 @@ import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.plugin.PluginManager;
+import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -182,6 +184,60 @@ class CompletePortalTeleporterTest {
     assertFalse(origin.hasInHold(entity));
     assertTrue(exit.hasInHold(entity));
     verify(world).playSound(any(Location.class), any(Sound.class), anyFloat(), anyFloat());
+  }
+
+  private final List<Entity> nearby = new ArrayList<>();
+
+  private void scanEntities() {
+    exit.setLinkedPortal(origin);
+    when(type.isEnableEntitiesTeleport()).thenReturn(true);
+    when(world.isChunkLoaded(0, 0)).thenReturn(true);
+    when(world.getNearbyEntities(any(BoundingBox.class), any()))
+        .thenAnswer(
+            call -> nearby.stream().filter(call.<Predicate<Entity>>getArgument(1)).toList());
+  }
+
+  @Test
+  void arrivalSurvivesTheTransferAndCanReenterAfterLeaving() {
+    scanEntities();
+    loading.complete(mock(Chunk.class));
+    exit.updatePortal();
+    assertTrue(exit.hasInHold(entity));
+    when(entity.getLocation()).thenReturn(exit.getCenter());
+    nearby.add(entity);
+    result.complete(true);
+    exit.updatePortal();
+    assertTrue(exit.hasInHold(entity));
+    assertTrue(exit.queue.isEmpty());
+    nearby.clear();
+    exit.updatePortal();
+    assertFalse(exit.hasInHold(entity));
+    nearby.add(entity);
+    exit.updatePortal();
+    assertTrue(exit.queue.containsKey(entity));
+  }
+
+  @Test
+  void aSpawnedEntityThatLeavesBeforeTheFirstScanIsReleased() {
+    scanEntities();
+    exit.pushToHold(entity);
+    exit.updatePortal();
+    assertFalse(exit.hasInHold(entity));
+  }
+
+  @Test
+  void aVanishedEntityCannotFinishItsCountdownAtItsLastLocation() {
+    scanEntities();
+    nearby.add(entity);
+    origin.updatePortal();
+    var task = origin.queue.get(entity);
+    nearby.clear();
+    origin.updatePortal();
+    assertFalse(origin.hasInHold(entity));
+    scheduler.verify(() -> DimensionsScheduler.cancel(task));
+    loading.complete(mock(Chunk.class));
+    verify(entity, never()).teleportAsync(any(Location.class));
+    assertEquals(List.of(false), outcomes);
   }
 
   @Test

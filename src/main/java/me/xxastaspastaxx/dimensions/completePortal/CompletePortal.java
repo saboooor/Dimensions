@@ -3,9 +3,9 @@ package me.xxastaspastaxx.dimensions.completePortal;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.function.Predicate;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.DimensionsUtils;
@@ -21,6 +21,7 @@ import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 
@@ -217,50 +218,45 @@ public class CompletePortal {
     return spawnedEntities;
   }
 
-  private ArrayList<Entity> savedEntities = new ArrayList<Entity>();
+  // Unlike an ordinary hold, an arrival reservation may legitimately be absent from the
+  // destination while teleportAsync is in progress.
+  static final class ArrivalReservation {}
 
   /** Check for nearby entities to teleport */
   public void updatePortal() {
-    if (!isActive() || brokenPortal) return;
-    if (!customPortal.isEnableEntitiesTeleport()) return;
+    if (brokenPortal || !customPortal.isEnableEntitiesTeleport() || !isActive()) return;
 
-    savedEntities.addAll(
-        world.getNearbyEntities(
-            portalGeometry.getBoundingBox(),
-            new Predicate<Entity>() {
-              @Override
-              public boolean test(Entity t) {
-                if (savedEntities.contains(t) || t instanceof Player || hold.containsKey(t)) {
-                  return false;
-                }
-                if (t instanceof org.bukkit.entity.Mob && !customPortal.isEnableMobsTeleport()) {
-                  return false;
-                }
-                return true;
-              }
-            }));
+    // Snapshot tokens before querying the world. A transfer may complete during the scan.
+    // Never read a departed entity's last location from a different Folia region.
+    var held = hold.isEmpty() ? Map.<Entity, Object>of() : new HashMap<>(hold);
+    var queued = queue.isEmpty() ? Map.<Entity, ScheduledTask>of() : new HashMap<>(queue);
+    for (Entity entity : world.getNearbyEntities(portalGeometry.getBoundingBox(), this::canEnter)) {
+      if (!held.isEmpty()) held.remove(entity);
+      if (!queued.isEmpty()) queued.remove(entity);
+      if (!hasInHold(entity)) handleEntity(entity);
+    }
 
-    ArrayList<Entity> toRemove = new ArrayList<Entity>();
-    savedEntities.stream()
-        .filter(
-            en ->
-                !isInsidePortal(en.getLocation(), false, false)
-                    && (!(en instanceof LivingEntity)
-                        || !isInsidePortal(((LivingEntity) en).getEyeLocation(), false, false)))
-        .forEach(en -> toRemove.add(en));
-
-    toRemove.forEach(
-        en -> {
-          removeFromHold(en);
-          savedEntities.remove(en);
-        });
-
-    savedEntities.forEach(
-        en -> {
-          if (!hasInHold(en)) {
-            handleEntity(en);
+    held.forEach(
+        (entity, token) -> {
+          if (!(entity instanceof Player) && !(token instanceof ArrivalReservation)) {
+            hold.remove(entity, token);
           }
         });
+    queued.forEach(
+        (entity, task) -> {
+          if (!(entity instanceof Player) && queue.remove(entity, task)) {
+            DimensionsScheduler.cancel(task);
+          }
+        });
+  }
+
+  private boolean canEnter(Entity entity) {
+    if (entity instanceof Player
+        || (entity instanceof Mob && !customPortal.isEnableMobsTeleport())
+        || !entity.isValid()) return false;
+    return isInsidePortal(entity.getLocation(), false, false)
+        || (entity instanceof LivingEntity living
+            && isInsidePortal(living.getEyeLocation(), false, false));
   }
 
   /**
@@ -373,7 +369,7 @@ public class CompletePortal {
                         spawnLoc.setY(portalGeometry.getInsideMin().getY());
 
                         Entity en = world.spawnEntity(spawnLoc, type);
-                        pushToHold(en);
+                        if (customPortal.isEnableEntitiesTeleport()) pushToHold(en);
                       },
                       customPortal.getSpawnDelay(),
                       customPortal.getSpawnDelay());
@@ -519,13 +515,16 @@ public class CompletePortal {
             ambientSoundTask = null;
 
             brokenPortal = true;
+            queue.values().forEach(DimensionsScheduler::cancel);
+            queue.clear();
+            hold.clear();
 
             if (DimensionsSettings.enablePortalLighting && customPortal.getLightLevel() > 0) {
               for (PortalEntity en : spawnedEntities) {
                 DimensionsUtils.setLight(en.getLocation(), 0);
               }
             }
-            savedEntities.clear();
+
           } else {
             DimensionsScheduler.cancel(pendingRedraws.remove(p));
           }
@@ -578,7 +577,7 @@ public class CompletePortal {
    * @param en the entity to add
    */
   public void pushToHold(Entity en) {
-    if (en == null) return;
+    if (en == null || brokenPortal) return;
     hold.put(en, new Object());
   }
 

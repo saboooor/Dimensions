@@ -283,7 +283,7 @@ class CompletePortalTeleporter {
   private static void teleport(Attempt attempt, CompletePortal exit, Location arrival) {
     CompletePortal portal = attempt.portal;
     Entity en = attempt.entity;
-    Object reservation = new Object();
+    var reservation = new CompletePortal.ArrivalReservation();
     try {
       if (portal.queue.get(en) != attempt.task
           || portal.brokenPortal
@@ -307,6 +307,7 @@ class CompletePortalTeleporter {
                   if (error != null) logFailure(error);
                   return;
                 }
+                exit.hold.replace(en, reservation, new Object());
                 attempt.finish(true);
                 if (DimensionsSettings.enableDebugLogging) {
                   Bukkit.getLogger().info("[Dimensions-Debug] Teleport completed to " + arrival);
