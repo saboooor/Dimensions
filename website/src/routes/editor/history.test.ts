@@ -1,0 +1,113 @@
+import { expect, test } from 'vite-plus/test';
+import { createHistory, record, shortcut, snapshot, step } from './history';
+import type { LayerData } from './lib/types';
+
+function design() {
+  return {
+    portalID: 'gate',
+    frameBlock: 'OBSIDIAN',
+    portalBlock: 'WATER',
+    lighterBlock: 'STICK',
+    width: 4,
+    height: 5,
+    targetWorld: 'end',
+    teleportDelay: 0,
+    enableParticles: true,
+    exitPortalEnable: false,
+    particleFreq: 20,
+    selectedParticleLayerId: 'first' as string | null,
+    particleLayers: [
+      {
+        id: 'first',
+        name: 'particles',
+        section: 'portal',
+        enabled: true,
+        particle: { type: 'REDSTONE', size: 1, color: { r: 1, g: 2, b: 3 } },
+        shape: { type: 'ring', params: { density: 10 } },
+        animation: { rotate: false, rotateSpeed: 0, float: false },
+        position: { x: 0, y: 0, z: 0 },
+      },
+    ] as LayerData[],
+    addons: [{ name: 'Weather', enabled: false }],
+    frameSearch: '',
+    activeTab: 'design',
+    showConfigModal: false,
+  };
+}
+
+test('only design edits enter history and nested values round trip', () => {
+  const store = design();
+  const history = createHistory();
+  const initial = snapshot(store);
+  record(history, initial);
+  store.activeTab = 'particles';
+  store.frameSearch = 'stone';
+  store.showConfigModal = true;
+  record(history, snapshot(store));
+  expect(history.past).toEqual([]);
+  store.particleLayers[0].particle.color.g = 99;
+  store.addons[0].enabled = true;
+  store.targetWorld = 'new world';
+  const changed = snapshot(store);
+  record(history, changed);
+  step(history, store, 'undo');
+  expect(snapshot(store)).toBe(initial);
+  expect(store.activeTab).toBe('particles');
+  expect(store.frameSearch).toBe('stone');
+  expect(store.showConfigModal).toBe(true);
+  record(history, snapshot(store));
+  step(history, store, 'redo');
+  expect(snapshot(store)).toBe(changed);
+  expect(store.particleLayers[0].particle.color.g).toBe(99);
+});
+
+test('new edits drop redo and layer selection stays valid', () => {
+  const store = design();
+  const history = createHistory();
+  record(history, snapshot(store));
+  store.particleLayers = [];
+  store.selectedParticleLayerId = null;
+  step(history, store, 'undo');
+  expect(store.selectedParticleLayerId).toBe('first');
+  step(history, store, 'redo');
+  expect(store.selectedParticleLayerId).toBeNull();
+  step(history, store, 'undo');
+  store.width = 8;
+  step(history, store, 'redo');
+  expect(history.future).toEqual([]);
+  expect(store.width).toBe(8);
+  expect(store.particleLayers).toHaveLength(1);
+});
+
+test('retains fifty undo steps and respects empty boundaries', () => {
+  const store = design();
+  const history = createHistory();
+  for (let i = 0; i <= 70; i++) {
+    store.portalID = String(i);
+    record(history, snapshot(store));
+  }
+  expect(history.past).toHaveLength(50);
+  for (let i = 0; i < 55; i++) step(history, store, 'undo');
+  expect(store.portalID).toBe('20');
+  for (let i = 0; i < 55; i++) step(history, store, 'redo');
+  expect(store.portalID).toBe('70');
+});
+
+test('Windows and Mac shortcuts leave native text editing intact', () => {
+  const key = (options: object) =>
+    shortcut({ key: 'z', ctrlKey: true, ...options } as KeyboardEvent);
+  expect(key({})).toBe('undo');
+  expect(key({ key: 'y' })).toBe('redo');
+  expect(key({ ctrlKey: false, metaKey: true, shiftKey: true, key: 'Z' })).toBe(
+    'redo'
+  );
+  for (const options of [
+    { ctrlKey: false },
+    { altKey: true },
+    { isComposing: true },
+    { defaultPrevented: true },
+    { target: { isContentEditable: true } },
+    { target: { closest: () => ({}) } },
+  ])
+    expect(key(options)).toBeUndefined();
+});
