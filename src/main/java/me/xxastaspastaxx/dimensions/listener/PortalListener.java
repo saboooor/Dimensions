@@ -6,8 +6,9 @@ import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChunkData;
-import java.util.HashMap;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsUtils;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
@@ -44,6 +45,7 @@ import org.bukkit.event.block.SpongeAbsorbEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
 import org.bukkit.event.entity.ExplosionPrimeEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.FurnaceBurnEvent;
 import org.bukkit.event.player.PlayerAnimationEvent;
 import org.bukkit.event.player.PlayerAnimationType;
@@ -52,6 +54,8 @@ import org.bukkit.event.player.PlayerBucketFillEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.WorldSaveEvent;
 import org.bukkit.inventory.ItemStack;
@@ -113,12 +117,12 @@ public class PortalListener implements Listener {
     if (unregister != null) unregister.run();
   }
 
-  @EventHandler(ignoreCancelled = true, priority = EventPriority.NORMAL)
+  @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
   public void onPlayerWalk(PlayerMoveEvent e) {
     handlePositionChange(e.getPlayer(), e.getFrom(), e.getTo());
   }
 
-  @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+  @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
   public void onPortalTeleport(PlayerTeleportEvent e) {
     handlePositionChange(e.getPlayer(), e.getFrom(), e.getTo());
   }
@@ -213,7 +217,15 @@ public class PortalListener implements Listener {
     }
   }
 
-  HashMap<Player, Long> clicked = new HashMap<Player, Long>();
+  final ConcurrentMap<Player, Long> clicked = new ConcurrentHashMap<>();
+
+  private boolean recentlyIgnited(Entity player) {
+    Long last = clicked.get(player);
+    if (last == null) return false;
+    if (System.currentTimeMillis() - last < 500) return true;
+    clicked.remove(player, last);
+    return false;
+  }
 
   @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
   public void onPortalInteract(PlayerInteractEvent e) {
@@ -280,13 +292,7 @@ public class PortalListener implements Listener {
   public void onPlayerClick(PlayerAnimationEvent e) {
     Player p = e.getPlayer();
 
-    if (clicked.containsKey(p)) {
-      if (System.currentTimeMillis() - clicked.get(p) < 500) {
-        return;
-      } else {
-        clicked.remove(p);
-      }
-    }
+    if (recentlyIgnited(p)) return;
     if (e.getAnimationType() == PlayerAnimationType.ARM_SWING) {
       if (DimensionsSettings.enableDebugLogging) {
         Bukkit.getLogger()
@@ -488,13 +494,7 @@ public class PortalListener implements Listener {
 
   public boolean handleBlockChange(Block block, Entity ent, CustomPortalDestroyCause cause) {
 
-    if (ent != null && clicked.containsKey(ent)) {
-      if (System.currentTimeMillis() - clicked.get(ent) < 500) {
-        return false;
-      } else {
-        clicked.remove(ent);
-      }
-    }
+    if (ent != null && recentlyIgnited(ent)) return false;
     if (!DimensionsSettings.listenToEvents.contains(cause.name())) {
       if (DimensionsSettings.enableDebugLogging) {
         Bukkit.getLogger()
@@ -560,14 +560,37 @@ public class PortalListener implements Listener {
         != null) e.setCancelled(true);
   }
 
-  @EventHandler
+  @EventHandler(priority = EventPriority.MONITOR)
   public void onJoin(PlayerJoinEvent e) {
+    holdAtSpawn(e.getPlayer(), e.getPlayer().getLocation());
+  }
 
-    CompletePortal compl =
-        Dimensions.getCompletePortalManager()
-            .getCompletePortal(e.getPlayer().getLocation(), false, false);
-    if (compl != null) {
-      compl.pushToHold(e.getPlayer());
+  @EventHandler(priority = EventPriority.MONITOR)
+  public void onRespawn(PlayerRespawnEvent e) {
+    holdAtSpawn(e.getPlayer(), e.getRespawnLocation());
+  }
+
+  private void holdAtSpawn(Player player, Location location) {
+    CompletePortal portal =
+        Dimensions.getCompletePortalManager().getCompletePortal(location, false, false);
+    if (portal != null) portal.pushToHold(player);
+  }
+
+  @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+  public void onDeath(PlayerDeathEvent e) {
+    releasePlayer(e.getEntity());
+  }
+
+  @EventHandler
+  public void onQuit(PlayerQuitEvent e) {
+    releasePlayer(e.getPlayer());
+  }
+
+  private void releasePlayer(Player player) {
+    clicked.remove(player);
+    // A teleport can have an origin countdown and an arrival reservation in another world.
+    for (CompletePortal portal : Dimensions.getCompletePortalManager().getCompletePortals()) {
+      portal.removeFromHold(player);
     }
   }
 
