@@ -84,6 +84,17 @@ class ChargeOnUseTest {
   }
 
   @Test
+  void quotedPaymentFlagsDoNotSilentlyExemptRepeatOrReturnTrips() {
+    config.set("Addon.ChargeOnUse.ChargeOnReturn", " TRUE ");
+    config.set("Addon.ChargeOnUse.OneTimePayment", "false");
+    addon.registerPortal(config, type);
+    assertEquals(true, DimensionsAddon.getOption(type, "chargeOnReturn"));
+    assertEquals(false, DimensionsAddon.getOption(type, "chargeOneTime"));
+    config.set("Addon.ChargeOnUse.OneTimePayment", "sometimes");
+    assertThrows(IllegalArgumentException.class, () -> addon.registerPortal(config, type));
+  }
+
+  @Test
   void providerCanAppearOrDisappearBetweenUses() {
     when(services.load(Economy.class)).thenReturn(null, economy);
     assertTrue(attempt().isCancelled());

@@ -21,6 +21,7 @@ import me.xxastaspastaxx.dimensions.completePortal.PortalLinks;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause;
+import me.xxastaspastaxx.dimensions.customportal.PortalConfiguration;
 import me.xxastaspastaxx.dimensions.events.CustomPortalBreakEvent;
 import me.xxastaspastaxx.dimensions.events.CustomPortalIgniteEvent;
 import me.xxastaspastaxx.dimensions.events.CustomPortalUseEvent;
@@ -334,7 +335,7 @@ public class DimensionsBetterPortals extends DimensionsAddon implements Listener
   @Override
   public void registerPortal(YamlConfiguration portalConfig, CustomPortal portal) {
 
-    if (!portalConfig.getBoolean("Addon.EnableBetterPortals", true)) return;
+    if (!PortalConfiguration.flag(portalConfig, "Addon.EnableBetterPortals", true)) return;
 
     setOption(portal, "betterPortal", views);
   }

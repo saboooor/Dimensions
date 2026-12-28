@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.UUID;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
+import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.commands.DimensionsCommandManager;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortalManager;
@@ -89,6 +90,15 @@ class BetterViewsTest {
   void close() {
     dimensions.close();
     bukkit.close();
+  }
+
+  @Test
+  void quotedOptOutDoesNotCreateAView() {
+    var disabled = mock(CustomPortal.class);
+    var config = new YamlConfiguration();
+    config.set("Addon.EnableBetterPortals", "false");
+    addon.registerPortal(config, disabled);
+    assertNull(DimensionsAddon.getOption(disabled, "betterPortal"));
   }
 
   @Test

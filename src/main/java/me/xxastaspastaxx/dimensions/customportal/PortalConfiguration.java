@@ -84,9 +84,13 @@ public final class PortalConfiguration extends YamlConfiguration {
         && !name.contains("\r");
   }
 
-  /** Bukkit falls back to the default for every string, including an explicit "false". */
   boolean flag(String path, boolean fallback) {
-    Object raw = get(path);
+    return flag(this, path, fallback);
+  }
+
+  /** Read a portal or add-on switch without treating an explicit quoted value as absent. */
+  public static boolean flag(YamlConfiguration config, String path, boolean fallback) {
+    Object raw = config.get(path);
     if (raw == null) return fallback;
     if (raw instanceof Boolean value) return value;
     if (raw instanceof String text) {

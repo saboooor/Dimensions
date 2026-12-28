@@ -7,6 +7,7 @@ import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPriority;
 import me.xxastaspastaxx.dimensions.addons.customworlds.generators.VoidWorldGenerator;
 import me.xxastaspastaxx.dimensions.addons.customworlds.generators.WorldGenerator;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
+import me.xxastaspastaxx.dimensions.customportal.PortalConfiguration;
 import org.bukkit.Bukkit;
 import org.bukkit.World.Environment;
 import org.bukkit.WorldCreator;
@@ -43,12 +44,8 @@ public class DimensionsCustomWorlds extends DimensionsAddon implements Listener 
               .environment(Environment.valueOf(environment.trim().toUpperCase(Locale.ROOT)));
       if (generator == WorldGenerator.VOID) {
         creator.generateStructures(false);
-        String platform =
-            portalConfig.getString("Addon.WorldGenerator.SpawnPlatform", "false").trim();
-        if (platform.equalsIgnoreCase("true")) creator.generator(new VoidWorldGenerator(true));
-        else if (!platform.equalsIgnoreCase("false"))
-          throw new IllegalArgumentException(
-              "Addon.WorldGenerator.SpawnPlatform must be true or false");
+        if (PortalConfiguration.flag(portalConfig, "Addon.WorldGenerator.SpawnPlatform", false))
+          creator.generator(new VoidWorldGenerator(true));
       }
       // getLong silently turns quoted seeds into zero and narrows out-of-range values.
       String seed = portalConfig.getString("Addon.WorldGenerator.Seed");

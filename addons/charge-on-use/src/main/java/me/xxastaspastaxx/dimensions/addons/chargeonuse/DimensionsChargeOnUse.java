@@ -11,6 +11,7 @@ import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPriority;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
+import me.xxastaspastaxx.dimensions.customportal.PortalConfiguration;
 import me.xxastaspastaxx.dimensions.events.CustomPortalUseEvent;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.Bukkit;
@@ -187,9 +188,11 @@ public class DimensionsChargeOnUse extends DimensionsAddon implements Listener {
     setOption(
         portal,
         "chargeOnReturn",
-        portalConfig.getBoolean("Addon.ChargeOnUse.ChargeOnReturn", false));
+        PortalConfiguration.flag(portalConfig, "Addon.ChargeOnUse.ChargeOnReturn", false));
     setOption(
-        portal, "chargeOneTime", portalConfig.getBoolean("Addon.ChargeOnUse.OneTimePayment", true));
+        portal,
+        "chargeOneTime",
+        PortalConfiguration.flag(portalConfig, "Addon.ChargeOnUse.OneTimePayment", true));
     setOption(
         portal,
         "chargeDenyMessage",

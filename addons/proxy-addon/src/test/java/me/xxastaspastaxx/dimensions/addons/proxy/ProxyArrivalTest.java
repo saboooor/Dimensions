@@ -11,11 +11,13 @@ import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortalManager;
 import me.xxastaspastaxx.dimensions.completePortal.PortalGeometry;
+import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.events.CustomPortalUseEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Server;
 import org.bukkit.World;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.messaging.Messenger;
@@ -40,6 +42,17 @@ class ProxyArrivalTest {
     addon.onPortalUse(event);
     addon.postPortalUse(event);
     return event;
+  }
+
+  @Test
+  void quotedProxyFlagsDoNotTurnRemotePortalsIntoLocalOnes() {
+    var type = mock(CustomPortal.class);
+    var config = new YamlConfiguration();
+    config.set("Addon.Bungee.Enable", "TrUe");
+    config.set("Addon.Bungee.DestWorld", "lobby");
+    addon.registerPortal(config, type);
+    assertEquals(true, DimensionsAddon.getOption(type, "bungeeServer"));
+    assertEquals("lobby", DimensionsAddon.getOption(type, "bungeeTPWorld"));
   }
 
   @Test

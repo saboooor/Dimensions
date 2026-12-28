@@ -88,6 +88,7 @@ class TriggerTest {
     config.set("Addon.IgniteByEvent.Events.EntityDeath", List.of("zombie"));
     var portal = mock(CustomPortal.class);
     addon.registerPortal(config, portal);
+    config.set("Addon.IgniteByEvent.Enable", "true");
     addon.registerPortal(config, portal);
     assertEquals(1, addon.getHandler(DropItem.class).size());
     assertTrue(addon.getHandler(DropItem.class).getFirst().isAccepted(stack));

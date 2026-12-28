@@ -15,12 +15,23 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.command.ConsoleCommandSender;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 
 class CommandPortalTest {
+  @Test
+  void quotedCommandOnlyPortalsKeepTeleportationOff() {
+    var type = mock(CustomPortal.class);
+    var config = new YamlConfiguration();
+    config.set("Addon.Commands", List.of("say hello"));
+    config.set("Addon.DisableTeleport", "true");
+    new DimensionsCommandsOnUse().registerPortal(config, type);
+    assertEquals(true, DimensionsAddon.getOption(type, "disableTp"));
+  }
+
   @Test
   void aCancelledCommandUseCannotSuppressTheNextPlayer() {
     var portal = mock(CompletePortal.class);

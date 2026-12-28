@@ -19,6 +19,7 @@ import me.xxastaspastaxx.dimensions.completePortal.PortalFrame;
 import me.xxastaspastaxx.dimensions.completePortal.PortalGeometry;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause;
+import me.xxastaspastaxx.dimensions.customportal.PortalConfiguration;
 import me.xxastaspastaxx.dimensions.events.CustomPortalBreakEvent;
 import me.xxastaspastaxx.dimensions.events.CustomPortalIgniteEvent;
 import me.xxastaspastaxx.dimensions.events.CustomPortalUseEvent;
@@ -280,7 +281,7 @@ public class DimensionsProxy extends DimensionsAddon implements PluginMessageLis
   @Override
   public void registerPortal(YamlConfiguration portalConfig, CustomPortal portal) {
 
-    if (!portalConfig.getBoolean("Addon.Bungee.Enable", false)) return;
+    if (!PortalConfiguration.flag(portalConfig, "Addon.Bungee.Enable", false)) return;
 
     setOption(portal, "bungeeServer", true);
     setOption(portal, "bungeeTPWorld", portalConfig.getString("Addon.Bungee.DestWorld", "world"));

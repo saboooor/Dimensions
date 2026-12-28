@@ -11,6 +11,7 @@ import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPriority;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause;
+import me.xxastaspastaxx.dimensions.customportal.PortalConfiguration;
 import me.xxastaspastaxx.dimensions.events.CustomPortalIgniteEvent;
 import me.xxastaspastaxx.dimensions.events.CustomPortalUseEvent;
 import org.bukkit.Bukkit;
@@ -300,7 +301,7 @@ public class DimensionsCommandsOnUse extends DimensionsAddon implements Listener
 
     if (strs.size() == 0) return;
 
-    if (portalConfig.getBoolean("Addon.DisableTeleport", false)) {
+    if (PortalConfiguration.flag(portalConfig, "Addon.DisableTeleport", false)) {
       setOption(portal, "disableTp", true);
     }
     setOption(portal, "commandsOnUse", strs);

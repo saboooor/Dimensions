@@ -6,6 +6,7 @@ import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPriority;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
+import me.xxastaspastaxx.dimensions.customportal.PortalConfiguration;
 import me.xxastaspastaxx.dimensions.events.CustomPortalUseEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -55,9 +56,11 @@ public class DimensionsRandomLocation extends DimensionsAddon implements Listene
     int range = portalConfig.getInt("Addon.RandomLocation.Range", 0);
     if (range <= 0) return;
     setOption(portal, "randomTPRange", range);
-    if (portalConfig.getBoolean(
-        "Addon.RandomLocation.AllowLinkTp",
-        portalConfig.getBoolean("Addon.RandomLocation.AllowLink", false)))
+    String linkKey =
+        portalConfig.contains("Addon.RandomLocation.AllowLinkTp")
+            ? "Addon.RandomLocation.AllowLinkTp"
+            : "Addon.RandomLocation.AllowLink";
+    if (PortalConfiguration.flag(portalConfig, linkKey, false))
       setOption(portal, "randomTPAllowLink", true);
   }
 }

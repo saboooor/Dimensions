@@ -8,6 +8,7 @@ import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPriority;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
+import me.xxastaspastaxx.dimensions.customportal.PortalConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 public class DimensionsIgniteByEvent extends DimensionsAddon {
@@ -38,7 +39,7 @@ public class DimensionsIgniteByEvent extends DimensionsAddon {
   @Override
   public synchronized void registerPortal(YamlConfiguration portalConfig, CustomPortal portal) {
     handlers.remove(portal);
-    if (!portalConfig.getBoolean("Addon.IgniteByEvent.Enable", false)) return;
+    if (!PortalConfiguration.flag(portalConfig, "Addon.IgniteByEvent.Enable", false)) return;
 
     var drops = portalConfig.getStringList("Addon.IgniteByEvent.Events.DropItem");
     var deaths = portalConfig.getStringList("Addon.IgniteByEvent.Events.EntityDeath");

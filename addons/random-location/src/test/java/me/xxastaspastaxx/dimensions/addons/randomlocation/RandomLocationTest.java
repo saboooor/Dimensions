@@ -30,6 +30,15 @@ class RandomLocationTest {
   }
 
   @Test
+  void explicitQuotedSwitchTakesPriorityOverAnObsoleteLegacyValue() {
+    config.set("Addon.RandomLocation.AllowLink", "unused");
+    config.set("Addon.RandomLocation.AllowLinkTp", "true");
+    when(origin.getLinkedPortal()).thenReturn(linked);
+    assertSame(linked, use(30).getDestinationPortal());
+    verify(origin, never()).getCenter();
+  }
+
+  @Test
   void redirectedTravelNeverBuildsOrDetachesTheLinkedPortalDuringDispatch() {
     var center = new Location(mock(World.class), 12.5, 70, -1);
     var target = new Location(mock(World.class), 4, 20, 18);
