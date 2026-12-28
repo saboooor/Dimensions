@@ -19,6 +19,7 @@ export function snapshot(store: EditorState) {
     portalID: store.portalID,
     portalEnabled: store.portalEnabled,
     orientation: store.orientation,
+    lightLevel: store.lightLevel,
     fileBase: store.fileBase ?? null,
     frameBlock: store.frameBlock,
     portalBlock: store.portalBlock,

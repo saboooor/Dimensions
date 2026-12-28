@@ -405,3 +405,26 @@ test('a new design needs no add-on until horizontal frames are requested', () =>
       .canEditOrientation
   ).toBe(false);
 });
+
+test('light settings respect the server range and leave new portals unlit by default', () => {
+  const store = {
+    ...initialDesign(null, 'night'),
+    particleLayers: [],
+    particleFreq: 20,
+    addons: [],
+  };
+  expect(store.lightLevel).toBe(0);
+  expect(buildProject(store, null).data).not.toHaveProperty([
+    'Options.LightLevel',
+  ]);
+  store.lightLevel = 15;
+  expect(Settings.toNested(buildProject(store, null).data)).toMatchObject({
+    Options: { LightLevel: 15 },
+  });
+  const read = (data: Record<string, number>) =>
+    initialDesign({ data, addons: [] }, 'night').lightLevel;
+  expect(read({ 'Options.LightLevel': 19 })).toBe(15);
+  expect(read({ 'Options.LightLevel': -1 })).toBe(0);
+  expect(read({ 'Addon.LightAPI.Level': 6 })).toBe(6);
+  expect(read({ 'Addon.LightAPI.Level': 6, 'Options.LightLevel': 0 })).toBe(0);
+});

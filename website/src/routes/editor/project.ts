@@ -45,12 +45,27 @@ function orientationEdit(
   return { 'Addon.HorizontalPortal': value };
 }
 
+// Older files used Addon.LightAPI.Level. As on the server, an explicit
+// Options.LightLevel (including zero) takes precedence over that setting.
+function portalLight(data?: PortalProject['data']) {
+  const addon = isSection(data?.Addon) ? data.Addon : undefined;
+  const api = data?.['Addon.LightAPI'] ?? addon?.LightAPI;
+  const level =
+    data?.['Options.LightLevel'] ??
+    data?.['Addon.LightAPI.Level'] ??
+    (isSection(api) ? api.Level : undefined);
+  return typeof level === 'number'
+    ? Math.max(0, Math.min(15, Math.trunc(level)))
+    : 0;
+}
+
 export function initialDesign(project: PortalProject | null, name: string) {
   const data = project?.data;
   return {
     portalID: name || project?.portalID || 'testPortal',
     portalEnabled: data?.Enable ?? true,
     orientation: orientationOf(data),
+    lightLevel: portalLight(data),
     frameBlock: data?.['Portal.Frame.Material'] ?? 'OBSIDIAN',
     portalBlock: data?.['Portal.InsideMaterial'] ?? 'NETHER_PORTAL',
     lighterBlock: data?.['Portal.LighterMaterial'] ?? 'FLINT_AND_STEEL',
@@ -152,6 +167,9 @@ export function buildProject(
       'Entities.Spawning.List': [],
       ...previous,
       ...orientationEdit(store.orientation, previous),
+      ...(store.lightLevel === portalLight(previous)
+        ? {}
+        : { 'Options.LightLevel': store.lightLevel }),
       Enable: store.portalEnabled,
       DisplayName:
         previous?.DisplayName && previous.DisplayName !== original?.portalID

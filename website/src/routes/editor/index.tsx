@@ -369,6 +369,7 @@ export default component$(() => {
     track(() => store.portalID);
     track(() => store.portalEnabled);
     track(() => store.orientation);
+    track(() => store.lightLevel);
     track(() => store.frameBlock);
     track(() => store.portalBlock);
     track(() => store.lighterBlock);
@@ -1372,13 +1373,32 @@ export default component$(() => {
                   </div>
                   <div class="lum-card flex flex-col gap-3 p-4">
                     <div class="border-b border-gray-800/60 pb-2 text-[11px] font-bold tracking-wider text-gray-400 uppercase">
-                      Particles &amp; Exit Portal
+                      Lighting, particles &amp; exit
                     </div>
+                    <Label for="lightLevel" label="Light level (0–15)">
+                      <EditorNumber
+                        id="lightLevel"
+                        min={0}
+                        max={15}
+                        value={store.lightLevel}
+                        onValue$={(value) => {
+                          store.lightLevel = value;
+                        }}
+                      />
+                    </Label>
+                    <p class="text-xs text-gray-400">
+                      Use 0 for no light. The server must have portal lighting
+                      enabled.
+                    </p>
                     <div class="flex items-center justify-between gap-2">
-                      <span class="text-xs font-semibold text-gray-300">
+                      <label
+                        for="enableParticles"
+                        class="text-xs font-semibold text-gray-300"
+                      >
                         Enable Particles
-                      </span>
+                      </label>
                       <Toggle
+                        id="enableParticles"
                         checked={store.enableParticles}
                         onChange$={(e, el) => {
                           store.enableParticles = el.checked;

@@ -370,3 +370,28 @@ test('custom frame limits survive backup, restore and undo without narrowing the
   step(history, store, 'redo');
   expect(limits()['Portal.MaximumHeight']).toBe(5);
 });
+
+test('editing a legacy light level to zero overrides it without losing other add-on options', async () => {
+  const store = draft();
+  const history = createHistory();
+  const text = portalYaml.replace(
+    'Addon:',
+    'Addon:\n  LightAPI:\n    Level: 12\n    Other: note'
+  );
+  await openProjectFile(new File([text], 'glow.yml'), store, history);
+  expect(store.lightLevel).toBe(12);
+  expect(buildProject(store, null).data).not.toHaveProperty([
+    'Options.LightLevel',
+  ]);
+  store.lightLevel = 0;
+  const off = projectFile(store, null);
+  step(history, store, 'undo');
+  expect(store.lightLevel).toBe(12);
+  const reopened = draft();
+  await openProjectFile(off, reopened, createHistory());
+  expect(reopened.lightLevel).toBe(0);
+  expect(Settings.toNested(buildProject(reopened, null).data)).toMatchObject({
+    Addon: { LightAPI: { Level: 12, Other: 'note' } },
+    Options: { LightLevel: 0 },
+  });
+});

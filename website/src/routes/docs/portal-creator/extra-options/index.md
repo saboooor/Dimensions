@@ -13,6 +13,7 @@ description: Set the destination, lighter item, exit behavior and particles
 - **Target Dimension** takes the destination world name. Check the spelling against your server’s loaded worlds.
 - **Lighter Item** takes a material name such as `FLINT_AND_STEEL` or `WATER_BUCKET`.
 - **Teleport Delay (s)** sets how long a player normally waits inside the portal. Use zero for immediate travel.
+- **Light level (0–15)** sets the light inside the frame. Zero turns it off. The server setting `enablePortalLighting` controls placement of light blocks. When you edit an older LightAPI setting, the editor writes `Options.LightLevel`.
 - **Enable Particles** controls the portal’s built-in particle effect.
 - **Auto-Build Exit Portal** controls whether Dimensions can build an exit frame at the destination.
 
