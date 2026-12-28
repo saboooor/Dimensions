@@ -17,6 +17,8 @@ public class ItemsAdderItemManager extends ItemManager {
 
   @Override
   public boolean isAccepted(ItemStack lighter) {
-    return CustomStack.byItemStack(lighter).equals(item);
+    if (item == null || lighter == null) return false;
+    CustomStack offered = CustomStack.byItemStack(lighter);
+    return offered != null && item.matchNamespacedID(offered);
   }
 }

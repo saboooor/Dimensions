@@ -3,8 +3,9 @@ package me.xxastaspastaxx.dimensions.addons.customlighter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.logging.Level;
 import me.xxastaspastaxx.dimensions.Dimensions;
-import me.xxastaspastaxx.dimensions.DimensionsDebbuger;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPriority;
 import me.xxastaspastaxx.dimensions.addons.customlighter.commands.CustomFrameCommand;
@@ -95,8 +96,6 @@ public class DimensionsCustomLighter extends DimensionsAddon implements Listener
   @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
   public void onPortalIgnite(CustomPortalIgniteEvent e) {
 
-    DimensionsDebbuger.DEBUG.print("testtt");
-
     CompletePortal complete = e.getCompletePortal();
     Object manager = getOption(complete, "customItem");
     if (manager == null) return;
@@ -106,32 +105,58 @@ public class DimensionsCustomLighter extends DimensionsAddon implements Listener
       return;
     }
 
-    @SuppressWarnings("unchecked")
-    List<ItemManager> itemManagers = (List<ItemManager>) manager;
-
-    for (ItemManager itemManager : itemManagers) {
-      if (itemManager.isAccepted(e.getLighter())) {
-        return;
+    if (manager instanceof List<?> items) {
+      for (Object option : items) {
+        if (!(option instanceof ItemManager matcher)) continue;
+        try {
+          if (matcher.isAccepted(e.getLighter())) return;
+        } catch (RuntimeException | LinkageError failure) {
+          Bukkit.getLogger()
+              .log(
+                  Level.WARNING,
+                  "[Dimensions] Could not check custom lighter "
+                      + matcher.getClass().getSimpleName(),
+                  failure);
+        }
       }
     }
     e.setCancelled(true);
   }
 
+  private static ItemManager parseItem(String entry) {
+    int split = entry.indexOf(':');
+    if (split <= 0 || entry.substring(split + 1).isBlank())
+      throw new IllegalArgumentException(
+          "Expected a provider and item in Addon.CustomLighter.Item");
+    String value = entry.substring(split + 1);
+    String provider = entry.substring(0, split).trim().toUpperCase(Locale.ROOT);
+    try {
+      return switch (provider) {
+        case "MINECRAFT" -> new VanillaItemManager(value);
+        case "ITEMSADDER" -> new ItemsAdderItemManager(value);
+        case "ORAXEN" -> new OraxenItemManager(value);
+        case "CUSTOMITEMS" -> new CustomItemsItemManager(value);
+        default -> throw new IllegalArgumentException("Unknown lighter provider " + provider);
+      };
+    } catch (LinkageError failure) {
+      throw new IllegalArgumentException("Unavailable lighter provider " + provider, failure);
+    }
+  }
+
   @Override
   public void registerPortal(YamlConfiguration portalConfig, CustomPortal portal) {
-
-    List<ItemManager> itemManagers = new ArrayList<ItemManager>();
-    for (String item : portalConfig.getStringList("Addon.CustomLighter.Item")) {
-      ItemManager itemManager = null;
-      String itemManagerString = item.substring(0, item.indexOf(':')).toUpperCase();
-      item = item.substring(item.indexOf(':') + 1, item.length());
-      if (itemManagerString.equals("MINECRAFT")) itemManager = new VanillaItemManager(item);
-      if (itemManagerString.equals("ITEMSADDER")) itemManager = new ItemsAdderItemManager(item);
-      if (itemManagerString.equals("ORAXEN")) itemManager = new OraxenItemManager(item);
-      if (itemManagerString.equals("CUSTOMITEMS")) itemManager = new CustomItemsItemManager(item);
-      itemManagers.add(itemManager);
+    String key = "Addon.CustomLighter.Item";
+    List<ItemManager> itemManagers = new ArrayList<>();
+    if (portalConfig.contains(key)) {
+      if (!(portalConfig.get(key) instanceof List<?> entries))
+        throw new IllegalArgumentException("Expected a list in " + key);
+      for (Object entry : entries) {
+        if (!(entry instanceof String item))
+          throw new IllegalArgumentException("Invalid item in " + key);
+        itemManagers.add(parseItem(item));
+      }
     }
-    if (!itemManagers.isEmpty()) setOption(portal, "customItem", itemManagers);
+    if (!itemManagers.isEmpty()) setOption(portal, "customItem", List.copyOf(itemManagers));
 
     String frame = portalConfig.getString("Addon.CustomLighter.FrameBlock");
     if (frame != null) {

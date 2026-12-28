@@ -20,6 +20,6 @@ public class OraxenItemManager extends ItemManager {
 
   @Override
   public boolean isAccepted(ItemStack lighter) {
-    return OraxenItems.getIdByItem(lighter).contentEquals(id);
+    return lighter != null && id.equals(OraxenItems.getIdByItem(lighter));
   }
 }

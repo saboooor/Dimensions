@@ -25,7 +25,14 @@ Add the following to your portal's configuration file:
 ```yaml
 Addon:
   CustomLighter:
-    Item: "minecraft:flint_and_steel"  # or an Oraxen/ItemsAdder ID
+    Item:
+      - "ITEMSADDER:my_pack:fire_key"
     FrameBlock: "minecraft:obsidian"
     InsideBlock: "minecraft:purple_stained_glass"
 ```
+
+Use `/dim setLighter <portal>` with a vanilla item in your main hand to save
+its full item data. Stack size and normal durability wear can vary. Names,
+enchantments and other custom data must match. Set `Portal.LighterMaterial`
+to the string `"null"` to let the custom list handle material matching. The
+command sets this automatically.
