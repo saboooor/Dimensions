@@ -1,7 +1,11 @@
 import { expect, test, vi } from 'vite-plus/test';
 import { type EditorState, createHistory, snapshot, step } from './history';
 import { buildProject, initialDesign } from './project';
-import { type PortalProject } from './projectSchema';
+import {
+  parseProject,
+  savedProject,
+  type PortalProject,
+} from './projectSchema';
 import { ProjectFileError, openProjectFile, projectFile } from './projectFile';
 import { Settings } from './lib/settings';
 
@@ -410,4 +414,31 @@ test('changing the source world list is undoable and independent of the destinat
   expect(store.allowedWorlds).toBe('all\n!end');
   store.allowedWorlds = '';
   expect(buildProject(store, null).data['Options.AllowedWorlds']).toEqual([]);
+});
+
+test('account drafts cannot remove multiple layers with a single selection', () => {
+  const layers = populated().particleLayers;
+  const particleLayers = [
+    undefined,
+    'layer-0',
+    'layer-0',
+    '  ',
+    'layer-1',
+    'layer-0-2',
+  ].map((id, index) => ({ ...layers[0], name: 'Part ' + index, id }));
+  const raw = JSON.stringify({ data: {}, particleLayers });
+  const project = parseProject(raw);
+  const loaded = project!.particleLayers!;
+  const ids = loaded.map((layer) => layer.id);
+  expect(ids.every((id) => id?.trim())).toBe(true);
+  expect(new Set(ids).size).toBe(loaded.length);
+  expect(ids[1]).toBe('layer-0');
+  expect(ids[4]).toBe('layer-1');
+  expect(ids[5]).toBe('layer-0-2');
+  expect(
+    loaded.filter((layer) => layer.id !== ids[2]).map((layer) => layer.name)
+  ).toEqual(['Part 0', 'Part 1', 'Part 3', 'Part 4', 'Part 5']);
+  const revision = savedProject(raw, 'draft')!;
+  expect(savedProject(revision, 'draft')).toBe(revision);
+  expect(parseProject(revision)?.particleLayers).toEqual(loaded);
 });

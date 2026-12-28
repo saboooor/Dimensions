@@ -115,18 +115,11 @@ function normalize(value: unknown, message: string) {
     !project.particleFreq
   )
     throw new ProjectFileError(message);
-  const seen = new Set<string>();
-  const particleLayers = project.particleLayers.map((layer, index) => {
-    let id = layer.id || 'layer-' + index;
-    while (seen.has(id)) id += '-' + index;
-    seen.add(id);
-    return { ...layer, id };
-  });
   return {
     portalID: project.portalID,
     data: project.data,
     addons: project.addons,
-    particleLayers,
+    particleLayers: project.particleLayers,
     particleFreq: project.particleFreq,
   };
 }

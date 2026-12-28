@@ -119,6 +119,23 @@ const projectSchema = z
 
 export type PortalProject = z.infer<typeof projectSchema>;
 
+// Selection, duplication and deletion use the ID. Reserve original names first
+// so filling in a missing ID cannot take one from a later layer.
+function normalizeLayerIds(layers: z.infer<typeof layer>[]) {
+  const reserved = new Set(layers.map((item) => item.id));
+  const seen = new Set<string>();
+  let next = 0;
+  return layers.map(({ id, ...settings }) => {
+    if (!id?.trim() || seen.has(id)) {
+      do id = 'layer-' + next++;
+      while (reserved.has(id));
+    }
+    seen.add(id);
+    // Keep the key order stable when a repaired draft is saved a second time.
+    return { id, ...settings };
+  });
+}
+
 export function validateProject(value: unknown) {
   try {
     if (!safeSettings(value)) return null;
@@ -133,6 +150,8 @@ export function validateProject(value: unknown) {
       )
         return null;
     }
+    if (project.particleLayers)
+      project.particleLayers = normalizeLayerIds(project.particleLayers);
     return project;
   } catch {
     return null;
@@ -151,5 +170,8 @@ export function parseProject(raw: string) {
 // revision stored in D1, including defaults and normalized legacy settings.
 export function savedProject(raw: string, name: string) {
   const project = parseProject(raw);
-  return project && JSON.stringify({ ...project, portalID: name });
+  if (!project) return null;
+  // Legacy drafts may omit the ID. Always emit it first, as the schema does on reparse.
+  delete project.portalID;
+  return JSON.stringify({ portalID: name, ...project });
 }
