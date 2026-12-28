@@ -143,35 +143,8 @@ public class CustomPortalLoader {
       // loadConfiguration silently returns an empty configuration on a parse error.
       PortalConfiguration portalConfig = new PortalConfiguration(f.toPath());
 
-      String fVersion = portalConfig.getString("configVersion", "pre3");
-      boolean commentsUpdated = updateComments(portalConfig);
-      boolean versionMismatch = !fVersion.equals(CONFIG_VERSION);
-
-      if (versionMismatch) {
-
-        if (portalConfig.contains("Options.BuildExitPortal")) {
-          portalConfig.set(
-              "Options.ExitPortal.Enable", portalConfig.getBoolean("Options.BuildExitPortal"));
-        } else {
-          portalConfig.set("Options.ExitPortal.Enable", true);
-        }
-
-        portalConfig.set("Options.BuildExitPortal", null);
-
-        portalConfig.set("Options.ExitPortal.FixedWidth", -1);
-        portalConfig.set("Options.ExitPortal.FixedHeight", -1);
-
-        portalConfig.set("configVersion", CONFIG_VERSION);
-      }
-
-      boolean migrated = false;
-      if (portalConfig.contains("Addon.LightAPI.Level")) {
-        portalConfig.set("Options.LightLevel", portalConfig.getInt("Addon.LightAPI.Level"));
-        portalConfig.set("Addon.LightAPI", null);
-        migrated = true;
-      }
-
-      boolean needsUpdate = versionMismatch || commentsUpdated || migrated;
+      boolean migrated = portalConfig.migrate();
+      boolean needsUpdate = updateComments(portalConfig) || migrated;
 
       boolean enabled = portalConfig.getBoolean("Enable", true);
       String displayName = portalConfig.getString("DisplayName", "Unnamed");
