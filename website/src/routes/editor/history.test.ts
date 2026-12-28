@@ -1,5 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 import { createHistory, record, shortcut, snapshot, step } from './history';
+import { blockFilter } from './blockPage';
 import { initialDesign } from './project';
 import type { LayerData } from './lib/types';
 
@@ -31,7 +32,7 @@ function design() {
       },
     ] as LayerData[],
     addons: [{ name: 'Weather', enabled: false }],
-    frameSearch: '',
+    frameFilter: blockFilter(),
     activeTab: 'design',
     showConfigModal: false,
   };
@@ -43,7 +44,8 @@ test('only design edits enter history and nested values round trip', () => {
   const initial = snapshot(store);
   record(history, initial);
   store.activeTab = 'particles';
-  store.frameSearch = 'stone';
+  store.frameFilter.query = 'stone';
+  store.frameFilter.page = 1;
   store.showConfigModal = true;
   record(history, snapshot(store));
   expect(history.past).toEqual([]);
@@ -63,7 +65,7 @@ test('only design edits enter history and nested values round trip', () => {
   expect(store.exitWidth).toBeNull();
   expect(store.exitHeight).toBe(6);
   expect(store.activeTab).toBe('particles');
-  expect(store.frameSearch).toBe('stone');
+  expect(store.frameFilter).toEqual({ query: 'stone', page: 1 });
   expect(store.showConfigModal).toBe(true);
   record(history, snapshot(store));
   step(history, store, 'redo');

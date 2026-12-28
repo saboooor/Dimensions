@@ -1,7 +1,7 @@
 ---
 title: Editing the portal
 date_created: 07-26-2022
-last_updated: 12-27-2026
+last_updated: 12-28-2026
 description: Choose portal materials, preview a frame and reopen an existing portal
 ---
 
@@ -21,6 +21,8 @@ The file must be at most 1 MiB. Use a single YAML document containing `Portal.Fr
 2. In **Design**, search **Frame Block** for the material players will place around the opening. Select a tile to preview it.
 3. Choose **Portal Inner Block** for the surface that appears after ignition.
 4. Under **Dimensions**, set the minimum outer width and height, including both edges. A 4 × 5 frame leaves a 2 × 3 opening. Choose 3–128 blocks per side. Older projects with a minimum width of two still open. Set the width to at least three to leave space inside.
+
+Search by name or ID, such as `minecraft:obsidian`, or browse with **Previous** and **Next**. Select the current block name above the search field to clear the search and return to that tile.
 
 **Max width** and **Max height** limit the largest frames players can build. Set the minimum and maximum to the same number to require an exact size. Raising a minimum also raises the maximum if needed. **Reset maximums** returns to the limits from your file or the automatic values for a new design. The preview shows the minimum frame.
 

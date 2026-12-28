@@ -73,7 +73,8 @@ import {
 import { loadPortal, parsePortalId, parseProject, savePortal } from './storage';
 import { Settings } from './lib/settings';
 import { Session } from '@auth/qwik';
-import blocksRegistry from '~/lib/blocks.json';
+import { BlockPicker } from './BlockPicker';
+import { blockFilter } from './blockPage';
 import registeredAddons from '~/lib/registered-addons.json';
 import { Viewport as ViewportCanvas } from './lib/viewport';
 import {
@@ -324,8 +325,8 @@ export default component$(() => {
     ...initialDesign(project, loaderSig.value.portalName),
     fileBase: null as string | null,
     activeTab: loaderSig.value.tab,
-    frameSearch: '',
-    portalSearch: '',
+    frameFilter: blockFilter(),
+    portalFilter: blockFilter(),
     addons: loaderSig.value.addonsList.map((a) => ({
       name: a.name,
       description: a.description,
@@ -909,52 +910,15 @@ export default component$(() => {
                       </span>
                     </Accordion>
                     {openItems.value.includes('frame') && (
-                      <div class="flex flex-col gap-3 p-2">
-                        <input
-                          type="text"
-                          class="lum-input w-full"
-                          placeholder="Search blocks..."
-                          value={store.frameSearch}
-                          onInput$={(e) => {
-                            store.frameSearch = (
-                              e.target as HTMLInputElement
-                            ).value;
-                          }}
-                        />
-                        <div class="grid max-h-48 grid-cols-6 gap-2 overflow-y-auto p-1">
-                          {blocksRegistry
-                            .filter(
-                              (b) =>
-                                b.name
-                                  .toLowerCase()
-                                  .includes(store.frameSearch.toLowerCase()) ||
-                                b.key
-                                  .toLowerCase()
-                                  .includes(store.frameSearch.toLowerCase()) ||
-                                b.id
-                                  .toLowerCase()
-                                  .includes(store.frameSearch.toLowerCase())
-                            )
-                            .map((block) => (
-                              <div
-                                key={block.id}
-                                class={
-                                  'aspect-square cursor-pointer rounded-lg border bg-cover bg-center shadow-sm transition-all duration-150 hover:scale-105 ' +
-                                  (store.frameBlock === block.key ||
-                                  store.frameBlock === block.icon
-                                    ? 'border-gray-400 shadow-lg ring-2 ring-gray-400/40'
-                                    : 'border-gray-800/80 hover:border-gray-600')
-                                }
-                                style={{
-                                  backgroundImage: `url(/editor/Images/blocks/${block.icon}.png)`,
-                                  imageRendering: 'pixelated',
-                                }}
-                                title={`${block.name} (${block.id})`}
-                                onClick$={() => (store.frameBlock = block.key)}
-                              />
-                            ))}
-                        </div>
-                      </div>
+                      <BlockPicker
+                        id="frame-blocks"
+                        label="frame blocks"
+                        value={store.frameBlock}
+                        filter={store.frameFilter}
+                        onSelect$={(value) => {
+                          store.frameBlock = value;
+                        }}
+                      />
                     )}
                   </div>
 
@@ -966,52 +930,15 @@ export default component$(() => {
                       </span>
                     </Accordion>
                     {openItems.value.includes('portal') && (
-                      <div class="flex flex-col gap-3 p-2">
-                        <input
-                          type="text"
-                          class="lum-input w-full"
-                          placeholder="Search blocks..."
-                          value={store.portalSearch}
-                          onInput$={(e) => {
-                            store.portalSearch = (
-                              e.target as HTMLInputElement
-                            ).value;
-                          }}
-                        />
-                        <div class="grid max-h-48 grid-cols-6 gap-2 overflow-y-auto p-1">
-                          {blocksRegistry
-                            .filter(
-                              (b) =>
-                                b.name
-                                  .toLowerCase()
-                                  .includes(store.portalSearch.toLowerCase()) ||
-                                b.key
-                                  .toLowerCase()
-                                  .includes(store.portalSearch.toLowerCase()) ||
-                                b.id
-                                  .toLowerCase()
-                                  .includes(store.portalSearch.toLowerCase())
-                            )
-                            .map((block) => (
-                              <div
-                                key={block.id}
-                                class={
-                                  'aspect-square cursor-pointer rounded-lg border bg-cover bg-center shadow-sm transition-all duration-150 hover:scale-105 ' +
-                                  (store.portalBlock === block.key ||
-                                  store.portalBlock === block.icon
-                                    ? 'border-gray-400 shadow-lg ring-2 ring-gray-400/40'
-                                    : 'border-gray-800/80 hover:border-gray-600')
-                                }
-                                style={{
-                                  backgroundImage: `url(/editor/Images/blocks/${block.icon}.png)`,
-                                  imageRendering: 'pixelated',
-                                }}
-                                title={`${block.name} (${block.id})`}
-                                onClick$={() => (store.portalBlock = block.key)}
-                              />
-                            ))}
-                        </div>
-                      </div>
+                      <BlockPicker
+                        id="portal-blocks"
+                        label="inner blocks"
+                        value={store.portalBlock}
+                        filter={store.portalFilter}
+                        onSelect$={(value) => {
+                          store.portalBlock = value;
+                        }}
+                      />
                     )}
                   </div>
 

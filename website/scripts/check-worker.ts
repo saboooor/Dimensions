@@ -52,6 +52,12 @@ await checkPage('/editor/', {
   'header a[href="/docs/addons/what-are-addons/"]': 1,
   '[hidden] header button': 0,
   '#viewport': 1,
+  '#frame-blocks button[aria-pressed]': 24,
+  '#portal-blocks button[aria-pressed]': 24,
+  '#frame-blocks button[aria-pressed="true"][aria-label="Obsidian"]': 1,
+  '#portal-blocks button[aria-pressed="true"][aria-label="Nether Portal"]': 1,
+  'label[for="frame-blocks-search"]': 1,
+  'label[for="portal-blocks-search"]': 1,
 });
 
 await checkPage('/editor/?tab=particles', {
