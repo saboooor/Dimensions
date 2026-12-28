@@ -19,6 +19,18 @@ Search command names, aliases, or descriptions. The permission lists also match 
 
 Each page shows up to five matches. Press Tab after a filter to see the available pages.
 
+## Inspect and browse portals
+
+Use `/dim portal <id>` with `dimensions.command.portal` to check one portal type. In game, look at a lit entrance from within five blocks and use `/dim portal` without an ID to check its destination and link.
+
+Use `/dim portals` with `dimensions.command.portals`. The console prints the loaded types and their status. Players get a menu.
+
+- **My Portals** lists the server’s portal types, 45 per page. Click an entry to inspect it.
+- **Browse Portals** also requires `dimensions.forceupdatebrowser`. Click the chest to use the cached list or Shift-click it to refresh. The list is cached for up to 30 hours while you stay connected.
+- In the online list, click a portal for its editor link. Shift-click to download its YAML. Stay on the page while it downloads. An existing file with the same ID is left alone.
+
+Give download access only to trusted administrators. Review downloaded files in `plugins/Dimensions/Portals/` before reloading, especially any add-on commands, permissions and world generation settings. The browser downloads the portal definition. Install required add-ons and particle packs separately.
+
 ## Reload portal definitions
 
 Run `/dim reload` with `dimensions.command.reload` to reload the configuration and add-ons.

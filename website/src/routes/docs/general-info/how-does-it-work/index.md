@@ -1,20 +1,37 @@
 ---
 title: How does it work?
 date_created: 11-10-2021
-last_updated: 11-10-2021
-description: How do I use this? Do I need to use any commands or are there any limitations that might not let me use it yet?
+last_updated: 12-28-2026
+description: Test the bundled glowstone portal and troubleshoot the first trip
 ---
 
-# How does it work?
+# Test your first portal
 
-You have setup everything and you are ready to jump into your server and start having fun.
+After [installation](/docs/), use the bundled `aether.yml` to make a small portal between two loaded worlds. No add-ons are required for this example.
 
-But wait! How do I use this? Do I need to use any commands or are there any limitations that might not let me use it yet?
+## Prepare the entrance
 
-The answer is **maybe**. The only limitations that the plugin has are, the ones you set in the config or by your server and stuff that are not yet possible or have not been added yet.
+1. Make a backup of `plugins/Dimensions/Portals/aether.yml` outside the portal folder.
+2. Set `Enable: true` at the top of the file. Under `World`, change `Name` from `world_aether` to the exact name of another loaded world. Leave `Options.ExitPortal.Enable` on if you want Dimensions to build the return frame.
+3. Save the file, run `/dim reload` and check that the type is enabled. Use `/dim portal aether` to inspect it.
+4. In the starting world, build a standing rectangle four blocks wide and five blocks tall. Use 14 glowstone blocks, including all four corners. The middle should have two blocks of air across and three up.
 
-Do not get scared. That does not mean you cant use Dimensions or that you have to do more stuff. It just means that if you want way more advanced stuff than simply have portals to teleport around, you have to spend **at most** 5 more minutes looking through the wiki.
+```text
+GGGG
+G  G
+G  G
+G  G
+GGGG
+```
 
-The way Dimensions works in-game is very simple. So simple, some would say that the process looks kinda familiar.
+## Light it and travel
 
-You join your world, you gather the resources needed. You build a portal shaped like a nether portal (using the materials you have used in the config), you right-click the portal to ignite it using the item you have chosen in the config and **BOOM!** Now you and your friends can travel between worlds.
+Hold a water bucket and right-click the **top face of a bottom frame block** directly below the opening. The portal should light. With the default settings in Survival, the bucket comes back empty after a successful ignition.
+
+Step into the portal and stay inside for four seconds. Leaving cancels the countdown. Creative and spectator players skip that delay. After arrival, step clear of the exit before walking back through it.
+
+## If a step fails
+
+- **The type was skipped.** Read the filename and reason in the console. Keep one file for each portal ID. Check the [configuration example](/docs/configuring-dimensions/portal-configuration/) for YAML nesting.
+- **The frame stays dark.** Check the outer dimensions, material, empty opening, lighter and allowed source worlds. Check any permission, time or weather restrictions from installed add-ons.
+- **Travel never starts.** Check that the destination world is loaded and has a safe landing inside the border. Look at a lit portal and use [`/dim portal`](/docs/general-info/commands/#inspect-and-browse-portals) to check its link.
