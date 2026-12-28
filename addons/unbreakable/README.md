@@ -1,20 +1,15 @@
 # Unbreakable Addon
 
-A protection addon for the **Dimensions** plugin that makes portals **immune to specific destruction causes**, preventing them from being broken by players, explosions, or other configured events.
+Protect a portal against selected causes of damage. Add the rules to that portal’s YAML file.
 
-## Features
-- Marks a portal as unbreakable for one or more destruction causes.
-- Cancels any `CustomPortalBreakEvent` that matches a configured `CustomPortalDestroyCause`.
-- Supported causes include: `PLAYER`, `EXPLOSION`, `PLUGIN`, and others provided by the Dimensions API.
-- Per-portal configuration of allowed and blocked destruction causes.
-
-## Configuration
-Add the following to your portal's configuration file:
 ```yaml
 Addon:
   Unbreakable:
-    - "PLAYER"      # Block players from breaking the portal
-    - "EXPLOSION"   # Block explosions from destroying the portal
+    - PLAYER
+    - PLAYER_INSIDE
+    - EXPLOSION
 ```
 
-Leave the list empty or omit the key to allow all destruction causes.
+`PLAYER` covers breaking frame blocks. `PLAYER_INSIDE` covers hitting the inside of a portal. `EXPLOSION` is shorthand for `ENTITY` and `BLOCK_PHYSICS`. The second rule also protects against other environmental changes such as burning and decay. Nearby terrain can still take damage.
+
+Use a single name or a list. Names are case-insensitive. Omit the key or use `[]` to remove protection. An unknown cause prevents that portal definition from loading. See the [cause reference](https://dimensions.luminescent.dev/docs/addons/premium-addons/unbreakable-addon/).

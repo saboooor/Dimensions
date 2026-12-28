@@ -7,36 +7,33 @@ description: Make a portal unbreakable by certain sources
 
 # Unbreakable addon
 
-## What does it do?
-
-With Unbreakable addon, you can make a portal indestructible from specific sources such as creeper explosions, or make the portal only breakable by destroying its blocks (and not the inside part of it)
-
-## How is it configured?
+Choose which changes the Unbreakable add-on should block for a portal. For example, protect the frame from players and pistons while allowing a player to hit the inside to break the portal.
 
 ```yaml
 Addon:
-  Unbreakable:
-    - "<input>"
+  Unbreakable: [PLAYER, PISTON]
 ```
 
-\<input>:
+Use one name or a list. Names are case-insensitive. Remove the setting or use `[]` to clear protection. Check the log after `/dim reload`. An unknown cause prevents that portal type from loading.
 
-- PLAYER_INSIDE # player attacks the portal inside (portal entity)
-- PLAYER #the destroyer was a player (by breaking the blocks)
-- ENTITY # an entity explosion, such as a creeper or primed TNT
-- DISPENSER #a dispenser destroyed the portal (currently dispensers do not break the portal)
-- PISTON #a piston destroyed the portal
-- BLOCK_PHYSICS # environmental damage, including explosions caused by blocks
+## Causes
 
-This option is a list. You can add more options by adding a new line and then another **- \<input>**
+- `PLAYER` covers players breaking frame blocks.
+- `PLAYER_INSIDE` covers players hitting the portal interior.
+- `ENTITY` covers explosions from entities such as creepers and primed TNT.
+- `BLOCK_PHYSICS` covers block explosions and environmental changes such as burning and decay.
+- `PISTON` covers piston movement.
+- `BLOCK_BEHAVIOUR` and `REDSTONE` apply to changes reported with those causes.
+- `PLUGIN` can prevent removal by commands and other add-ons, including expiry.
+- `DISPENSER`, `FLUID` and `UNKNOWN` apply only when a break event reports that cause.
 
 ## Protect a portal from explosions
 
-Use both causes to protect the frame from entity and block explosions.
+`EXPLOSION` combines `ENTITY` and `BLOCK_PHYSICS`. To block both sources, including the other changes covered by `BLOCK_PHYSICS`, use the following rule.
 
 ```yaml
 Addon:
-  Unbreakable: [ENTITY, BLOCK_PHYSICS]
+  Unbreakable: EXPLOSION
 ```
 
-Protection applies to the portal blocks hit by the blast. Nearby terrain can still take damage. The `BLOCK_PHYSICS` rule also covers other changes such as burning and decay.
+Protection applies to the portal blocks hit by the blast. Nearby terrain can still take damage.

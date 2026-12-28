@@ -1,7 +1,10 @@
 package me.xxastaspastaxx.dimensions.addons.unbreakable;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPriority;
@@ -16,8 +19,6 @@ import org.bukkit.event.Listener;
 
 public class DimensionsUnbreakable extends DimensionsAddon implements Listener {
 
-  // private Plugin pl;
-
   public DimensionsUnbreakable() {
     super(
         "DimensionsUnbreakableAddon",
@@ -28,35 +29,40 @@ public class DimensionsUnbreakable extends DimensionsAddon implements Listener {
 
   @Override
   public void onEnable(Dimensions pl) {
-    // this.pl = pl;
-
     Bukkit.getPluginManager().registerEvents(this, pl);
   }
 
   @EventHandler(ignoreCancelled = true, priority = EventPriority.NORMAL)
   public void destroyPortal(CustomPortalBreakEvent e) {
     Object option = getOption(e.getCompletePortal(), "unbreakableList");
-    if (option == null) return;
-    @SuppressWarnings("unchecked")
-    ArrayList<CustomPortalDestroyCause> reasons = (ArrayList<CustomPortalDestroyCause>) option;
-
-    if (reasons.contains(e.getCause())) e.setCancelled(true);
+    if (option instanceof Collection<?> reasons && reasons.contains(e.getCause())) {
+      e.setCancelled(true);
+    }
   }
 
   @Override
   public void registerPortal(YamlConfiguration portalConfig, CustomPortal portal) {
-
-    List<String> spl = portalConfig.getStringList("Addon.Unbreakable");
-
-    if (spl.size() == 0) return;
-
-    ArrayList<CustomPortalDestroyCause> list = new ArrayList<CustomPortalDestroyCause>();
-    for (String str : spl) {
-      list.add(CustomPortalDestroyCause.valueOf(str));
+    Object raw = portalConfig.get("Addon.Unbreakable", List.of());
+    var entries = raw instanceof List<?> list ? list : List.of(raw);
+    var reasons = EnumSet.noneOf(CustomPortalDestroyCause.class);
+    for (var entry : entries) {
+      if (!(entry instanceof String name)) {
+        throw new IllegalArgumentException("Addon.Unbreakable requires destruction cause names");
+      }
+      String cause = name.trim().toUpperCase(Locale.ROOT);
+      if (cause.equals("EXPLOSION")) {
+        // The original README used one name for the two blast sources.
+        reasons.add(CustomPortalDestroyCause.ENTITY);
+        reasons.add(CustomPortalDestroyCause.BLOCK_PHYSICS);
+      } else {
+        try {
+          reasons.add(CustomPortalDestroyCause.valueOf(cause));
+        } catch (IllegalArgumentException ex) {
+          throw new IllegalArgumentException("Unknown Addon.Unbreakable cause " + name, ex);
+        }
+      }
     }
-
-    setOption(portal, "unbreakableList", list);
-
-    return;
+    // Keep the list representation used by existing add-ons.
+    setOption(portal, "unbreakableList", reasons.isEmpty() ? null : new ArrayList<>(reasons));
   }
 }
