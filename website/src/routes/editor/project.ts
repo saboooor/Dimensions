@@ -1,4 +1,4 @@
-import { editPermission, permissionSettings } from './addonSettings';
+import { addonFields, editAddons } from './addonSettings';
 import { exitSide, frameMaximum } from './frameSize';
 import { sourceWorlds, sourceWorldsText } from './sourceWorlds';
 import { isSection } from '../../util/portalSettings';
@@ -67,7 +67,7 @@ export function initialDesign(project: PortalProject | null, name: string) {
     portalID: name || project?.portalID || 'testPortal',
     portalEnabled: data?.Enable ?? true,
     orientation: orientationOf(data),
-    permission: permissionSettings(data),
+    ...addonFields(data),
     lightLevel: portalLight(data),
     frameBlock: data?.['Portal.Frame.Material'] ?? 'OBSIDIAN',
     portalBlock: data?.['Portal.InsideMaterial'] ?? 'NETHER_PORTAL',
@@ -168,9 +168,9 @@ export function buildProject(
       'Entities.Transformation': [],
       'Entities.Spawning.Delay': 0,
       'Entities.Spawning.List': [],
-      ...editPermission(
+      ...editAddons(
         { ...previous, ...orientationEdit(store.orientation, previous) },
-        store.permission
+        store
       ),
       ...(store.lightLevel === portalLight(previous)
         ? {}

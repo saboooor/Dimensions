@@ -7,7 +7,7 @@ description: Send a message to a player after a successful portal use
 
 # Message on use
 
-Install the MessageOnUse add-on and add a message to your portal file. Use `&` for color codes.
+Install the MessageOnUse add-on. Enter **Message on use** in the [editor’s Addons tab](/editor/?tab=addons) or add it to your portal file. Use `&` for color codes.
 
 ```yaml
 Addon:

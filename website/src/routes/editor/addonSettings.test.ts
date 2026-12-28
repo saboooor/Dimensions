@@ -117,3 +117,46 @@ test('silent denial survives opening YAML and a local project file', async () =>
     Addon: { Permission: { Node: 'on', DenyMessage: '' } },
   });
 });
+
+test('edit a multiline success message alongside permission and orientation settings', () => {
+  const { store, yaml, build } = draft({
+    Addon: { MessageOnUse: 'old', Keep: true },
+  });
+  const history = createHistory();
+  record(history, snapshot(store));
+  expect(store.messageOnUse).toBe('old');
+  store.permission!.node = 'dim.member';
+  store.orientation = 'horizontal';
+  store.messageOnUse = '&aWelcome\n  Enjoy your stay!';
+  expect(yaml()).toMatchObject({
+    Addon: {
+      Permission: { Node: 'dim.member' },
+      HorizontalPortal: 'true',
+      Keep: true,
+      MessageOnUse: store.messageOnUse,
+    },
+  });
+  const raw = savedProject(JSON.stringify(build()), 'gate');
+  expect(initialDesign(parseProject(raw!), 'gate').messageOnUse).toBe(
+    store.messageOnUse
+  );
+  step(history, store, 'undo');
+  expect(store.messageOnUse).toBe('old');
+  step(history, store, 'redo');
+  expect(store.messageOnUse).toBe('&aWelcome\n  Enjoy your stay!');
+});
+
+test('clear an existing message without overwriting unsupported settings or losing literal text', () => {
+  const { store, yaml } = draft({ 'Addon.MessageOnUse': 'original' });
+  for (const message of ['', '  ', ' nOnE ']) {
+    store.messageOnUse = message;
+    expect(yaml()).toMatchObject({ Addon: { MessageOnUse: 'none' } });
+  }
+  store.messageOnUse = 'skip';
+  expect(yaml()).toMatchObject({ Addon: { MessageOnUse: 'skip' } });
+  for (const value of [true, ['one', 'two'], { custom: 42 }]) {
+    const existing = draft({ Addon: { MessageOnUse: value } });
+    expect(existing.store.messageOnUse).toBeNull();
+    expect(existing.yaml()).toMatchObject({ Addon: { MessageOnUse: value } });
+  }
+});

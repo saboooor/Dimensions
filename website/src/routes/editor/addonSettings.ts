@@ -61,14 +61,14 @@ function parsePermission(permission: NonNullable<ReturnType<typeof group>>) {
   };
 }
 
-export function permissionSettings(data: Data = {}) {
+function permissionSettings(data: Data) {
   const permission = group(data, 'Permission');
   return permission && parsePermission(permission);
 }
 
 export type PermissionSettings = ReturnType<typeof permissionSettings>;
 
-export function editPermission(data: Data, current: PermissionSettings) {
+function editPermission(data: Data, current: PermissionSettings) {
   const permission = group(data, 'Permission');
   if (!permission || !current) return data;
   const before = parsePermission(permission);
@@ -79,4 +79,45 @@ export function editPermission(data: Data, current: PermissionSettings) {
   if (current.denyMessage !== before.denyMessage)
     changes.DenyMessage = current.denyMessage;
   return permission.update(changes);
+}
+
+function normalizeMessage(message: string) {
+  return !message.trim() || message.trim().toLowerCase() === 'none'
+    ? ''
+    : message;
+}
+
+function messageOnUse(data: Data) {
+  if (data.Addon !== undefined && !isSection(data.Addon)) return null;
+  const flat = data['Addon.MessageOnUse'];
+  const value =
+    flat === undefined || flat === 'skip' ? data.Addon?.MessageOnUse : flat;
+  if (value === undefined) return '';
+  return typeof value === 'string' ? normalizeMessage(value) : null;
+}
+
+function editMessage(data: Data, message: string | null) {
+  const before = messageOnUse(data);
+  if (before === null || message === null) return data;
+  const after = normalizeMessage(message);
+  if (after === before) return data;
+  const updated = { ...data };
+  delete updated['Addon.MessageOnUse'];
+  updated.Addon = {
+    ...(isSection(data.Addon) ? data.Addon : {}),
+    MessageOnUse: after || 'none',
+  };
+  return updated;
+}
+
+export function addonFields(data: Data = {}) {
+  return {
+    permission: permissionSettings(data),
+    messageOnUse: messageOnUse(data),
+  };
+}
+
+export function editAddons(data: Data, store: ReturnType<typeof addonFields>) {
+  const withPermission = editPermission(data, store.permission);
+  return editMessage(withPermission, store.messageOnUse);
 }

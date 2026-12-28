@@ -20,6 +20,7 @@ export function snapshot(store: EditorState) {
     portalEnabled: store.portalEnabled,
     orientation: store.orientation,
     permission: store.permission,
+    messageOnUse: store.messageOnUse,
     lightLevel: store.lightLevel,
     fileBase: store.fileBase ?? null,
     frameBlock: store.frameBlock,

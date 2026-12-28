@@ -401,6 +401,7 @@ export default component$(() => {
     track(() => store.orientation);
     track(() => store.permission?.node);
     track(() => store.permission?.denyMessage);
+    track(() => store.messageOnUse);
     track(() => store.lightLevel);
     track(() => store.frameBlock);
     track(() => store.portalBlock);
@@ -1562,6 +1563,46 @@ export default component$(() => {
                     )}
                   </div>
                   <PortalPermission rule={store.permission} />
+                  <div class="lum-card flex flex-col gap-2 p-4">
+                    {store.messageOnUse === null ? (
+                      <p class="text-xs text-amber-300">
+                        The arrival message is preserved as imported. Check
+                        Addon.MessageOnUse in the original file.
+                      </p>
+                    ) : (
+                      <>
+                        <label for="message-on-use" class="text-sm font-bold">
+                          Message on use
+                        </label>
+                        <textarea
+                          id="message-on-use"
+                          class="lum-input min-h-16 w-full resize-y text-xs"
+                          value={store.messageOnUse}
+                          placeholder="&aWelcome to the workshop!"
+                          aria-describedby="message-on-use-help"
+                          onInput$={(_, input) => {
+                            store.messageOnUse = input.value;
+                          }}
+                        />
+                        <p
+                          id="message-on-use-help"
+                          class="text-xs leading-relaxed text-gray-400"
+                        >
+                          Install the{' '}
+                          <a
+                            class="underline"
+                            href="/docs/addons/premium-addons/message-on-use-addon/"
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Message on use add-on
+                          </a>{' '}
+                          to show this after a successful use. Use &amp; for
+                          colors or leave blank to disable.
+                        </p>
+                      </>
+                    )}
+                  </div>
                   <div class="px-1">
                     <h2 class="text-sm font-bold">Add-on checklist</h2>
                     <p class="text-xs text-gray-400">
