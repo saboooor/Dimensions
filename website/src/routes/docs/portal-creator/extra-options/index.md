@@ -17,6 +17,18 @@ description: Set the destination, lighter item, exit behavior and particles
 - **Enable Particles** controls the portal’s built-in particle effect.
 - **Auto-Build Exit Portal** controls whether Dimensions can build an exit frame at the destination.
 
+### Allowed source worlds
+
+This list controls where players can ignite a portal. Leave it blank for every world or enter one exact world name per line. Names are case-sensitive. To allow all worlds except two, enter the following lines.
+
+```text
+all
+!world_the_end
+!world_nether
+```
+
+Exclusions take priority. A list that contains only exclusions blocks every source world. The editor warns you if no world is allowed.
+
 ### Exit size
 
 Leave **Fixed exit width** and **Fixed exit height** off to match the entrance. Turn on either switch to choose an outer size in blocks, including both frame edges. Horizontal portals use the width for both sides and keep both original side lengths when the width is unfixed.

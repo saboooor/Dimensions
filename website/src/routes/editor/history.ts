@@ -29,6 +29,7 @@ export function snapshot(store: EditorState) {
     maxWidth: store.maxWidth,
     maxHeight: store.maxHeight,
     targetWorld: store.targetWorld,
+    allowedWorlds: store.allowedWorlds,
     teleportDelay: store.teleportDelay,
     enableParticles: store.enableParticles,
     exitPortalEnable: store.exitPortalEnable,

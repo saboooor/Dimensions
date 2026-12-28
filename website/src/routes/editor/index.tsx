@@ -56,6 +56,7 @@ import Check from 'lucide-icons-qwik/icons/Check';
 import { createHistory, snapshot, record, step, shortcut } from './history';
 import FileText from 'lucide-icons-qwik/icons/FileText';
 
+import { sourceWorldsHint } from './sourceWorlds';
 import { maxFrameSize } from './frameSize';
 import { ExitDimension } from './ExitDimension';
 import { EditorNumber } from './EditorNumber';
@@ -321,6 +322,9 @@ export default component$(() => {
   });
 
   const exit = useComputed$(() => exitSettings(store, project));
+  const worldHint = useComputed$(() =>
+    sourceWorldsHint(store.allowedWorlds ?? '')
+  );
   const validName = useComputed$(() => validPortalName(store.portalID));
 
   const saveDesign = $(async () => {
@@ -378,6 +382,7 @@ export default component$(() => {
     track(() => store.maxWidth);
     track(() => store.maxHeight);
     track(() => store.targetWorld);
+    track(() => store.allowedWorlds);
     track(() => store.teleportDelay);
     track(() => store.enableParticles);
     track(() => store.exitPortalEnable);
@@ -1345,6 +1350,53 @@ export default component$(() => {
                         spellcheck={false}
                       />
                     </Label>
+                    {store.allowedWorlds === null ? (
+                      <p class="text-xs text-amber-300">
+                        Source worlds are preserved as imported. Check
+                        Options.AllowedWorlds in the original file to edit the
+                        list.
+                      </p>
+                    ) : (
+                      <div class="flex flex-col gap-1">
+                        <label
+                          for="source-worlds"
+                          class="text-xs font-semibold"
+                        >
+                          Allowed source worlds
+                        </label>
+                        <textarea
+                          id="source-worlds"
+                          class="lum-input min-h-20 w-full resize-y font-mono text-xs"
+                          value={store.allowedWorlds}
+                          aria-describedby="source-worlds-help source-worlds-status"
+                          onInput$={(_, input) => {
+                            store.allowedWorlds = input.value;
+                          }}
+                          placeholder="All worlds"
+                          spellcheck={false}
+                        />
+                        <p
+                          id="source-worlds-help"
+                          class="text-xs text-gray-400"
+                        >
+                          Enter one world per line. To exclude a world, enter{' '}
+                          <code>all</code> on one line and{' '}
+                          <code>!world_nether</code> on the next.
+                        </p>
+                        <p
+                          role="status"
+                          id="source-worlds-status"
+                          class={
+                            worldHint.value
+                              ? 'text-xs text-gray-300'
+                              : 'text-xs text-amber-300'
+                          }
+                        >
+                          {worldHint.value ??
+                            'No source worlds are allowed. Add a world name or all to enable ignition.'}
+                        </p>
+                      </div>
+                    )}
                     <Label for="lighterMat" label="Lighter Item">
                       <input
                         id="lighterMat"

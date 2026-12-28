@@ -202,6 +202,7 @@ test('opening a server YAML replaces the draft once, keeps add-ons and round tri
     width: 6,
     height: 8,
     targetWorld: 'on',
+    allowedWorlds: 'all\n!end',
     teleportDelay: 0,
     enableParticles: false,
     exitPortalEnable: false,
@@ -394,4 +395,19 @@ test('editing a legacy light level to zero overrides it without losing other add
     Addon: { LightAPI: { Level: 12, Other: 'note' } },
     Options: { LightLevel: 0 },
   });
+});
+
+test('changing the source world list is undoable and independent of the destination', async () => {
+  const store = draft();
+  const history = createHistory();
+  await openProjectFile(new File([portalYaml], 'gate.yml'), store, history);
+  store.allowedWorlds = 'Garden World\nNew World';
+  const reopened = draft();
+  await openProjectFile(projectFile(store, null), reopened, createHistory());
+  expect(reopened.allowedWorlds).toBe(store.allowedWorlds);
+  expect(reopened.targetWorld).toBe('on');
+  step(history, store, 'undo');
+  expect(store.allowedWorlds).toBe('all\n!end');
+  store.allowedWorlds = '';
+  expect(buildProject(store, null).data['Options.AllowedWorlds']).toEqual([]);
 });

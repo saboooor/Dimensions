@@ -1,4 +1,5 @@
 import { exitSide, frameMaximum } from './frameSize';
+import { sourceWorlds, sourceWorldsText } from './sourceWorlds';
 import { isSection } from '../../util/portalSettings';
 import type { LayerData } from './lib/types';
 import type { PortalProject } from './projectSchema';
@@ -75,6 +76,7 @@ export function initialDesign(project: PortalProject | null, name: string) {
     maxWidth: null as number | null,
     maxHeight: null as number | null,
     targetWorld: data?.['World.Name'] ?? 'world_nether',
+    allowedWorlds: sourceWorldsText(data?.['Options.AllowedWorlds']),
     teleportDelay: data?.['Options.TeleportDelay'] ?? 4,
     enableParticles: data?.['Options.EnableParticles'] ?? true,
     exitPortalEnable: data?.['Options.ExitPortal.Enable'] ?? true,
@@ -161,7 +163,6 @@ export function buildProject(
       configVersion: '4.0.0',
       'Portal.Frame.Face': 'all',
       'Portal.ParticlesColor': '255;255;255',
-      'Options.AllowedWorlds': [],
       'Entities.Transformation': [],
       'Entities.Spawning.Delay': 0,
       'Entities.Spawning.List': [],
@@ -203,6 +204,10 @@ export function buildProject(
         15
       ),
       'World.Name': store.targetWorld || 'world_nether',
+      'Options.AllowedWorlds':
+        store.allowedWorlds === null
+          ? previous?.['Options.AllowedWorlds']
+          : sourceWorlds(store.allowedWorlds),
       'Options.TeleportDelay': store.teleportDelay,
       'Options.EnableParticles': store.enableParticles,
       'Options.ExitPortal.Enable': store.exitPortalEnable,
