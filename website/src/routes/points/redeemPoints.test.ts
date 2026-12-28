@@ -2,9 +2,25 @@ import { sql } from 'drizzle-orm';
 import { expect } from 'vite-plus/test';
 import { subscriptionCoupons as coupons, users } from '../../util/db';
 import { test } from '../../util/testing/database';
-import { redeemPoints } from './redeemPoints';
+import { couponIsCurrent, redeemPoints } from './redeemPoints';
 
 const code = { coupon: 'gift', period: '50', isSubscription: 0, uses: 1 };
+
+test('a date-only expiry includes the entire final day in UTC', () => {
+  const midnight = Date.parse('2028-03-01T00:00:00Z');
+  expect(couponIsCurrent('2028-02-29', midnight - 1)).toBe(true);
+  expect(couponIsCurrent('2028-02-29', midnight)).toBe(false);
+  expect(couponIsCurrent('2028-02-30', midnight)).toBe(false);
+  expect(couponIsCurrent('invalid', midnight)).toBe(false);
+  expect(couponIsCurrent('0000-00-00', midnight)).toBe(true);
+});
+
+test('legacy coupon timestamps retain their exact expiry and offset', () => {
+  const instant = Date.parse('2027-03-12T18:00:00Z');
+  const expiry = '2027-03-12T13:00:00-05:00';
+  expect(couponIsCurrent(expiry, instant)).toBe(true);
+  expect(couponIsCurrent(expiry, instant + 1)).toBe(false);
+});
 
 test('the last use credits only one account', async ({ db }) => {
   await db.insert(users).values([{ id: 'first' }, { id: 'second' }]);

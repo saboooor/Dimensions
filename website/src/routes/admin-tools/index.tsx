@@ -207,7 +207,7 @@ export default component$(() => {
                   for="expireDate"
                   class="mb-2 block text-sm font-medium text-gray-400"
                 >
-                  Expiration Date (optional)
+                  Valid through (UTC, optional)
                 </label>
                 <input
                   type="date"

@@ -6,6 +6,19 @@ import {
   users,
 } from '../../util/db';
 
+// Admin date inputs specify the last valid UTC day. Older timestamps still
+// identify a precise instant, and the database sentinel means no expiry.
+export function couponIsCurrent(valid: string, now: number) {
+  if (valid === '0000-00-00') return true;
+  const expiry = Date.parse(valid);
+  if (!Number.isFinite(expiry)) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(valid)) return now <= expiry;
+  return (
+    new Date(expiry).toISOString().slice(0, 10) === valid &&
+    now < expiry + 86_400_000
+  );
+}
+
 export async function redeemPoints(
   db: AppDatabase,
   userId: string,
@@ -17,10 +30,7 @@ export async function redeemPoints(
   };
   if (!coupon || coupon.isSubscription !== 0) return invalid;
 
-  if (
-    coupon.valid !== '0000-00-00' &&
-    !(Date.parse(coupon.valid) >= Date.now())
-  ) {
+  if (!couponIsCurrent(coupon.valid, Date.now())) {
     return { success: false, message: 'This promo code has expired.' };
   }
   if (coupon.uses === 0) {
