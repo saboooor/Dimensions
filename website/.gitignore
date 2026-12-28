@@ -4,6 +4,9 @@
 /lib-types
 /server
 
+# Vitest output directory for the Vite build.
+/dummy-non-existing-folder/
+
 # Development
 node_modules
 *.local
