@@ -1,7 +1,7 @@
 ---
 title: What are addons?
 date_created: 11-01-2022
-last_updated: 07-26-2026
+last_updated: 12-27-2026
 description: Getting started with addons.
 ---
 
@@ -9,9 +9,9 @@ description: Getting started with addons.
 
 ## What are addons?
 
-Addons are a way to manage the extra Dimensions feature easier for the developers and the users. Addons give the chance for anyone interested in the Dimensions development to add that little something that is missing.
+Add-ons extend Dimensions with features such as horizontal frames, custom particles and portal permissions.
 
-In order to install addons, you need to get the **addon.jar** and drag and drop it in the **./plugins/Dimensions/Addons/** folder.
+Copy server add-on JARs into `plugins/Dimensions/Addons/` and restart the server. Use [`/dim addons`](/docs/general-info/commands/#check-active-add-ons) to check which ones enabled. The BungeeCord and Velocity plugins belong on their respective proxies.
 
 You can download the free addons pack [here](https://www.spigotmc.org/resources/dimensionsfreeaddons.97040/)
 
@@ -19,9 +19,4 @@ You can download the paid addons pack [here](https://www.spigotmc.org/resources/
 
 ## Publishing and sharing
 
-You can create your own Dimensions addon and share a link to download it on the discord server
-
-Dimensions [javadocs](https://astaspasta.alwaysdata.net/javadocs/)\
-Dimensions [source code](https://github.com/saboooor/Dimensions)
-
-[Dimensions API](/docs/api)
+Start with [Dimensions API setup](/docs/dimensions-api/setting-up/) and the [example add-on](/docs/dimensions-api/example-addon/). The [source repository](https://github.com/saboooor/Dimensions) includes the core API and add-on modules.

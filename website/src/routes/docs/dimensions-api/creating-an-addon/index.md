@@ -1,40 +1,38 @@
 ---
 title: Creating an addon
 date_created: 07-23-2022
-last_updated: 07-23-2022
-description: How to create an addon for Dimensions
+last_updated: 12-27-2026
+description: Register a Dimensions service provider and check the packaged add-on
 ---
 
 # Creating an addon
 
-[Source code](https://github.com/xXastaspastaXx/Dimensions3) & [Javadocs](https://astaspasta.alwaysdata.net/javadocs)
+Follow [Setting up](/docs/dimensions-api/setting-up/) to prepare the build.
 
 ## Main class
 
-Your main class should extend [DimensionsAddon](https://astaspasta.alwaysdata.net/javadocs/me/xxastaspastaxx/dimensions/addons/DimensionsAddon.html)
+Create a public class extending [DimensionsAddon](https://github.com/saboooor/Dimensions/blob/main/src/main/java/me/xxastaspastaxx/dimensions/addons/DimensionsAddon.java). Give it a public no-argument constructor that passes the add-on name, target Dimensions version, description and priority to `super`.
 
-If you want to use the[ Dimensions events](https://astaspasta.alwaysdata.net/javadocs/me/xxastaspastaxx/dimensions/events/package-summary.html) then your class must also implement[ Listener](https://hub.spigotmc.org/javadocs/spigot/org/bukkit/event/Listener.html)
+- Register listeners in `onEnable(Dimensions plugin)`. The plugin calls this again on reload.
+- Read per-portal YAML in `registerPortal(YamlConfiguration config, CustomPortal portal)`.
+- Cancel your own tasks and release resources in `onDisable()`.
 
-## META-INF
+## Service descriptor
 
-When you are done coding, you have to let Dimensions know about the addon otherwise its not going to load it.
+Dimensions discovers providers with Java’s `ServiceLoader`. Create this plain text file with no extension.
 
-You need to create a few folders and files inside our **src** folder.
-
-```
-src
-└───main
-    └───java
-        └───META-INF
-            └───services
+```text
+src/main/resources/META-INF/services/me.xxastaspastaxx.dimensions.addons.DimensionsAddon
 ```
 
-Inside the **services** folder you need to create a new file named:
+Put the fully qualified class name on a line by itself. For the [example add-on](/docs/dimensions-api/example-addon/), the file contains the following line.
 
+```text
+me.xxastaspastaxx.dimensions.addons.exampleaddon.DimensionsExampleAddonMain
 ```
-me.xxastaspastaxx.dimensions.addons.DimensionsAddon
-```
 
-Finally, inside the file, enter the path to your main class as you would with **plugin.yml**
+## Check the package
 
-This part is required by [ServiceLoader](https://docs.oracle.com/javase/8/docs/api/java/util/ServiceLoader.html) in order to load the addons properly
+Run `./gradlew build` and inspect the JAR with `jar tf build/libs/your-addon.jar`, using its actual filename. Look for the service file directly under `META-INF/services/` and a matching `.class` file under the package path.
+
+Copy the JAR into `plugins/Dimensions/Addons/` and restart the server to discover the new provider. Use [`/dim addons`](/docs/general-info/commands/#check-active-add-ons) to confirm it enabled. If it is missing, check the console for provider loading errors, missing dependencies and version warnings.

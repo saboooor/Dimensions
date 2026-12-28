@@ -1,101 +1,55 @@
 ---
 title: Example Addon
 date_created: 08-13-2022
-last_updated: 08-13-2022
-description: Example addon for Dimensions
+last_updated: 12-27-2026
+description: Show explosion particles when a player with permission ignites a portal
 ---
 
 # Example Addon
 
-The source code for the example addon can be found [here](https://github.com/xXastaspastaXx/Dimensions3/blob/main/DimensionsExampleAddon/src/main/java/me/xxastaspastaxx/dimensions/addons/exampleaddon/DimensionsExampleAddonMain.java)
+This example follows the [bundled Java provider](https://github.com/saboooor/Dimensions/tree/main/addons/example-addon). A player with `dimensions.exampleaddon.explosion` triggers five explosion particles at the portal center. The effect deals no damage.
 
-## Creating the project
+## Add the listener
 
-Create a new project and add [Dimensions.jar](https://www.spigotmc.org/resources/dimensions-custom-portals.57542/) to your build path
-
-## Creating the main class
+After [setting up Gradle](/docs/dimensions-api/setting-up/), save the class as `src/main/java/me/xxastaspastaxx/dimensions/addons/exampleaddon/DimensionsExampleAddonMain.java`.
 
 ```java
 package me.xxastaspastaxx.dimensions.addons.exampleaddon;
 
-import org.bukkit.event.Listener;
-
+import me.xxastaspastaxx.dimensions.Dimensions;
+import me.xxastaspastaxx.dimensions.DimensionsUtils;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPriority;
+import me.xxastaspastaxx.dimensions.events.CustomPortalIgniteEvent;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
 
 public class DimensionsExampleAddonMain extends DimensionsAddon implements Listener {
+  public DimensionsExampleAddonMain() {
+    super("ExampleAddon", "4.0.3", "Show particles on ignition", DimensionsAddonPriority.NORMAL);
+  }
 
-	public DimensionsExampleAddonMain() {
-		super(addonName, addonVersion, addonDescription, addonPriority); //Replace with whatever you want
-	}
+  @Override
+  public void onEnable(Dimensions plugin) {
+    plugin.getServer().getPluginManager().registerEvents(this, plugin);
+  }
 
+  @EventHandler(ignoreCancelled = true)
+  public void onIgnite(CustomPortalIgniteEvent event) {
+    if (!(event.getEntity() instanceof Player player)
+        || !player.hasPermission("dimensions.exampleaddon.explosion")) return;
+
+    var center = event.getCompletePortal().getCenter();
+    center.getWorld().spawnParticle(
+        DimensionsUtils.getParticle("EXPLOSION", "EXPLOSION_NORMAL"), center, 5);
+  }
 }
-
 ```
 
-## Registering listener
+## Load and test
 
-Now we want to register our addon as a listener when the addon is being enabled so we add [onEnable](<https://astaspasta.alwaysdata.net/javadocs/me/xxastaspastaxx/dimensions/addons/DimensionsAddon.html#onEnable(me.xxastaspastaxx.dimensions.Dimensions)>)
-
-```java
-@Override
-public void onEnable(Dimensions pl) {
-	Bukkit.getPluginManager().registerEvents(this, pl);
-}
-```
-
-## CustomPortalIgniteEvent
-
-And finally we want to listen to the [CustomPortalIgniteEvent](https://astaspasta.alwaysdata.net/javadocs/me/xxastaspastaxx/dimensions/events/CustomPortalIgniteEvent.html) so we can summon the explosion particles. We use the EventHandler like we would in any other case.
-
-```java
-
-@EventHandler(ignoreCancelled = true, priority = EventPriority.NORMAL)
-public void postPortalIgnite(CustomPortalIgniteEvent e) {
-		//We check if the entity is a player, if its not we skip
-		//If the player does not have permission, we also skip
-		if (!(e.getEntity() instanceof Player) || !e.getEntity().hasPermission("dimensions.exampleaddon.explosion")) return;
-
-		//Everything looks fine so we summon the explosion
-		CompletePortal complete = e.getCompletePortal(); //We get the complete portal
-		Location location = complete.getCenter(); //We get the center of the portal
-
-		//We summon the particles
-		location.getWorld().spawnParticle(Particle.EXPLOSION_NORMAL, location, 5);
-}
-
-```
-
-## Finishing up
-
-Now that we are done with coding, we have to let Dimensions know about our addon otherwise its not going to load it.
-
-You need to create a few folders and files inside our **src** folder.
-
-```
-src
-└───main
-    └───java
-        └───META-INF
-            └───services
-```
-
-Inside the **services** folder we need to create a new file named:
-
-```
-me.xxastaspastaxx.dimensions.addons.DimensionsAddon
-```
-
-Finally, inside the file, enter the path to your main class as you would with **plugin.yml**
-
-_for example in this case it would be_
-
-```
-me.xxastaspastaxx.dimensions.addons.exampleaddon.DimensionsExampleAddonMain
-```
-
-This last part is required by [ServiceLoader](https://docs.oracle.com/javase/8/docs/api/java/util/ServiceLoader.html) in order to load the addons properly
-
-## Done
-
-Now you can put the addon you made inside **./plugins/Dimensions/Addons/** and restart your server.
+1. Add the [service descriptor](/docs/dimensions-api/creating-an-addon/#service-descriptor) with the class name shown there.
+2. Run `./gradlew build` and copy the JAR from `build/libs/` into `plugins/Dimensions/Addons/`. Keep only one copy of the provider, including the bundled example.
+3. Restart and run `/dim addons ExampleAddon`. The listing shows the target version passed to `super`. The bundled module targets 4.0.0, while this example targets 4.0.3.
+4. Ignite a portal with the permission, then repeat without it. Only the first ignition should display the extra particles. An ignition with no player also skips the effect.
