@@ -11,13 +11,12 @@ import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Cancellable;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 
 public class DimensionsPermissions extends DimensionsAddon implements Listener {
-
-  // private Plugin pl;
 
   public DimensionsPermissions() {
     super(
@@ -29,53 +28,46 @@ public class DimensionsPermissions extends DimensionsAddon implements Listener {
 
   @Override
   public void onEnable(Dimensions pl) {
-    // this.pl = pl;
-
     Bukkit.getPluginManager().registerEvents(this, pl);
   }
 
   @EventHandler(ignoreCancelled = true, priority = EventPriority.NORMAL)
   public void onPortalIgnite(CustomPortalIgniteEvent e) {
-
-    CompletePortal complete = e.getCompletePortal();
-    Object permNode = getOption(complete, "permissionNode");
-    if (permNode == null) return;
-    Entity entity = e.getEntity();
-
-    if (entity instanceof Player && !entity.hasPermission((String) permNode)) {
-      entity.sendMessage((String) getOption(complete, "permissionDenyMessage"));
-      e.setCancelled(true);
-    }
+    checkPermission(e.getCompletePortal(), e.getEntity(), e);
   }
 
   @EventHandler(ignoreCancelled = true, priority = EventPriority.NORMAL)
   public void onPortalUse(CustomPortalUseEvent e) {
+    checkPermission(e.getCompletePortal(), e.getEntity(), e);
+  }
 
-    CompletePortal complete = e.getCompletePortal();
-    Object permNode = getOption(complete, "permissionNode");
-    if (permNode == null) return;
+  private void checkPermission(CompletePortal portal, Entity entity, Cancellable event) {
+    if (!(entity instanceof Player player)) return;
+    Object node = getOption(portal, "permissionNode");
+    if (node == null || (node instanceof String permission && player.hasPermission(permission)))
+      return;
 
-    Entity entity = e.getEntity();
-
-    if (entity instanceof Player && !entity.hasPermission((String) permNode)) {
-      entity.sendMessage((String) getOption(complete, "permissionDenyMessage"));
-      e.setCancelled(true);
-    }
+    event.setCancelled(true);
+    if (getOption(portal, "permissionDenyMessage") instanceof String message && !message.isBlank())
+      player.sendMessage(message);
   }
 
   @Override
   public void registerPortal(YamlConfiguration portalConfig, CustomPortal portal) {
-
-    String node = portalConfig.getString("Addon.Permission.Node", "none");
-    if (node.contentEquals("none")) return;
-    setOption(portal, "permissionNode", node);
+    String node = portalConfig.getString("Addon.Permission.Node", "none").trim();
+    if (node.isEmpty())
+      throw new IllegalArgumentException(
+          "Addon.Permission.Node requires a permission name or 'none'");
+    boolean disabled = node.equalsIgnoreCase("none");
+    setOption(portal, "permissionNode", disabled ? null : node);
     setOption(
         portal,
         "permissionDenyMessage",
-        portalConfig
-            .getString("Addon.Permission.DenyMessage", "You have no permission to use this portal.")
-            .replace("&", "§"));
-
-    return;
+        disabled
+            ? null
+            : portalConfig
+                .getString(
+                    "Addon.Permission.DenyMessage", "You have no permission to use this portal.")
+                .replace("&", "§"));
   }
 }
