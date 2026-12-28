@@ -271,7 +271,10 @@ public class DimensionsProxy extends DimensionsAddon implements PluginMessageLis
   }
 
   static boolean validFrame(CustomPortal type, Vector min, Vector max) {
-    return PortalFrame.fits(type, max.clone().subtract(min));
+    if (!PortalFrame.fits(type, max.clone().subtract(min))) return false;
+    Object orientation = getOption(type, "horizontalPortal");
+    boolean flat = min.getY() == max.getY();
+    return "both".equals(orientation) || flat == "true".equals(orientation);
   }
 
   @Override

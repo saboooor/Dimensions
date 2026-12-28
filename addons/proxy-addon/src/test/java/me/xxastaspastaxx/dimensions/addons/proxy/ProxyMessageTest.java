@@ -31,7 +31,25 @@ class ProxyMessageTest {
   }
 
   @Test
+  void destinationMustAllowTheIncomingFrameOrientation() {
+    var min = new Vector(1, 63, 2);
+    var vertical = new Vector(4, 67, 2);
+    var horizontal = new Vector(4, 63, 7);
+    when(type.getMaximumWidth()).thenReturn(12);
+    when(type.getMaximumHeight()).thenReturn(12);
+    assertTrue(DimensionsProxy.validFrame(type, min, vertical));
+    assertFalse(DimensionsProxy.validFrame(type, min, horizontal));
+    DimensionsAddon.setOption(type, "horizontalPortal", "true");
+    assertFalse(DimensionsProxy.validFrame(type, min, vertical));
+    assertTrue(DimensionsProxy.validFrame(type, min, horizontal));
+    DimensionsAddon.setOption(type, "horizontalPortal", "both");
+    assertTrue(DimensionsProxy.validFrame(type, min, vertical));
+    assertTrue(DimensionsProxy.validFrame(type, min, horizontal));
+  }
+
+  @Test
   void remoteFramesMustFitBothTheConfiguredLimitsAndTheGeometryFormat() {
+    DimensionsAddon.setOption(type, "horizontalPortal", "both");
     var min = new Vector();
     when(type.getMinimumWidth()).thenReturn(5);
     when(type.getMinimumHeight()).thenReturn(6);
@@ -48,6 +66,7 @@ class ProxyMessageTest {
 
   @Test
   void acceptsBothVerticalAxesAndRectangularHorizontalFramesOnlyWithinBounds() {
+    DimensionsAddon.setOption(type, "horizontalPortal", "both");
     var min = new Vector(-3, 60, 4);
     when(type.getMaximumWidth()).thenReturn(8);
     when(type.getMaximumHeight()).thenReturn(10);

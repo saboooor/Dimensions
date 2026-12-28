@@ -21,6 +21,23 @@ class HorizontalExitTest {
   private final DimensionsHorizontalPortals addon = new DimensionsHorizontalPortals();
 
   @Test
+  void aMixedPortalRecreatesThePlaneSentByTheOtherServer() {
+    var min = new Vector(10, 61, -4);
+    for (var max : new Vector[] {new Vector(13, 65, -4), new Vector(10, 65, -1)}) {
+      var rebuilt = geometry.createGeometry(min, max);
+      assertFalse(rebuilt instanceof HorizontalPortalGeometry);
+      assertEquals(62, rebuilt.getInsideMin().getBlockY());
+      assertEquals(64, rebuilt.getInsideMax().getBlockY());
+      assertEquals(max.getX() == min.getX(), rebuilt.iszAxis());
+      assertTrue(rebuilt.isInside(rebuilt.getCenter().toLocation(null), false, false));
+    }
+    var flat = geometry.createGeometry(min, new Vector(13, 61, 2));
+    assertInstanceOf(HorizontalPortalGeometry.class, flat);
+    assertEquals(new Vector(11, 61, -3), flat.getInsideMin());
+    assertEquals(new Vector(12, 61, 1), flat.getInsideMax());
+  }
+
+  @Test
   void rectangularExitKeepsBothDimensionsAndTheFullInteriorHasVolume() {
     when(type.getFixedExitPortalWidth()).thenReturn(-1);
     assertEquals(new Vector(4, 0, 7), geometry.getExitSpan(type));

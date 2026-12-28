@@ -25,8 +25,10 @@ public class HorizontalPortalGeometry extends PortalGeometry {
         .copy(BoundingBox.of(getInsideMin(), getInsideMax().clone().add(new Vector(1, 1, 1))));
   }
 
+  @Override
   public PortalGeometry createGeometry(Vector min, Vector max) {
-
+    // Mixed types can receive either vertical axis from another server.
+    if (min != null && min.getY() != max.getY()) return super.createGeometry(min, max);
     return new HorizontalPortalGeometry(min, max);
   }
 
