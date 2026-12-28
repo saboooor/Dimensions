@@ -26,6 +26,10 @@ public class PortalEntitySolid extends PortalEntity {
     this.isFallback = isFallback;
   }
 
+  void removeForViewers(PortalRemoval removal) {
+    removal.blocks(getLocation(), isFallback, null);
+  }
+
   /** Send block change (block data) to the player */
   public void summon(Player p) {
     if (isFallback && DimensionsUtils.playerSupportsSprites(p)) return;

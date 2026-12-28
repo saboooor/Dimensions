@@ -260,8 +260,7 @@ public class DimensionsBetterPortals extends DimensionsAddon implements Listener
     // Only clear the visual blocks. destroy(null) also breaks travel and cancels all timers.
     Runnable hide =
         () -> {
-          if (views.containsKey(portal))
-            portal.getPortalEntities().forEach(PortalEntity::destroyBroadcast);
+          if (views.containsKey(portal)) PortalEntity.destroyAll(portal.getPortalEntities());
         };
     if (Bukkit.isOwnedByCurrentRegion(portal.getCenter())) hide.run();
     else DimensionsScheduler.run(pl, portal.getCenter(), hide);

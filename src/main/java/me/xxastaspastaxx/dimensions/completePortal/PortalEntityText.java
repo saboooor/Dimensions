@@ -120,6 +120,14 @@ public class PortalEntityText extends PortalEntity {
     destroyPacket = new WrapperPlayServerDestroyEntities(portalEntityId);
   }
 
+  private void despawn(Player viewer) {
+    PacketEvents.getAPI().getPlayerManager().sendPacket(viewer, destroyPacket);
+  }
+
+  void removeForViewers(PortalRemoval removal) {
+    removal.sprites(getLocation(), this::despawn);
+  }
+
   /** Send the spawn packets to the player */
   public void summon(Player p) {
     if (!DimensionsUtils.playerSupportsSprites(p)) return;
@@ -130,7 +138,7 @@ public class PortalEntityText extends PortalEntity {
   /** Send the destroy packets to the player */
   public void destroy(Player p) {
     if (!DimensionsUtils.playerSupportsSprites(p)) return;
-    PacketEvents.getAPI().getPlayerManager().sendPacket(p, destroyPacket);
+    despawn(p);
 
     p.sendBlockChange(getLocation(), getLocation().getBlock().getBlockData());
   }

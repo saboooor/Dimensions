@@ -72,6 +72,14 @@ public class PortalEntitySand extends PortalEntity {
     destroyPacket = new WrapperPlayServerDestroyEntities(fallingBlockId);
   }
 
+  private void despawn(Player viewer) {
+    PacketEvents.getAPI().getPlayerManager().sendPacket(viewer, destroyPacket);
+  }
+
+  void removeForViewers(PortalRemoval removal) {
+    removal.blocks(getLocation(), isFallback, this::despawn);
+  }
+
   /** Send the spawn packets to the player */
   public void summon(Player p) {
     if (isFallback && DimensionsUtils.playerSupportsSprites(p)) return;
@@ -83,7 +91,7 @@ public class PortalEntitySand extends PortalEntity {
   /** Send the destroy packets to the player */
   public void destroy(Player p) {
     if (isFallback && DimensionsUtils.playerSupportsSprites(p)) return;
-    PacketEvents.getAPI().getPlayerManager().sendPacket(p, destroyPacket);
+    despawn(p);
 
     p.sendBlockChange(getLocation(), getLocation().getBlock().getBlockData());
   }

@@ -39,6 +39,12 @@ public abstract class PortalEntity {
     getLocation().getWorld().getPlayers().forEach(this::destroy);
   }
 
+  /** Clear an entire interior, sharing viewer lookups for this broadcast only. */
+  public static void destroyAll(Iterable<? extends PortalEntity> entities) {
+    var removal = new PortalRemoval();
+    entities.forEach(removal::destroy);
+  }
+
   /**
    * Make the portal emit particles
    *

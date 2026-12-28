@@ -570,6 +570,7 @@ public class CompletePortal {
 
           Particle blockCrackParticle =
               DimensionsUtils.getParticle("BLOCK", "BLOCK_CRUMBLE", "BLOCK_CRACK");
+          var removal = new PortalRemoval();
           for (PortalEntity en : spawnedEntities) {
             world.spawnParticle(
                 blockCrackParticle,
@@ -579,7 +580,7 @@ public class CompletePortal {
                 customPortal.getInsideBlockData(false) == null
                     ? customPortal.getOutsideMaterial().createBlockData()
                     : customPortal.getInsideBlockData(false));
-            en.destroyBroadcast();
+            removal.destroy(en);
           }
         };
 
