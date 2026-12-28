@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+
+// Verify the production SSR output without a browser, remote D1, or OAuth calls.
+const entry = new URL('../server/entry.cloudflare-pages.js', import.meta.url);
+const worker = (await import(entry.href)) as {
+  fetch(request: Request, env: object, context: object): Promise<Response>;
+};
+const env = {
+  AUTH_SECRET: crypto.randomUUID(),
+  dimensions: {},
+  ASSETS: { fetch: () => new Response(null, { status: 404 }) },
+};
+
+function get(path: string) {
+  return worker.fetch(
+    new Request('http://localhost' + path, {
+      headers: { accept: 'text/html' },
+    }),
+    env,
+    { waitUntil() {} }
+  );
+}
+
+async function checkPage(path: string, expected: Record<string, number>) {
+  const response = await get(path);
+  assert.equal(response.status, 200, path);
+  const html = new HTMLRewriter();
+  const hits = new Map<string, number>();
+  for (const selector of Object.keys(expected)) {
+    html.on(selector, {
+      element() {
+        hits.set(selector, (hits.get(selector) ?? 0) + 1);
+      },
+    });
+  }
+  await html.transform(new Response(await response.text())).text();
+  for (const [selector, count] of Object.entries(expected)) {
+    assert.equal(hits.get(selector) ?? 0, count, path + ' ' + selector);
+  }
+}
+
+// Qwik may serialize unused slot content in a hidden template. Matching
+// text alone would allow duplicate navigation and inaccessible controls.
+await checkPage('/editor/', {
+  nav: 1,
+  'header #portalID': 1,
+  '[hidden] #portalID': 0,
+  'header button[aria-label="Undo"][disabled]': 1,
+  'header button[aria-label="Redo"][disabled]': 1,
+  'header button[aria-label="Download portal YAML"]': 1,
+  'header button[aria-label="Preview YAML"]': 1,
+  'header a[href="/docs/addons/what-are-addons/"]': 1,
+  '[hidden] header button': 0,
+  '#viewport': 1,
+});
+
+const points = await get('/points/');
+assert.equal(points.status, 302);
+const login = points.headers.get('location');
+assert.equal(login, '/login/?next=points');
+await checkPage(login, {
+  'main form[method="post"][action="/auth/signin/discord"]': 1,
+  'main input[name="callbackUrl"][value="/points/"]': 1,
+});
+console.log('Editor controls and guest sign-in checks passed.');
+// Qwik keeps its scheduling channel open after the final request.
+process.exit(0);
