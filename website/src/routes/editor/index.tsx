@@ -39,6 +39,10 @@ import Boxes from 'lucide-icons-qwik/icons/Boxes';
 import Box from 'lucide-icons-qwik/icons/Box';
 import Maximize2 from 'lucide-icons-qwik/icons/Maximize2';
 import Sparkles from 'lucide-icons-qwik/icons/Sparkles';
+import Pause from 'lucide-icons-qwik/icons/Pause';
+import Play from 'lucide-icons-qwik/icons/Play';
+import StepForward from 'lucide-icons-qwik/icons/StepForward';
+import { ParticlePreview } from './particlePreview';
 import Library from 'lucide-icons-qwik/icons/Library';
 import Plus from 'lucide-icons-qwik/icons/Plus';
 import Layers from 'lucide-icons-qwik/icons/Layers';
@@ -401,6 +405,8 @@ export default component$(() => {
 
   // The canvas owns one renderer for its lifetime, including across design edits.
   const viewport = useSignal<NoSerialize<ViewportCanvas>>();
+  const preview = useSignal<NoSerialize<ParticlePreview>>();
+  const paused = useSignal(false);
 
   // eslint-disable-next-line qwik/no-use-visible-task
   useVisibleTask$(({ track, cleanup }) => {
@@ -408,7 +414,11 @@ export default component$(() => {
     if (!canvas) return;
     const view = new ViewportCanvas(canvas);
     viewport.value = noSerialize(view);
+    const playback = new ParticlePreview(view, () => store.particleLayers);
+    preview.value = noSerialize(playback);
     cleanup(() => {
+      playback.stop();
+      preview.value = undefined;
       viewport.value = undefined;
       view.dispose();
     });
@@ -428,26 +438,24 @@ export default component$(() => {
   });
 
   // eslint-disable-next-line qwik/no-use-visible-task
-  useVisibleTask$(({ track, cleanup }) => {
-    const view = track(() => viewport.value);
+  useVisibleTask$(({ track }) => {
+    const playback = track(() => preview.value);
+    if (!playback) return;
     const active = track(
       () =>
         store.activeTab === 'particles' &&
         store.particleLayers.some((layer) => layer.enabled)
     );
-    if (!view || !active) return;
-
-    const start = performance.now();
-    let animId: number;
-    const loop = (now: number) => {
-      view.updateParticles(store.particleLayers, (now - start) / 1000);
-      animId = requestAnimationFrame(loop);
-    };
-    animId = requestAnimationFrame(loop);
-    cleanup(() => {
-      cancelAnimationFrame(animId);
-      view.clearParticles();
-    });
+    if (!active) {
+      playback.stop();
+      return;
+    }
+    const freeze = track(() => paused.value);
+    if (freeze)
+      track(() =>
+        JSON.stringify([store.width, store.height, store.particleLayers])
+      );
+    playback.sync(freeze);
   });
 
   const exportParticles = $(() => {
@@ -570,6 +578,8 @@ export default component$(() => {
     cleanup(() => document.removeEventListener('keydown', onKeyDown));
   });
 
+  const canPreviewParticles =
+    !!preview.value && store.particleLayers.some((layer) => layer.enabled);
   const selectedParticleLayer = store.particleLayers.find(
     (l) => l.id === store.selectedParticleLayerId
   );
@@ -1135,6 +1145,31 @@ export default component$(() => {
                       Dust keeps its color and size. Flames and enchantments use
                       Minecraft’s appearance.
                     </p>
+                    <div class="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        class="lum-btn text-xs"
+                        disabled={!canPreviewParticles}
+                        onClick$={() => (paused.value = !paused.value)}
+                      >
+                        {paused.value ? (
+                          <Play size={15} />
+                        ) : (
+                          <Pause size={15} />
+                        )}
+                        {paused.value ? 'Resume preview' : 'Pause preview'}
+                      </button>
+                      {paused.value && (
+                        <button
+                          type="button"
+                          class="lum-btn text-xs"
+                          disabled={!canPreviewParticles}
+                          onClick$={() => preview.value?.step()}
+                        >
+                          <StepForward size={15} /> Step 1 tick
+                        </button>
+                      )}
+                    </div>
                     <Label for="particleFreq" label="Burst interval (ticks)">
                       <EditorNumber
                         id="particleFreq"
@@ -1150,9 +1185,7 @@ export default component$(() => {
                       type="button"
                       class="lum-btn text-xs"
                       onClick$={exportParticles}
-                      disabled={
-                        !store.particleLayers.some((layer) => layer.enabled)
-                      }
+                      disabled={!canPreviewParticles}
                     >
                       <Download size={15} /> Download portal and pack (.zip)
                     </button>

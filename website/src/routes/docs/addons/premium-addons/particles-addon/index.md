@@ -193,7 +193,7 @@ and it would result into this:
 
 1. Open the [portal editor](/editor/) and set the portal ID and dimensions. Select **Particles**, choose a preset or add layers, then hide any layers you want to omit.
 2. Set **Burst interval (ticks)**. At 20 ticks per second, a value of 10 repeats the effect twice a second.
-3. Select **Download portal and pack (.zip)** while the preview shows the shape you want. The add-on repeats this one frame, including the positions of floating and randomized particles. Save a project file if you want to edit the animation later.
+3. Choose **Pause preview** to hold a frame. **Step 1 tick** advances by 50 milliseconds. Select **Download portal and pack (.zip)** when the preview shows the shape you want. The add-on repeats this one frame, including the positions of floating and randomized particles. Save a project file if you want to edit the animation later.
 4. Install a version of the Particles add-on that supports `playLocal`. Review the archive before copying its two folders into `plugins/Dimensions/`. Back up any files with the same names first.
 5. Restart the server and light the portal. The pack uses positions relative to the frame, so the shape turns with the portal. Dust keeps its color and size. Minecraft controls the appearance of flames and enchantments.
 
