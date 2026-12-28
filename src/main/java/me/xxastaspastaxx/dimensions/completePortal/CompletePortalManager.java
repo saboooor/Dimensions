@@ -355,7 +355,7 @@ public class CompletePortalManager {
   private static void playIgnitionSound(CompletePortal completePortal) {
     Object soundOpt =
         me.xxastaspastaxx.dimensions.addons.DimensionsAddon.getOption(
-            completePortal.getCustomPortal(), "igniteSound");
+            completePortal, "igniteSound");
     me.xxastaspastaxx.dimensions.DimensionsUtils.playPortalSound(
         completePortal.getCenter(), soundOpt, org.bukkit.Sound.BLOCK_PORTAL_TRIGGER, 1.0f, 1.0f);
   }

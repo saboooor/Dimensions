@@ -4,6 +4,7 @@ import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import io.github.retrooper.packetevents.util.GeyserUtil;
 import io.github.retrooper.packetevents.util.viaversion.ViaVersionUtil;
+import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Axis;
@@ -275,26 +276,18 @@ public class DimensionsUtils {
       return Sound.BLOCK_GLASS_BREAK;
     }
 
-    // 1. Try reflection for legacy uppercase names (e.g. BLOCK_GLASS_BREAK)
-    try {
-      java.lang.reflect.Field field = Sound.class.getField(soundName.toUpperCase());
-      return (Sound) field.get(null);
-    } catch (Exception ignored) {
-    }
-
-    // 2. Try Registry lookup for modern namespaced keys (e.g. block.glass.break)
-    try {
-      NamespacedKey key = NamespacedKey.fromString(soundName.toLowerCase());
-      if (key != null) {
-        Sound registrySound = Registry.SOUNDS.get(key);
-        if (registrySound != null) {
-          return registrySound;
-        }
+    String name = soundName.trim();
+    Sound legacy = PortalSound.legacy(name);
+    if (legacy != null) return legacy;
+    NamespacedKey key = NamespacedKey.fromString(name.toLowerCase(Locale.ROOT));
+    if (key != null) {
+      try {
+        Sound registered = Registry.SOUNDS.get(key);
+        if (registered != null) return registered;
+      } catch (IllegalArgumentException | IllegalStateException ignored) {
+        // The server registry may be unavailable while settings are loading.
       }
-    } catch (Exception ignored) {
     }
-
-    // 3. Ultimate fallback to prevent crashes
     return Sound.BLOCK_GLASS_BREAK;
   }
 
@@ -374,42 +367,7 @@ public class DimensionsUtils {
     org.bukkit.World world = location.getWorld();
     if (world == null) return;
 
-    Object soundToPlay = soundOption != null ? soundOption : fallbackSound;
-    if (soundToPlay == null) return;
-
-    if (soundToPlay instanceof String) {
-      String soundStr = (String) soundToPlay;
-      if (soundStr.equalsIgnoreCase("none")) return;
-      if (!soundStr.trim().isEmpty()) {
-        Sound soundEnum = null;
-        try {
-          if (Sound.class.isEnum()) {
-            java.lang.reflect.Method valueOfMethod = Sound.class.getMethod("valueOf", String.class);
-            soundEnum = (Sound) valueOfMethod.invoke(null, soundStr.toUpperCase());
-          } else {
-            NamespacedKey key = NamespacedKey.fromString(soundStr.toLowerCase());
-            if (key != null) {
-              soundEnum = Registry.SOUNDS.get(key);
-            }
-            if (soundEnum == null) {
-              NamespacedKey legacyKey =
-                  NamespacedKey.fromString(soundStr.toLowerCase().replace("_", "."));
-              if (legacyKey != null) {
-                soundEnum = Registry.SOUNDS.get(legacyKey);
-              }
-            }
-          }
-        } catch (Exception e) {
-          // Ignored
-        }
-        if (soundEnum != null) {
-          world.playSound(location, soundEnum, volume, pitch);
-        } else {
-          world.playSound(location, soundStr, volume, pitch);
-        }
-      }
-    } else if (soundToPlay instanceof Sound) {
-      world.playSound(location, (Sound) soundToPlay, volume, pitch);
-    }
+    var sound = PortalSound.prepare(soundOption, fallbackSound);
+    if (sound != null) sound.play(world, location, volume, pitch);
   }
 }

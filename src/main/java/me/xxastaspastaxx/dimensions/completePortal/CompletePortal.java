@@ -9,6 +9,8 @@ import java.util.concurrent.ConcurrentMap;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.DimensionsUtils;
+import me.xxastaspastaxx.dimensions.PortalSound;
+import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.events.CustomPortalUseEvent;
 import me.xxastaspastaxx.dimensions.settings.DimensionsSettings;
@@ -416,38 +418,24 @@ public class CompletePortal {
 
             DimensionsScheduler.cancel(ambientSoundTask);
             ambientSoundTask = null;
-            Object ambientSoundOpt =
-                me.xxastaspastaxx.dimensions.addons.DimensionsAddon.getOption(
-                    customPortal, "ambientSound");
-            boolean playAmbient = true;
-            if (ambientSoundOpt instanceof String
-                && ((String) ambientSoundOpt).equalsIgnoreCase("none")) {
-              playAmbient = false;
-            }
-            if (playAmbient) {
-              Integer frequencyOpt =
-                  (Integer)
-                      me.xxastaspastaxx.dimensions.addons.DimensionsAddon.getOption(
-                          customPortal, "ambientSoundFrequency");
-              int frequency = frequencyOpt != null ? frequencyOpt : 80;
-              if (frequency > 0) {
-                Location center = getCenter();
-                ambientSoundTask =
-                    DimensionsScheduler.runAtFixedRate(
-                        Dimensions.getInstance(),
-                        center,
-                        () -> {
-                          if (brokenPortal || !isActive()) return;
-                          DimensionsUtils.playPortalSound(
-                              center,
-                              ambientSoundOpt,
-                              org.bukkit.Sound.BLOCK_PORTAL_AMBIENT,
-                              1.0f,
-                              0.8f + (float) Math.random() * 0.4f);
-                        },
-                        frequency,
-                        frequency);
-              }
+            var ambient =
+                PortalSound.prepare(
+                    DimensionsAddon.getOption(this, "ambientSound"),
+                    org.bukkit.Sound.BLOCK_PORTAL_AMBIENT);
+            Object interval = DimensionsAddon.getOption(this, "ambientSoundFrequency");
+            long frequency = interval instanceof Number number ? number.longValue() : 80;
+            if (ambient != null && frequency > 0) {
+              Location center = getCenter();
+              ambientSoundTask =
+                  DimensionsScheduler.runAtFixedRate(
+                      Dimensions.getInstance(),
+                      center,
+                      () -> {
+                        if (brokenPortal || !isActive()) return;
+                        ambient.play(world, center, 1.0f, 0.8f + (float) Math.random() * 0.4f);
+                      },
+                      frequency,
+                      frequency);
             }
 
             DimensionsScheduler.cancel(particlesTask);
@@ -562,9 +550,7 @@ public class CompletePortal {
             return;
           }
 
-          Object soundOpt =
-              me.xxastaspastaxx.dimensions.addons.DimensionsAddon.getOption(
-                  customPortal, "breakSound");
+          Object soundOpt = DimensionsAddon.getOption(this, "breakSound");
           DimensionsUtils.playPortalSound(
               getCenter(), soundOpt, customPortal.getBreakSound(), 1.0f, 8.0f);
 

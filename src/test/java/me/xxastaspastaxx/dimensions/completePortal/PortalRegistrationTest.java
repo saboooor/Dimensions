@@ -5,9 +5,13 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.util.List;
+import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
+import me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause;
 import me.xxastaspastaxx.dimensions.events.CustomPortalIgniteEvent;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.plugin.PluginManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,11 +39,23 @@ class PortalRegistrationTest {
 
   @AfterEach
   void close() {
+    DimensionsAddon.resetOptions();
     bukkit.close();
   }
 
   private CompletePortal register() {
     return manager.createNew(portal, null, LOAD_PORTAL, null);
+  }
+
+  @Test
+  void ignitionUsesTheSelectedEntrancesOwnSound() {
+    var world = mock(World.class);
+    var location = new Location(world, 1, 64, 2);
+    when(portal.getCenter()).thenReturn(location);
+    DimensionsAddon.setOption(portal.getCustomPortal(), "igniteSound", "none");
+    DimensionsAddon.setOption(portal, "igniteSound", "example:portal.splash");
+    assertSame(portal, manager.createNew(portal, null, CustomPortalIgniteCause.PLUGIN, null));
+    verify(world).playSound(location, "example:portal.splash", 1f, 1f);
   }
 
   @Test

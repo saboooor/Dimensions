@@ -2,6 +2,7 @@ package me.xxastaspastaxx.dimensions.completePortal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyFloat;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -17,6 +18,7 @@ import java.util.ArrayList;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.DimensionsUtils;
+import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.settings.DimensionsSettings;
 import org.bukkit.Bukkit;
@@ -76,6 +78,7 @@ class PortalRedrawTest {
 
   @AfterEach
   void close() {
+    DimensionsAddon.resetOptions();
     scheduler.close();
     utils.close();
     dimensions.close();
@@ -144,6 +147,27 @@ class PortalRedrawTest {
               return task;
             });
     return task;
+  }
+
+  @Test
+  void silentAmbientOverridesSkipTheTaskAndRefillingRestoresTheTypeSound() {
+    DimensionsAddon.setOption(type, "ambientSound", "example:portal.hum");
+    DimensionsAddon.setOption(portal, "ambientSound", " None ");
+    captureRepeatingTask(80);
+    portal.fill(null);
+    assertEquals(0, redraws.size());
+    DimensionsAddon.setOption(portal, "ambientSound", "bad key");
+    portal.fill(null);
+    assertEquals(0, redraws.size());
+    DimensionsAddon.setOption(portal, "ambientSound", null);
+    DimensionsAddon.setOption(portal, "ambientSoundFrequency", 15L);
+    captureRepeatingTask(15);
+    portal.fill(null);
+    assertEquals(1, redraws.size());
+    redraws.getFirst().run();
+    redraws.getFirst().run();
+    verify(world, times(2))
+        .playSound(eq(portal.getCenter()), eq("example:portal.hum"), eq(1f), anyFloat());
   }
 
   @Test
@@ -256,6 +280,16 @@ class PortalRedrawTest {
     verify(second).destroyBroadcast();
     verify(type).getBreakSound();
     verify(world, times(2)).spawnParticle(any(), any(Location.class), eq(10), any(BlockData.class));
+  }
+
+  @Test
+  void destructionRespectsTheEntranceSoundBeforeTheTypeDefault() {
+    DimensionsAddon.setOption(type, "breakSound", "example:type");
+    DimensionsAddon.setOption(portal, "breakSound", "example:entrance");
+    portal.destroy(null);
+    utils.verify(
+        () ->
+            DimensionsUtils.playPortalSound(portal.getCenter(), "example:entrance", null, 1f, 8f));
   }
 
   @Test
