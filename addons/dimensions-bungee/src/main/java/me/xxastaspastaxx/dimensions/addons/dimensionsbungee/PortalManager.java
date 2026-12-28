@@ -1,18 +1,24 @@
 package me.xxastaspastaxx.dimensions.addons.dimensionsbungee;
 
-import com.google.common.io.ByteArrayDataInput;
-import com.google.common.io.ByteArrayDataOutput;
-import com.google.common.io.ByteStreams;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import java.util.HashMap;
+import java.util.concurrent.TimeUnit;
+import me.xxastaspastaxx.dimensions.addons.routing.PortalMessage;
 import me.xxastaspastaxx.dimensions.addons.routing.PortalRoutes;
-import net.md_5.bungee.api.config.ServerInfo;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
+import net.md_5.bungee.api.connection.Server;
+import net.md_5.bungee.api.event.PlayerDisconnectEvent;
 import net.md_5.bungee.api.event.PluginMessageEvent;
+import net.md_5.bungee.api.event.ServerSwitchEvent;
 import net.md_5.bungee.api.plugin.Listener;
 import net.md_5.bungee.event.EventHandler;
 
 public class PortalManager implements Listener {
 
+  private static final String CHANNEL = "dimensions:addons";
+  private final Cache<ProxiedPlayer, PortalMessage> pending =
+      CacheBuilder.newBuilder().expireAfterWrite(30, TimeUnit.SECONDS).build();
   private final PortalRoutes routes;
   private final DimensionsBungee main;
 
@@ -31,87 +37,55 @@ public class PortalManager implements Listener {
 
   @EventHandler
   public void onPluginMessage(PluginMessageEvent event) {
-    if (!event.getTag().equalsIgnoreCase("dimensions:addons")) return;
-
-    ByteArrayDataInput in = ByteStreams.newDataInput(event.getData());
-    String subChannel = in.readUTF();
-    ProxiedPlayer sender = (ProxiedPlayer) event.getReceiver();
-    if (subChannel.equalsIgnoreCase(
-        "UsePortal")) { // If we get this, then we must figure out where to what server we must send
-      // the server at the location that we received
-
-      String uuid = in.readUTF();
-      String portal = in.readUTF(); // portal used
-      String linkedStr = in.readUTF();
-      BungeeLocation linked = null;
-      if (!linkedStr.equals("null")) {
-        linked = BungeeLocation.parseBungeeLocation(linkedStr);
-      }
-      BungeeLocation location =
-          BungeeLocation.parseBungeeLocation(in.readUTF()); // Parse the location of the portal
-      location.setServer(sender.getServer().getInfo().getName());
-
-      String dest =
-          routes.destination(
-              location.getServer(), portal, linked == null ? null : linked.getServer());
-      if (dest == null) return;
-
-      // We get connection to the destination server
-      ServerInfo destServer = main.getProxy().getServerInfo(dest);
-      if (destServer == null) return;
-
-      // We connect the player to that server and we send the location and the portal that was used
-      sender.connect(
-          destServer,
-          (result, error) -> {
-            if (result) {
-              ByteArrayDataOutput out = ByteStreams.newDataOutput();
-              out.writeUTF("UsePortalSpigot");
-              out.writeUTF(uuid); // player uuid
-              out.writeUTF(portal); // portal used
-              out.writeUTF(linkedStr); // linked portal
-              out.writeUTF(location.toString()); // send the from location to return player
-
-              // PortalGeometry
-              out.writeUTF(in.readUTF());
-              out.writeUTF(in.readUTF());
-              // PortalGeometry
-
-              destServer.sendData("dimensions:addons", out.toByteArray(), true);
-            }
-          });
-
-    } else if (subChannel.equalsIgnoreCase(
-        "UnlinkPortal")) { // We forward this message to all servers
-      String portal = in.readUTF(); // portal used
-      BungeeLocation location =
-          BungeeLocation.parseBungeeLocation(in.readUTF()); // Parse the location of the portal
-      location.setServer(sender.getServer().getInfo().getName());
-
-      for (ServerInfo srv : main.getProxy().getServers().values()) {
-        ByteArrayDataOutput out = ByteStreams.newDataOutput();
-        out.writeUTF("UnlinkPortal");
-        out.writeUTF(portal); // portal used
-        out.writeUTF(location.toString()); // send the from location to return player
-
-        srv.sendData("dimensions:addons", out.toByteArray(), true);
-      }
-    } else if (subChannel.equalsIgnoreCase("LinkPortal")) { // We link a portal
-
-      BungeeLocation portal1 =
-          BungeeLocation.parseBungeeLocation(in.readUTF()); // Portal being linked
-
-      BungeeLocation destionation = BungeeLocation.parseBungeeLocation(in.readUTF()); // Destination
-      destionation.setServer(sender.getServer().getInfo().getName());
-
-      ByteArrayDataOutput out = ByteStreams.newDataOutput();
-      out.writeUTF("LinkPortal");
-      out.writeUTF(portal1.toString());
-      out.writeUTF(destionation.toString());
-
-      main.getProxy()
-          .getServerInfo(portal1.getServer())
-          .sendData("dimensions:addons", out.toByteArray(), true);
+    if (!CHANNEL.equalsIgnoreCase(event.getTag()) || event.isCancelled()) return;
+    event.setCancelled(true);
+    if (!(event.getSender() instanceof Server source)
+        || !(event.getReceiver() instanceof ProxiedPlayer player)) return;
+    var message =
+        PortalMessage.read(
+            event.getData(), source.getInfo().getName(), player.getUniqueId(), routes);
+    if (message == null) return;
+    if (message.action() == PortalMessage.Action.UNLINK) {
+      for (var server : main.getProxy().getServers().values())
+        server.sendData(CHANNEL, message.payload(), true);
+      return;
     }
+    var target = main.getProxy().getServerInfo(message.destination());
+    if (target == null) return;
+    if (message.action() == PortalMessage.Action.LINK) {
+      target.sendData(CHANNEL, message.payload(), true);
+      return;
+    }
+    // A successful socket connection can precede the backend switch. Send only through the
+    // player's actual server connection once Bungee has switched it.
+    if (pending.asMap().putIfAbsent(player, message) != null) return;
+    try {
+      player.connect(
+          target,
+          (result, error) -> {
+            if (error != null || !Boolean.TRUE.equals(result))
+              pending.asMap().remove(player, message);
+          });
+    } catch (RuntimeException failure) {
+      pending.asMap().remove(player, message);
+      throw failure;
+    }
+  }
+
+  @EventHandler
+  public void onServerSwitch(ServerSwitchEvent event) {
+    var player = event.getPlayer();
+    var message = pending.asMap().remove(player);
+    Server current = player.getServer();
+    if (message != null
+        && current != null
+        && message.destination().equalsIgnoreCase(current.getInfo().getName())) {
+      current.sendData(CHANNEL, message.payload());
+    }
+  }
+
+  @EventHandler
+  public void onDisconnect(PlayerDisconnectEvent event) {
+    pending.invalidate(event.getPlayer());
   }
 }

@@ -1,13 +1,10 @@
 package me.xxastaspastaxx.dimensions.addons.dimensionsvelocity;
 
-import com.google.common.io.ByteArrayDataInput;
-import com.google.common.io.ByteArrayDataOutput;
-import com.google.common.io.ByteStreams;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.connection.PluginMessageEvent;
 import com.velocitypowered.api.proxy.ServerConnection;
-import com.velocitypowered.api.proxy.server.RegisteredServer;
 import java.util.HashMap;
+import me.xxastaspastaxx.dimensions.addons.routing.PortalMessage;
 import me.xxastaspastaxx.dimensions.addons.routing.PortalRoutes;
 
 public class PortalManager {
@@ -30,96 +27,36 @@ public class PortalManager {
 
   @Subscribe
   public void onPluginMessage(PluginMessageEvent event) {
-    main.logger.debug("MESSAGE");
-    main.logger.debug("Source: " + event.getSource().getClass().getName());
-    if (!(event.getSource() instanceof ServerConnection)) {
-      main.logger.debug(event.getSource().getClass().getName());
+    if (!main.identifier.equals(event.getIdentifier())) return;
+    event.setResult(PluginMessageEvent.ForwardResult.handled());
+    if (!(event.getSource() instanceof ServerConnection connection)) return;
+    var player = connection.getPlayer();
+    var message =
+        PortalMessage.read(
+            event.getData(), connection.getServerInfo().getName(), player.getUniqueId(), routes);
+    if (message == null) return;
+    if (message.action() == PortalMessage.Action.UNLINK) {
+      for (var server : main.server.getAllServers())
+        server.sendPluginMessage(main.identifier, message.payload());
       return;
     }
-
-    main.logger.debug("ID: " + event.getIdentifier().getId());
-    if (!event.getIdentifier().getId().equalsIgnoreCase("dimensions:addons")) return;
-
-    ByteArrayDataInput in = ByteStreams.newDataInput(event.getData());
-    String subChannel = in.readUTF();
-    ServerConnection serverSender = (ServerConnection) event.getSource();
-    if (subChannel.equalsIgnoreCase(
-        "UsePortal")) { // If we get this, then we must figure out where to what server we must send
-      // the server at the location that we received
-
-      String uuid = in.readUTF();
-      String portal = in.readUTF(); // portal used
-      String linkedStr = in.readUTF();
-      BungeeLocation linked = null;
-      if (!linkedStr.equals("null")) {
-        linked = BungeeLocation.parseBungeeLocation(linkedStr);
-      }
-      BungeeLocation location =
-          BungeeLocation.parseBungeeLocation(in.readUTF()); // Parse the location of the portal
-      location.setServer(serverSender.getServerInfo().getName());
-
-      String dest =
-          routes.destination(
-              location.getServer(), portal, linked == null ? null : linked.getServer());
-      if (dest == null) return;
-
-      // We get connection to the destination server
-      RegisteredServer destServer = main.server.getServer(dest).orElse(null);
-      if (destServer == null) return;
-
-      serverSender
-          .getPlayer()
-          .createConnectionRequest(destServer)
-          .connect()
-          .whenComplete(
-              (a, b) -> {
-                ByteArrayDataOutput out = ByteStreams.newDataOutput();
-                out.writeUTF("UsePortalSpigot");
-                out.writeUTF(uuid); // player uuid
-                out.writeUTF(portal); // portal used
-                out.writeUTF(linkedStr); // linked portal
-                out.writeUTF(location.toString()); // send the from location to return player
-
-                // PortalGeometry
-                out.writeUTF(in.readUTF());
-                out.writeUTF(in.readUTF());
-                // PortalGeometry
-
-                destServer.sendPluginMessage(main.identifier, out.toByteArray());
-              });
-
-    } else if (subChannel.equalsIgnoreCase(
-        "UnlinkPortal")) { // We forward this message to all servers
-      String portal = in.readUTF(); // portal used
-      BungeeLocation location =
-          BungeeLocation.parseBungeeLocation(in.readUTF()); // Parse the location of the portal
-      location.setServer(serverSender.getServerInfo().getName());
-
-      for (RegisteredServer srv : main.server.getAllServers()) {
-        ByteArrayDataOutput out = ByteStreams.newDataOutput();
-        out.writeUTF("UnlinkPortal");
-        out.writeUTF(portal); // portal used
-        out.writeUTF(location.toString()); // send the from location to return player
-
-        srv.sendPluginMessage(main.identifier, out.toByteArray());
-      }
-    } else if (subChannel.equalsIgnoreCase("LinkPortal")) { // We link a portal
-
-      BungeeLocation portal1 =
-          BungeeLocation.parseBungeeLocation(in.readUTF()); // Portal being linked
-
-      BungeeLocation destionation = BungeeLocation.parseBungeeLocation(in.readUTF()); // Destination
-      destionation.setServer(serverSender.getServerInfo().getName());
-
-      ByteArrayDataOutput out = ByteStreams.newDataOutput();
-      out.writeUTF("LinkPortal");
-      out.writeUTF(portal1.toString());
-      out.writeUTF(destionation.toString());
-
-      main.server
-          .getServer(portal1.getServer())
-          .get()
-          .sendPluginMessage(main.identifier, out.toByteArray());
+    var target = main.server.getServer(message.destination()).orElse(null);
+    if (target == null) return;
+    if (message.action() == PortalMessage.Action.LINK) {
+      target.sendPluginMessage(main.identifier, message.payload());
+      return;
     }
+    player
+        .createConnectionRequest(target)
+        .connect()
+        .whenComplete(
+            (result, error) -> {
+              if (error != null || result == null || !result.isSuccessful()) return;
+              player
+                  .getCurrentServer()
+                  .filter(current -> current.getServer().equals(target))
+                  .ifPresent(
+                      current -> current.sendPluginMessage(main.identifier, message.payload()));
+            });
   }
 }
