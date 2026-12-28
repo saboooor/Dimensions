@@ -1,11 +1,11 @@
 package me.xxastaspastaxx.dimensions.addons.particles;
 
 import java.io.File;
-import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.ConcurrentModificationException;
 import java.util.HashMap;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsDebbuger;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
@@ -25,13 +25,11 @@ public class ParticlePack {
   ArrayList<String> play = new ArrayList<String>();
   HashMap<String, ArrayList<String>> fors = new HashMap<String, ArrayList<String>>();
 
-  HashMap<String, Double> vars = new HashMap<String, Double>();
+  final ConcurrentHashMap<String, Double> vars = new ConcurrentHashMap<>();
 
   YamlConfiguration config;
-  DecimalFormat df = new DecimalFormat("#");
 
   public ParticlePack(String file) {
-    df.setMaximumFractionDigits(8);
     config =
         YamlConfiguration.loadConfiguration(
             new File("./plugins/Dimensions/ParticlePacks/" + file + ".yml"));
@@ -55,98 +53,11 @@ public class ParticlePack {
 
   public double eval(final String st, HashMap<String, Double> tempVars) {
 
-    final String str = replaceVars(st, tempVars);
-    try {
-      return new Object() {
-        int pos = -1, ch;
-
-        void nextChar() {
-          ch = (++pos < str.length()) ? str.charAt(pos) : -1;
-        }
-
-        boolean eat(int charToEat) {
-          while (ch == ' ') nextChar();
-          if (ch == charToEat) {
-            nextChar();
-            return true;
-          }
-          return false;
-        }
-
-        double parse() {
-          nextChar();
-          double x = parseExpression();
-          if (pos < str.length()) throw new RuntimeException("Unable to eval: " + str);
-          return Double.parseDouble(df.format(x));
-        }
-
-        double parseExpression() {
-          double x = parseTerm();
-          for (; ; ) {
-            if (eat('+')) x += parseTerm(); // addition
-            else if (eat('-')) x -= parseTerm(); // subtraction
-            else return x;
-          }
-        }
-
-        double parseTerm() {
-          double x = parseFactor();
-          for (; ; ) {
-            if (eat('*')) x *= parseFactor(); // multiplication
-            else if (eat('/')) x /= parseFactor(); // division
-            else return x;
-          }
-        }
-
-        double parseFactor() {
-          if (eat('+')) return parseFactor(); // unary plus
-          if (eat('-')) return -parseFactor(); // unary minus
-
-          double x;
-          int startPos = this.pos;
-          if (eat('(')) { // parentheses
-            x = parseExpression();
-            eat(')');
-          } else if ((ch >= '0' && ch <= '9') || ch == '.' || ch == 'E') { // numbers
-            while ((ch >= '0' && ch <= '9') || ch == '.' || ch == 'E') nextChar();
-            x = Double.parseDouble(str.substring(startPos, this.pos));
-          } else if (ch >= 'a' && ch <= 'z') { // functions
-            while (ch >= 'a' && ch <= 'z') nextChar();
-            String func = str.substring(startPos, this.pos);
-            x = parseFactor();
-            if (func.equals("sqrt")) x = Math.sqrt(x);
-            else if (func.equals("sin")) x = Math.sin(x);
-            else if (func.equals("cos")) x = Math.cos(x);
-            else if (func.equals("tan")) x = Math.tan(x);
-            else throw new RuntimeException("Unknown function: " + func);
-          } else {
-            throw new RuntimeException("Unable to eval: " + str);
-          }
-
-          if (eat('^')) x = Math.pow(x, parseFactor()); // exponentiation
-
-          return x;
-        }
-      }.parse();
-    } catch (Exception e) {
-      // e.printStackTrace();
-      return Double.MAX_VALUE;
-    }
+    return new ParticleExpression(st, tempVars, vars).evaluate();
   }
 
   public String replaceVars(String str, HashMap<String, Double> tempVars) {
-    if (tempVars != null) {
-      for (String var : tempVars.keySet()) {
-        if (var.startsWith("global.")) continue;
-        str = str.replaceAll("\\b" + var + "\\b", tempVars.get(var) + "");
-      }
-    }
-    for (String var : vars.keySet()) {
-      if (var.startsWith("global.")) var = var.replaceFirst("global.", "");
-
-      str = str.replaceAll("\\b" + var + "\\b", vars.get(var) + "");
-    }
-    return str;
+    return new ParticleExpression(str, tempVars, vars).substitute();
   }
 
   public static ArrayList<ParticlePack> load(List<String> stringList) {
