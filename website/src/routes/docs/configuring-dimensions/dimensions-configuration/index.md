@@ -1,44 +1,52 @@
 ---
 title: Dimensions configuration
 date_created: 08-07-2022
-last_updated: 08-07-2022
-description: Configuring the general options of dimensions
+last_updated: 12-28-2026
+description: Server defaults for portal searches, lighting, activation, entity travel and diagnostics
 ---
 
 # Dimensions configuration
 
-![](/files/rXj7lgL921ZpYCT40doZ)
+Edit `plugins/Dimensions/config.yml` for server-wide settings. Use [portal files](/docs/configuring-dimensions/portal-configuration/) for individual portal types. Back up the file and run [`/dim reload`](/docs/general-info/commands/#reload-portal-definitions) to apply changes. Check the console for values that fell back to defaults.
 
-- checkForUpdatesOnStartup: \<default: false> | Set to true if you want everytime your server loads to check for addon updates and installed the new versions that are available.
-- searchRadius: \<default: 128> | Set the distance you want for Dimensions to search for already built portals. This will be used when a player uses a portal and the plugin searches for portals already built and active.
-- safeSpotSearchRadius: \<default: 16> | 16x16 blocks radius that Dimensions will use to search for a safe spot to build a portal.
-- debugLevel: \<dfault: 2> | You can set the level of information that you want to see in your console about Dimensions.
+Use YAML booleans and whole numbers without quotes in this file. Leave `configVersion` to the plugin.
 
-  ```
-  DEBUG = 5;
-  VERY_LOW = 4;
-  LOW = 3;
-  MEDIUM = 2;
-  HIGH = 1;
-  VERY_HIGH = 0;
-  ```
+## Find an existing exit
 
-- enableNetherPortalEffect: \<default: true> | Players will see the nether portal effect when they enter a portal.
-- fallbackWorld: \<default: world> | Here you need to enter the name of the world you want to use as a default world. For example if your players play in the world called "survivalWorld" and they use portals to travel arround, then you need to set the default world to "survivalWorld".
-- configVersion: \<x> | Do not change that, that is used for version contol
-- consumeItems: \<default: true> | Toggle if you want items/buckets to not be damaged/consumed when a player tries to ignite a portal.
-- searchSameAxis: \<default: false> | If true, it will search for already existing portals that are built along the same axis
-- searchSameSize: \<default: false> | If true, it will search for already existing portals that are built with the same size
-- searchFirstClonePortal: \<default: true> | If true, it will first search for same size and same axis portals, if not, it will just search using the values above
-- enableEntitiesTeleport: \<default: false> | If true, entities will teleport (teleport delay always applies to them)
-- updateEveryTick: \<default: 7> | This is every how many ticks portals will check for entities nearby in order to teleport them. (This does not apply to players)
+Dimensions searches for the same portal type in the destination world. The search compares horizontal distance from the scaled target.
 
-You can also set the min/max world heights in the config like that:
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `searchRadius` | `128` | Search distance in blocks, multiplied by the destination-to-source size ratio. |
+| `searchFirstClonePortal` | `true` | Try a matching axis and size first, then apply the next two filters if no match was found. |
+| `searchSameAxis` | `false` | Require a matching orientation in the regular search. |
+| `searchSameSize` | `false` | Require matching frame dimensions in the regular search. |
+| `ignoreLinkedPortals` | `false` | Exclude entrances that already have a link from the search. |
 
-```yaml
-Worlds:
-  <world name>:
-    MinHeight: <min Y that you want portals to teleport to>
-    MaxHeight: <max Y that you want portals to teleport to>
-    Size: <the size of the world as if you were going to change the world border>
-```
+## Build a new exit
+
+If the portal type allows automatic exit construction, Dimensions checks the frame, landing space, other active portals and the border before placing blocks.
+
+- `safeSpotSearchRadius` defaults to `16`. The search starts at the target and expands outwards. Set it to `0` to check only the original position. Larger searches can increase work on the destination region.
+- `safeSpotSearchAllY` defaults to `true`. With a positive radius, upright portals can check the full allowed height range on the final pass. Horizontal portals use the local search.
+- `fallbackWorld` defaults to the first loaded world. It can supply a return world when the configured destination is the entrance’s own world and no previous linked world is known. An unknown fallback name produces a warning and uses the first world.
+
+See [world settings](/docs/general-info/worlds-dimensions/#control-exit-coordinates) for `Worlds`, `MinHeight`, `MaxHeight` and `Size`.
+
+## Activation and display
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `showPortalsToPlayers` | `true` | Players using `/dim` or `/dim info` can see the portal menu. When off, the command reports the plugin version. |
+| `consumeItems` | `true` | Successful player ignition outside Creative uses one item, empties the bucket or applies a point of wear to a breakable tool. |
+| `enableNetherPortalEffect` | `true` | Show the Nether portal effect when a player enters. |
+| `enablePortalLighting` | `true` | Allow light blocks for portal types with a positive `Options.LightLevel`. |
+| `portalInsideDelay` | `1` | Ticks before redrawing the inside for a viewer, with a minimum of one tick. |
+| `enableEntitiesTeleport` | `false` | Default for non-player travel. A portal type can override it and exclude mobs separately. |
+| `updateEveryTick` | `7` | Positive interval in ticks for nearby entity checks at entrances that allow non-player travel. |
+
+## Diagnostics
+
+`debugLevel` defaults to `2`. The console includes messages at or below that level, from `0` for very high priority through `5` for debug output. `enableDebugLogging` defaults to `false` and controls extra event diagnostics. Turn it off again when finished troubleshooting.
+
+`listenToEvents` defaults to the full list of portal destruction causes. Keep the generated list unless you deliberately want to stop checking particular causes. Removing an entry can leave a damaged portal active.
