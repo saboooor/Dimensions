@@ -32,6 +32,9 @@ export function initialDesign(project: PortalProject | null, name: string) {
     lighterBlock: data?.['Portal.LighterMaterial'] ?? 'FLINT_AND_STEEL',
     width: data?.['Portal.MinimumWidth'] ?? 4,
     height: data?.['Portal.MinimumHeight'] ?? 5,
+    // Null keeps the imported limit, or the automatic limit for a new design.
+    maxWidth: null as number | null,
+    maxHeight: null as number | null,
     targetWorld: data?.['World.Name'] ?? 'world_nether',
     teleportDelay: data?.['Options.TeleportDelay'] ?? 4,
     enableParticles: data?.['Options.EnableParticles'] ?? true,
@@ -75,12 +78,20 @@ export function exitSettings(
   const width = exitSide(
     store.exitWidth,
     store.width,
-    frameMaximum(store.width, data?.['Portal.MaximumWidth'], 14)
+    frameMaximum(
+      store.width,
+      store.maxWidth ?? data?.['Portal.MaximumWidth'],
+      14
+    )
   );
   const height = exitSide(
     store.exitHeight,
     store.height,
-    frameMaximum(store.height, data?.['Portal.MaximumHeight'], 15)
+    frameMaximum(
+      store.height,
+      store.maxHeight ?? data?.['Portal.MaximumHeight'],
+      15
+    )
   );
   return {
     width,
@@ -142,12 +153,12 @@ export function buildProject(
       'Portal.MinimumHeight': store.height,
       'Portal.MaximumWidth': frameMaximum(
         store.width,
-        previous?.['Portal.MaximumWidth'],
+        store.maxWidth ?? previous?.['Portal.MaximumWidth'],
         14
       ),
       'Portal.MaximumHeight': frameMaximum(
         store.height,
-        previous?.['Portal.MaximumHeight'],
+        store.maxHeight ?? previous?.['Portal.MaximumHeight'],
         15
       ),
       'World.Name': store.targetWorld || 'world_nether',

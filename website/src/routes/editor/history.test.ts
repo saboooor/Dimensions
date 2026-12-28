@@ -11,6 +11,8 @@ function design() {
     lighterBlock: 'STICK',
     width: 4,
     height: 5,
+    maxWidth: null as number | null,
+    maxHeight: null as number | null,
     targetWorld: 'end',
     teleportDelay: 0,
     enableParticles: true,

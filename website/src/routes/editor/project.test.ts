@@ -333,3 +333,23 @@ test('incompatible sizes remain editable and report the server limits for each p
   store.exitWidth = 4;
   expect(options().invalid).toBe(false);
 });
+
+test('exit controls immediately follow changes to maximum frame limits', () => {
+  const store = {
+    ...initialDesign(null, 'exact'),
+    addons: [],
+    particleLayers: [],
+    particleFreq: 20,
+    exitWidth: 6,
+    exitHeight: 10,
+  };
+  store.maxWidth = 5;
+  store.maxHeight = 9;
+  expect(exitSettings(store, null)).toMatchObject({
+    width: { max: 5, invalid: true },
+    height: { max: 9, invalid: true },
+  });
+  store.maxWidth = 6;
+  store.maxHeight = 10;
+  expect(exitSettings(store, null).invalid).toBe(false);
+});

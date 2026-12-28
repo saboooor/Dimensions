@@ -374,6 +374,8 @@ export default component$(() => {
     track(() => store.lighterBlock);
     track(() => store.width);
     track(() => store.height);
+    track(() => store.maxWidth);
+    track(() => store.maxHeight);
     track(() => store.targetWorld);
     track(() => store.teleportDelay);
     track(() => store.enableParticles);
@@ -969,7 +971,7 @@ export default component$(() => {
                     </Accordion>
                     {openItems.value.includes('size') && (
                       <div class="grid grid-cols-2 gap-4 p-2">
-                        <Label for="portalWidth" label="Width">
+                        <Label for="portalWidth" label="Min width">
                           <EditorNumber
                             id="portalWidth"
                             min={3}
@@ -980,7 +982,7 @@ export default component$(() => {
                             }}
                           />
                         </Label>
-                        <Label for="portalHeight" label="Height">
+                        <Label for="portalHeight" label="Min height">
                           <EditorNumber
                             id="portalHeight"
                             min={3}
@@ -991,6 +993,45 @@ export default component$(() => {
                             }}
                           />
                         </Label>
+                        <Label for="maxWidth" label="Max width">
+                          <EditorNumber
+                            id="maxWidth"
+                            min={exit.value.width.min}
+                            max={maxFrameSize}
+                            value={exit.value.width.max}
+                            onValue$={(value) => {
+                              store.maxWidth = value;
+                            }}
+                          />
+                        </Label>
+                        <Label for="maxHeight" label="Max height">
+                          <EditorNumber
+                            id="maxHeight"
+                            min={exit.value.height.min}
+                            max={maxFrameSize}
+                            value={exit.value.height.max}
+                            onValue$={(value) => {
+                              store.maxHeight = value;
+                            }}
+                          />
+                        </Label>
+                        <p class="col-span-2 text-xs text-gray-400">
+                          Preview shows the minimum frame. Count both edges.
+                          {(exit.value.flat || exit.value.mixed) &&
+                            ' Horizontal frames use width limits for both sides.'}
+                        </p>
+                        {(store.maxWidth !== null ||
+                          store.maxHeight !== null) && (
+                          <button
+                            type="button"
+                            class="col-span-2 text-xs text-gray-200 underline"
+                            onClick$={() => {
+                              store.maxWidth = store.maxHeight = null;
+                            }}
+                          >
+                            Reset maximums
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>

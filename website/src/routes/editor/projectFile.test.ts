@@ -338,3 +338,34 @@ test('large server frames can be edited and saved up to the signed corner limit'
       openProjectFile(new File([bad], 'too-big.yml'), store, createHistory())
     ).rejects.toThrow(ProjectFileError);
 });
+
+test('custom frame limits survive backup, restore and undo without narrowing the entrance', async () => {
+  const store = draft();
+  const limits = () => buildProject(store, source).data;
+  const history = createHistory();
+  expect(limits()['Portal.MaximumHeight']).toBe(35);
+  store.maxWidth = 4;
+  store.maxHeight = 5;
+  expect(limits()).toMatchObject({
+    'Portal.MaximumWidth': 4,
+    'Portal.MaximumHeight': 5,
+  });
+  store.width = 10;
+  expect(limits()['Portal.MaximumWidth']).toBe(10);
+  store.width = 4;
+  const file = projectFile(store, source);
+  store.maxWidth = store.maxHeight = null;
+  expect(limits()['Portal.MaximumWidth']).toBe(14);
+  await openProjectFile(file, store, history);
+  expect(limits()).toMatchObject({
+    'Portal.MaximumWidth': 4,
+    'Portal.MaximumHeight': 5,
+  });
+  step(history, store, 'undo');
+  expect(limits()).toMatchObject({
+    'Portal.MaximumWidth': 14,
+    'Portal.MaximumHeight': 35,
+  });
+  step(history, store, 'redo');
+  expect(limits()['Portal.MaximumHeight']).toBe(5);
+});

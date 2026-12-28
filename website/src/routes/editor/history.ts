@@ -24,6 +24,8 @@ export function snapshot(store: EditorState) {
     lighterBlock: store.lighterBlock,
     width: store.width,
     height: store.height,
+    maxWidth: store.maxWidth,
+    maxHeight: store.maxHeight,
     targetWorld: store.targetWorld,
     teleportDelay: store.teleportDelay,
     enableParticles: store.enableParticles,
