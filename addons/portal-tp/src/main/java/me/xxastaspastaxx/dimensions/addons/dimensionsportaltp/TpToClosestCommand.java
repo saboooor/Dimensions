@@ -1,10 +1,14 @@
 package me.xxastaspastaxx.dimensions.addons.dimensionsportaltp;
 
+import java.util.logging.Level;
 import me.xxastaspastaxx.dimensions.Dimensions;
+import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.commands.DimensionsCommand;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
+import me.xxastaspastaxx.dimensions.completePortal.CompletePortalManager;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -45,21 +49,110 @@ public class TpToClosestCommand extends DimensionsCommand {
       return;
     }
 
-    CompletePortal completePortal =
-        Dimensions.getCompletePortalManager()
-            .getNearestPortal(targetPlayer.getLocation(), customPortal);
-    if (completePortal == null) {
-      sender.sendMessage("§7[§cDimensions§7] §cCould not find a portal");
-      return;
+    var trip =
+        new Trip(
+            Dimensions.getInstance(), Dimensions.getCompletePortalManager(), sender, targetPlayer);
+    trip.onTarget(() -> trip.start(customPortal));
+  }
+
+  private record Trip(
+      Dimensions plugin, CompletePortalManager manager, CommandSender sender, Player player) {
+    private void start(CustomPortal type) {
+      CompletePortal portal = manager.getNearestPortal(player.getLocation(), type);
+      if (portal == null) {
+        report("Could not find a portal.");
+        return;
+      }
+      load(portal, 0);
     }
 
-    targetPlayer.teleport(
-        completePortal
-            .getCenter()
-            .clone()
-            .add(
-                completePortal.getPortalGeometry().iszAxis() ? 5 : 0,
-                0,
-                !completePortal.getPortalGeometry().iszAxis() ? 5 : 0));
+    private boolean available(CompletePortal portal) {
+      if (manager == Dimensions.getCompletePortalManager()
+          && manager.isRegistered(portal)
+          && !portal.isBroken()) return true;
+      report("The portal is no longer available.");
+      return false;
+    }
+
+    private void load(CompletePortal portal, int attempt) {
+      if (!available(portal)) return;
+      Location column = PortalLanding.column(portal, attempt);
+      if (column == null) {
+        report("Could not find a clear landing next to the portal.");
+        return;
+      }
+      column
+          .getWorld()
+          .getChunkAtAsync(column, false)
+          .thenAccept(
+              chunk -> {
+                if (chunk == null) {
+                  load(portal, attempt + 1);
+                  return;
+                }
+                DimensionsScheduler.run(
+                    plugin, column, () -> checked(() -> inspect(portal, column, attempt)));
+              })
+          .exceptionally(this::failed);
+    }
+
+    private void inspect(CompletePortal portal, Location column, int attempt) {
+      if (!available(portal)) return;
+      Location landing = PortalLanding.find(column, manager);
+      if (landing == null) load(portal, attempt + 1);
+      else onTarget(() -> teleport(portal, landing));
+    }
+
+    private void teleport(CompletePortal portal, Location landing) {
+      if (!available(portal)) return;
+      if (!player.getWorld().equals(landing.getWorld())) {
+        report("The player has changed worlds.");
+        return;
+      }
+      Location current = player.getLocation();
+      landing.setYaw(current.getYaw());
+      landing.setPitch(current.getPitch());
+      player
+          .teleportAsync(landing)
+          .thenAccept(
+              success -> {
+                if (!Boolean.TRUE.equals(success)) report("Teleport cancelled.");
+              })
+          .exceptionally(this::failed);
+    }
+
+    private void onTarget(Runnable task) {
+      Runnable offline = () -> report("The player is no longer online.");
+      Runnable run =
+          () ->
+              checked(
+                  () -> {
+                    if (player.isOnline()) task.run();
+                    else offline.run();
+                  });
+      if (Bukkit.isOwnedByCurrentRegion(player)) run.run();
+      else if (DimensionsScheduler.runEntityDelayed(player, plugin, run, offline, 1) == null)
+        offline.run();
+    }
+
+    private void checked(Runnable task) {
+      try {
+        task.run();
+      } catch (RuntimeException error) {
+        failed(error);
+      }
+    }
+
+    private Void failed(Throwable error) {
+      plugin.getLogger().log(Level.WARNING, "Could not teleport to the nearest portal", error);
+      report("Teleport failed. Check the server log.");
+      return null;
+    }
+
+    private void report(String text) {
+      Runnable send = () -> sender.sendMessage("§7[§cDimensions§7] §c" + text);
+      if (sender instanceof Player admin) DimensionsScheduler.runOnEntity(admin, plugin, send);
+      else send.run();
+    }
   }
 }

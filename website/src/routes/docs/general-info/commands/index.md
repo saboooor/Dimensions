@@ -43,6 +43,8 @@ The PortalTp add-on registers `/dim tpToClosest <portalName> [player]`. Grant `d
 
 Use `/dim tpToClosest aether` to find a nearby entrance of that type in your world. From the console, include the exact online player name, for example `/dim tpToClosest aether Alex`. The search uses that player's world and position.
 
+The command checks both sides near the base of the frame. It needs two clear blocks above a supporting surface and leaves the terrain intact. If there is no suitable landing, the entrance disappears, or the target changes worlds during the search, the command stops and reports why.
+
 ## Preview portal removal
 
 Administrators with `dimensions.command.clear` can count matching built portals before clearing them.
