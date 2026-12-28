@@ -12,6 +12,29 @@ java {
     withSourcesJar()
 }
 
+// The local implementation is needed to compile the plugin, but is not part of its public sources.
+val privateSource = "Oogabooga.java"
+val publicSources = tasks.named<Jar>("sourcesJar") {
+    exclude("**/$privateSource")
+}
+
+val verifyPublicSources by tasks.registering {
+    group = "verification"
+    description = "Checks that the source archive omits local-only implementation files."
+    val excludedName = privateSource
+    val archive = publicSources.flatMap { it.archiveFile }
+    inputs.file(archive)
+    doLast {
+        ZipFile(archive.get().asFile).use { jar ->
+            check(jar.entries().asSequence().none { it.name.substringAfterLast('/') == excludedName }) {
+                "Private source found in ${jar.name}"
+            }
+        }
+    }
+}
+
+tasks.check { dependsOn(verifyPublicSources) }
+
 // Repositories are configured globally in the allprojects block below
 
 dependencies {
@@ -141,7 +164,7 @@ allprojects {
             }
             trimTrailingWhitespace()
             endWithNewline()
-            targetExclude("**/build/**", "**/target/**", "**/bin/**")
+            targetExclude("**/build/**", "**/target/**", "**/bin/**", "**/$privateSource")
             googleJavaFormat("1.35.0").reflowLongStrings()
         }
     }
