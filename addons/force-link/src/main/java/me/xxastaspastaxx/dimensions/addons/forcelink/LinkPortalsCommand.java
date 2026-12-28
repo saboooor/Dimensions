@@ -5,17 +5,17 @@ import java.util.List;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.commands.DimensionsCommand;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
+import me.xxastaspastaxx.dimensions.completePortal.PortalLinks;
 import me.xxastaspastaxx.dimensions.settings.DimensionsSettings;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 public class LinkPortalsCommand extends DimensionsCommand {
 
-  DimensionsForceLink main;
+  private final DimensionsForceLink main;
 
   public LinkPortalsCommand(
       String command,
@@ -32,61 +32,58 @@ public class LinkPortalsCommand extends DimensionsCommand {
   @Override
   public void execute(CommandSender sender, String[] args) {
 
-    if (!(sender instanceof Player)) return;
-
-    if (args.length != 2) {
-      sender.sendMessage(
-          DimensionsSettings.getPrefix()
-              .append(Component.text("Please use (while looking at a portal) ", NamedTextColor.RED))
-              .append(
-                  Component.text("/dim forceLink select", NamedTextColor.RED)
-                      .decorate(TextDecoration.UNDERLINED))
-              .append(Component.text(" to select a portal or ", NamedTextColor.RED))
-              .append(
-                  Component.text("/dim forceLink set", NamedTextColor.RED)
-                      .decorate(TextDecoration.UNDERLINED))
-              .append(Component.text(" to link with selected portal", NamedTextColor.RED)));
+    if (!(sender instanceof Player player)) {
+      error(sender, "Only players can select a portal.");
+      return;
+    }
+    if (args.length != 2
+        || (!args[1].equalsIgnoreCase("select") && !args[1].equalsIgnoreCase("set"))) {
+      error(sender, "Look at a portal and use /dim forceLink select or /dim forceLink set.");
       return;
     }
     boolean select = args[1].equalsIgnoreCase("select");
-    if (!select && !main.savedPortal.containsKey(sender)) {
-      sender.sendMessage(
-          DimensionsSettings.getPrefix()
-              .append(
-                  Component.text(
-                      "You cannot link the portals because you have not selected one yet.",
-                      NamedTextColor.RED)));
+    var id = player.getUniqueId();
+    var selected = main.selections.get(id);
+    if (!select && selected == null) {
+      error(sender, "Select the first portal with /dim forceLink select.");
       return;
     }
 
-    CompletePortal compl = null;
-    List<Block> los = ((Player) sender).getLineOfSight(null, 5);
-    for (Block block : los) {
-      if ((compl =
-              Dimensions.getCompletePortalManager()
-                  .getCompletePortal(block.getLocation(), false, false))
-          != null) break;
+    var manager = Dimensions.getCompletePortalManager();
+    CompletePortal target = null;
+    for (Block block : player.getLineOfSight(null, 5)) {
+      target = manager.getCompletePortal(block.getLocation(), false, false);
+      if (target != null) break;
     }
-    if (compl == null) {
-      sender.sendMessage(
-          DimensionsSettings.getPrefix()
-              .append(Component.text("No portal found", NamedTextColor.RED)));
+    if (target == null) {
+      error(sender, "No portal found.");
       return;
     }
-
     if (select) {
-      main.savedPortal.put((Player) sender, compl);
+      main.selections.put(id, target);
       sender.sendMessage(
           DimensionsSettings.getPrefix()
               .append(Component.text("Selected portal!", NamedTextColor.GREEN)));
-    } else {
-      CompletePortal selected = main.savedPortal.remove(sender);
-      selected.setLinkedPortal(compl);
-      compl.setLinkedPortal(selected);
-      sender.sendMessage(
-          DimensionsSettings.getPrefix()
-              .append(Component.text("Portals have been linked.", NamedTextColor.GREEN)));
+      return;
     }
+    if (selected == target) {
+      error(sender, "Select a different portal for the other end.");
+      return;
+    }
+    if (!main.selections.remove(id, selected)
+        || !manager.getCompletePortals().contains(selected)
+        || !PortalLinks.replace(selected, target)) {
+      error(sender, "A portal is no longer available. Select the first portal again.");
+      return;
+    }
+    sender.sendMessage(
+        DimensionsSettings.getPrefix()
+            .append(Component.text("Portals have been linked.", NamedTextColor.GREEN)));
+  }
+
+  private static void error(CommandSender sender, String text) {
+    sender.sendMessage(
+        DimensionsSettings.getPrefix().append(Component.text(text, NamedTextColor.RED)));
   }
 
   @Override

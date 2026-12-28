@@ -1,19 +1,37 @@
 package me.xxastaspastaxx.dimensions.addons.forcelink;
 
-import java.util.HashMap;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPriority;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
+import me.xxastaspastaxx.dimensions.events.CustomPortalBreakEvent;
 import org.bukkit.Bukkit;
-import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
 
 public class DimensionsForceLink extends DimensionsAddon implements Listener {
 
-  // private Plugin pl;
+  final ConcurrentMap<UUID, CompletePortal> selections = new ConcurrentHashMap<>();
 
-  HashMap<Player, CompletePortal> savedPortal = new HashMap<Player, CompletePortal>();
+  @EventHandler
+  public void quit(PlayerQuitEvent event) {
+    selections.remove(event.getPlayer().getUniqueId());
+  }
+
+  @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
+  public void broken(CustomPortalBreakEvent event) {
+    selections.values().removeIf(portal -> portal == event.getCompletePortal());
+  }
+
+  @Override
+  public void onDisable() {
+    selections.clear();
+  }
 
   public DimensionsForceLink() {
     super(
@@ -25,8 +43,6 @@ public class DimensionsForceLink extends DimensionsAddon implements Listener {
 
   @Override
   public void onEnable(Dimensions pl) {
-    // this.pl = pl;
-
     Dimensions.getCommandManager()
         .registerCommand(
             new LinkPortalsCommand(
