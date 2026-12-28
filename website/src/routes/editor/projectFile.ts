@@ -80,14 +80,48 @@ const portalFlags = new Set([
   'Options.ExitPortal.Enable',
 ]);
 
+const portalIntegers = new Set([
+  'Portal.MinimumWidth',
+  'Portal.MaximumWidth',
+  'Portal.MinimumHeight',
+  'Portal.MaximumHeight',
+  'Options.ExitPortal.FixedWidth',
+  'Options.ExitPortal.FixedHeight',
+  'Options.TeleportDelay',
+  'Options.LightLevel',
+  'Addon.LightAPI.Level',
+]);
+const portalSections = new Set([
+  'Portal',
+  'Options',
+  'Options.ExitPortal',
+  'Addon',
+  'Addon.LightAPI',
+]);
+
 // Normalize the freshly decoded YAML only. Backups keep strict types and add-on
 // messages can literally say "false". Both nested and dotted paths are valid.
 function normalizeServerSettings(data: unknown, prefix = '') {
   if (!isSection(data)) return;
   for (const [key, raw] of Object.entries(data)) {
     const path = prefix + key;
-    if (path === 'Options' || path === 'Options.ExitPortal') {
+    if (portalSections.has(path)) {
       normalizeServerSettings(raw, path + '.');
+    } else if (portalIntegers.has(path)) {
+      const value =
+        typeof raw === 'string' && /^[+-]?\d+$/.test(raw.trim())
+          ? Number(raw)
+          : raw;
+      if (
+        typeof value !== 'number' ||
+        !Number.isInteger(value) ||
+        value < -2147483648 ||
+        value > 2147483647
+      )
+        throw new ProjectFileError(
+          `Check ${path}. Use a whole number in the 32-bit integer range.`
+        );
+      data[key] = value;
     } else if (path === 'Options.AllowedWorlds' && typeof raw === 'string') {
       data[key] = [raw];
     } else if (portalFlags.has(path) && typeof raw === 'string') {

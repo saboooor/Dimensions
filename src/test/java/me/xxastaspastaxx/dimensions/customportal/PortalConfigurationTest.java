@@ -90,6 +90,54 @@ class PortalConfigurationTest {
   }
 
   @Test
+  void quotedExitOffsetsAndLegacyBrightnessRetainTheirValues() throws Exception {
+    Path file = directory.resolve("numeric.yml");
+    Files.writeString(
+        file,
+        """
+        Options:
+          ExitPortal:
+            FixedWidth: " 11 "
+            FixedHeight: '-1'
+        Addon.LightAPI.Level: '9'
+        """);
+    var config = new PortalConfiguration(file);
+    assertEquals(11, config.fixedExitOffset("Options.ExitPortal.FixedWidth"));
+    assertEquals(-1, config.fixedExitOffset("Options.ExitPortal.FixedHeight"));
+    config.migrate();
+    assertEquals(9, config.get("Options.LightLevel"));
+  }
+
+  @Test
+  void anInvalidLegacyLightCannotBeMigratedAsZero() throws Exception {
+    var config = new PortalConfiguration(Files.createFile(directory.resolve("light.yml")));
+    for (Object bad : List.of(1.5, 4294967298L, "bright", true, "1.5", List.of(4))) {
+      config.set("Addon.LightAPI.Level", bad);
+      var failure = assertThrows(IllegalArgumentException.class, config::migrate);
+      assertTrue(failure.getMessage().contains("Addon.LightAPI.Level"));
+      assertEquals(bad, config.get("Addon.LightAPI.Level"));
+      assertFalse(config.contains("configVersion"));
+      assertFalse(config.contains("Options.ExitPortal.Enable"));
+      assertFalse(config.contains("Options.LightLevel"));
+    }
+  }
+
+  @Test
+  void integersNeverWrapIntoShorterDelaysOrSmallerFrames() throws Exception {
+    var config = new PortalConfiguration(Files.createFile(directory.resolve("delay.yml")));
+    String path = "Options.TeleportDelay";
+    assertEquals(4, config.integer(path, 4));
+    for (Object valid : List.of(0, "0", "+0", 0.0)) {
+      config.set(path, valid);
+      assertEquals(0, config.integer(path, 4));
+    }
+    for (Object bad : List.of(4294967296L, "2147483648", 3.5, Double.NaN)) {
+      config.set(path, bad);
+      assertThrows(IllegalArgumentException.class, () -> config.integer(path, 4));
+    }
+  }
+
+  @Test
   void fixedOffsetsAreCheckedBeforeNarrowingLargeYamlNumbers() throws Exception {
     var config = new PortalConfiguration(Files.createFile(directory.resolve("sizes.yml")));
     String path = "Options.ExitPortal.FixedWidth";

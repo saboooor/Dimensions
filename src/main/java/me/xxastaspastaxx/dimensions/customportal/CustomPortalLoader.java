@@ -168,31 +168,22 @@ public class CustomPortalLoader {
           DimensionsUtils.getSound(
               portalConfig.getString("Portal.BreakEffect", "BLOCK_GLASS_BREAK"));
 
-      int minimumHeight = portalConfig.getInt("Portal.MinimumHeight", 4);
-      int maximumHeight = portalConfig.getInt("Portal.MaximumHeight", 15);
+      int minimumHeight = portalConfig.integer("Portal.MinimumHeight", 4);
+      int maximumHeight = portalConfig.integer("Portal.MaximumHeight", 15);
 
-      int maximumWidth = portalConfig.getInt("Portal.MaximumWidth", 14);
-      int minimumWidth = portalConfig.getInt("Portal.MinimumWidth", 3);
+      int maximumWidth = portalConfig.integer("Portal.MaximumWidth", 14);
+      int minimumWidth = portalConfig.integer("Portal.MinimumWidth", 3);
 
       String worldName = portalConfig.getString("World.Name", "world");
-      /*if (DimensionsSettings.generateNewWorlds && !Bukkit.getServer().getWorlds().contains(Bukkit.getWorld(worldName))) {
-      	Bukkit.getServer().createWorld(new WorldCreator(worldName));
-      }*/
-
-      //			String[] ratioString = portalConfig.getString("World.Ratio", "1:1").split(":");
-      //			int ratio0 = Integer.parseInt(ratioString[0]);
-      //			int ratio1 = Integer.parseInt(ratioString[1]);
-      //			int ratio = ratio1/ratio0;
-
       List<String> allowedWorlds = portalConfig.allowedWorlds();
 
       boolean buildExitPortal = portalConfig.flag("Options.ExitPortal.Enable", true);
       int fixedExitPortalWidth = portalConfig.fixedExitOffset("Options.ExitPortal.FixedWidth");
       int fixedExitPortalHeight = portalConfig.fixedExitOffset("Options.ExitPortal.FixedHeight");
 
-      int teleportDelay = portalConfig.getInt("Options.TeleportDelay", 4);
+      int teleportDelay = portalConfig.integer("Options.TeleportDelay", 4);
       boolean enableParticles = portalConfig.flag("Options.EnableParticles", true);
-      int lightLevel = portalConfig.getInt("Options.LightLevel", 0);
+      int lightLevel = portalConfig.integer("Options.LightLevel", 0);
       boolean enableEntitiesTeleport =
           portalConfig.flag(
               "Options.EnableEntitiesTeleport", DimensionsSettings.enableEntitiesTeleport);

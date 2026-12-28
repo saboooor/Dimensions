@@ -102,6 +102,9 @@ public final class PortalConfiguration extends YamlConfiguration {
     boolean upgrade = !CustomPortalLoader.CONFIG_VERSION.equals(getString("configVersion"));
     boolean oldExit = contains("Options.BuildExitPortal");
     boolean oldLight = contains("Addon.LightAPI.Level");
+    // Validate the legacy number before changing any part of the loaded definition.
+    Integer light =
+        oldLight && !contains("Options.LightLevel") ? integer("Addon.LightAPI.Level", 0) : null;
     if ((upgrade || oldExit) && !contains("Options.ExitPortal.Enable"))
       set("Options.ExitPortal.Enable", flag("Options.BuildExitPortal", true));
     if (oldExit) set("Options.BuildExitPortal", null);
@@ -112,8 +115,7 @@ public final class PortalConfiguration extends YamlConfiguration {
     }
 
     if (oldLight) {
-      if (!contains("Options.LightLevel"))
-        set("Options.LightLevel", getInt("Addon.LightAPI.Level"));
+      if (light != null) set("Options.LightLevel", light);
       set("Addon.LightAPI.Level", null);
       if (getConfigurationSection("Addon.LightAPI").getKeys(false).isEmpty())
         set("Addon.LightAPI", null);
@@ -142,13 +144,26 @@ public final class PortalConfiguration extends YamlConfiguration {
     return modified;
   }
 
+  /** Bukkit narrows large numbers and ignores quoted integers. Check before converting. */
+  int integer(String path, int fallback) {
+    Object raw = get(path);
+    if (raw == null) return fallback;
+    if (raw instanceof Number n && n.doubleValue() == n.intValue()) return n.intValue();
+    if (raw instanceof String text) {
+      try {
+        return Integer.parseInt(text.trim());
+      } catch (NumberFormatException ignored) {
+        // Report the setting name for malformed and out-of-range values alike.
+      }
+    }
+    throw new IllegalArgumentException(
+        path + " must be a whole number in the 32-bit integer range");
+  }
+
   int fixedExitOffset(String path) {
-    if (!(get(path) instanceof Number number)) return -1;
-    double offset = number.doubleValue();
-    if (offset == -1) return -1;
-    if (offset != Math.rint(offset) || offset < 2 || offset > Byte.MAX_VALUE)
-      throw new IllegalArgumentException(path + " must be -1 or a whole number from 2 to 127");
-    return (int) offset;
+    int offset = integer(path, -1);
+    if (offset == -1 || (offset >= 2 && offset <= Byte.MAX_VALUE)) return offset;
+    throw new IllegalArgumentException(path + " must be -1 or a whole number from 2 to 127");
   }
 
   void saveMigration() throws IOException {

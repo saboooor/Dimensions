@@ -491,3 +491,49 @@ Addon:
   expect(store.exitPortalEnable).toBe(true);
   expect(parseProject('{"data":{"Enable":"false"}}')).toBeNull();
 });
+
+test('quoted server integers keep sizes, delay and brightness without changing text', async () => {
+  const yaml = `Portal:
+  Frame:
+    Material: STONE
+  MinimumWidth: '6'
+  MaximumWidth: " 17 "
+Options:
+  TeleportDelay: '0'
+  ExitPortal.FixedWidth: '10'
+Addon:
+  LightAPI:
+    Level: '12'
+  Custom:
+    Message: '000'
+`;
+  const store = draft();
+  await openProjectFile(new File([yaml], 'gate.yml'), store, createHistory());
+  expect(store).toMatchObject({
+    width: 6,
+    teleportDelay: 0,
+    exitWidth: 11,
+    lightLevel: 12,
+  });
+  expect(Settings.toNested(buildProject(store, null).data)).toMatchObject({
+    Portal: { MaximumWidth: 17 },
+    Addon: { Custom: { Message: '000' } },
+  });
+});
+
+test('invalid portal integers fail before replacing the draft', async () => {
+  for (const invalid of [
+    'Options.TeleportDelay: 4294967296',
+    'Portal.MaximumWidth: 10.5',
+    'Options.ExitPortal.FixedWidth: "eight"',
+    'Options.LightLevel: [1]',
+  ]) {
+    const store = draft();
+    const before = snapshot(store);
+    const yaml = 'Portal.Frame.Material: STONE\n' + invalid;
+    await expect(
+      openProjectFile(new File([yaml], 'gate.yml'), store, createHistory())
+    ).rejects.toThrow(ProjectFileError);
+    expect(snapshot(store)).toEqual(before);
+  }
+});
