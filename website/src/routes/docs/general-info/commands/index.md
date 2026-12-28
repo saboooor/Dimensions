@@ -21,7 +21,9 @@ Each page shows up to five matches. Press Tab after a filter to see the availabl
 
 ## Inspect and browse portals
 
-Use `/dim portal <id>` with `dimensions.command.portal` to check one portal type. In game, look at a lit entrance from within five blocks and use `/dim portal` without an ID to check its destination and link.
+Use `/dim portal <id>` with `dimensions.command.portal` to check a type’s ID, enabled status, frame, lighter, default wait, exit construction and configured world. For example, `/dim portal aether` can help you check why the bundled example will not light.
+
+In game, look at a lit entrance from within five blocks and use `/dim portal` without an ID. **Linked world** shows the world at the other end of the current link, which can differ from the configured world. **Unlinked** means there is no live link. Inspecting an entrance leaves it unchanged.
 
 Use `/dim portals` with `dimensions.command.portals`. The console prints the loaded types and their status. Players get a menu.
 

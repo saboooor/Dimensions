@@ -74,23 +74,43 @@ public class PortalCommand extends DimensionsCommand {
   }
 
   static Component describe(CustomPortal portal, CompletePortal built) {
-    CompletePortal linked = built == null ? null : built.getLinkedPortal();
-    String destination = linked == null ? portal.getWorldName() : linked.getWorld().getName();
     String lighter =
-        portal.getLighterMaterial() == null ? "a custom item" : portal.getLighterMaterial().name();
-    return DimensionsSettings.getPrefix()
-        .append(Component.text(portal.getDisplayName()))
-        .append(Component.text(":"))
-        .append(Component.text(" Is built from ", NamedTextColor.GRAY))
-        .append(Component.text(portal.getOutsideMaterial().name(), NamedTextColor.RED))
-        .append(Component.text(", is ignited using ", NamedTextColor.GRAY))
-        .append(Component.text(lighter, NamedTextColor.RED))
-        .append(
-            Component.text(
-                built == null ? " and goes to " : " and this specific portal goes to ",
-                NamedTextColor.GRAY))
-        .append(Component.text(destination, NamedTextColor.RED))
-        .append(Component.text(".", NamedTextColor.GRAY));
+        portal.getLighterMaterial() == null ? "custom item" : portal.getLighterMaterial().name();
+    String name = portal.getDisplayName();
+    if (!portal.getPortalId().equals(name)) name += " (" + portal.getPortalId() + ")";
+    boolean enabled = portal.isEnabled();
+    int delay = portal.getTeleportDelay();
+    var details =
+        DimensionsSettings.getPrefix()
+            .append(Component.text(name, NamedTextColor.GOLD))
+            .append(
+                Component.text(
+                    enabled ? " · Enabled" : " · Disabled",
+                    enabled ? NamedTextColor.GREEN : NamedTextColor.RED))
+            .append(Component.newline())
+            .append(
+                Component.text(
+                    "Frame " + portal.getOutsideMaterial().name() + " · Lighter " + lighter,
+                    NamedTextColor.GRAY))
+            .append(Component.newline())
+            .append(
+                Component.text(
+                    "Delay "
+                        + (delay <= 0 ? "immediate" : delay + "s")
+                        + " · Auto-build exit "
+                        + (portal.canBuildExitPortal() ? "on" : "off"),
+                    NamedTextColor.GRAY))
+            .append(Component.newline())
+            .append(
+                Component.text("Configured world " + portal.getWorldName(), NamedTextColor.WHITE));
+    if (built == null) return details;
+    // Inspect the current link without triggering an exit search or building a portal.
+    CompletePortal linked = built.getLinkedPortal();
+    String status =
+        linked == null || linked.isBroken()
+            ? "Unlinked"
+            : "Linked world " + linked.getWorld().getName();
+    return details.append(Component.text(" · " + status, NamedTextColor.AQUA));
   }
 
   @Override
