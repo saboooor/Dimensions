@@ -1,48 +1,32 @@
 ---
 title: Sounds addon
 date_created: 07-16-2026
-last_updated: 07-16-2026
+last_updated: 12-28-2026
 description: Customize the sounds of your portals
 ---
 
-# Sounds addon
+# Portal Sounds
 
-This is an addon for the **Dimensions** plugin that allows server administrators to customize the specific sound effects played by custom portals for different events.
-
-## Features
-
-- **Granular Sound Control**: Set unique sound effects for four key portal events:
-  - Igniting the portal
-  - Traveling through the portal
-  - Ambient humming while the portal is active
-  - Breaking/deactivating the portal
+Set the sounds for one portal type. **Ignite** plays when the entrance lights, **Travel** plays at the arrival point, **Ambient** repeats while the entrance is active and **Break** plays when the entrance is destroyed.
 
 ## Installation
 
-1. Copy the compiled `PortalSounds-4.0.2.jar` into your Paper/Spigot server's `plugins/Dimensions/addons/` directory.
-2. Restart or reload the Dimensions plugin.
+Copy `PortalSounds-4.0.2.jar` to `plugins/Dimensions/Addons/` on the server. Restart the server and check `/dim addons` for `DimensionsPortalSoundsAddon`.
 
 ## Configuration
 
-Add the sound settings under the `Addon.PortalSounds` block in any custom portal configuration file located in `plugins/Dimensions/Portals/` (e.g., `aether.yml`):
+Add the following settings to a portal file in `plugins/Dimensions/Portals/`. If it already contains an `Addon` section, place `PortalSounds` inside it. Run `/dim reload` after saving.
 
 ```yaml
 Addon:
   PortalSounds:
-    # Sound played when the portal is ignited/lit
-    Ignite: "block.portal.travel"
-
-    # Sound played when a player travels/teleports through the portal
-    Travel: "block.portal.travel"
-
-    # Sound played ambiently around active portal blocks
-    Ambient: "block.portal.ambient"
-
-    # How often the ambient sound plays in ticks (20 ticks = 1 second)
+    Ignite: block.portal.trigger
+    Travel: entity.enderman.teleport
+    Ambient: block.portal.ambient
     AmbientFrequency: 80
-
-    # Sound played when the portal frame or inside blocks are broken
-    Break: "block.portal.trigger"
+    Break: none
 ```
 
-You can use any standard Minecraft sound key (e.g., `entity.enderman.teleport`, `block.glass.break`) or custom sound identifiers from a resource pack.
+Use Minecraft sound keys, legacy Bukkit names such as `BLOCK_PORTAL_TRIGGER` or a resource pack key such as `my_pack:portal.enter`. Players need the pack to hear its sounds. Set an event to `none` to silence it. Remove the setting to restore its default.
+
+`AmbientFrequency` sets the interval in whole ticks. The default of 80 ticks is about four seconds at 20 ticks per second. Zero, negative numbers, fractions and invalid intervals disable ambient playback. The other three sounds still work.

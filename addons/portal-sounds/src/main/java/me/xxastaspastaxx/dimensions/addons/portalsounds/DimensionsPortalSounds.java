@@ -17,27 +17,27 @@ public class DimensionsPortalSounds extends DimensionsAddon {
 
   @Override
   public void registerPortal(YamlConfiguration portalConfig, CustomPortal portal) {
-    String ignite = portalConfig.getString("Addon.PortalSounds.Ignite");
-    if (ignite != null) {
-      setOption(portal, "igniteSound", ignite);
-    }
+    String prefix = "Addon.PortalSounds.";
+    setOption(portal, "igniteSound", portalConfig.getString(prefix + "Ignite"));
+    setOption(portal, "travelSound", portalConfig.getString(prefix + "Travel"));
+    setOption(portal, "ambientSound", portalConfig.getString(prefix + "Ambient"));
+    setOption(portal, "breakSound", portalConfig.getString(prefix + "Break"));
+    setOption(
+        portal, "ambientSoundFrequency", frequency(portalConfig.get(prefix + "AmbientFrequency")));
+  }
 
-    String travel = portalConfig.getString("Addon.PortalSounds.Travel");
-    if (travel != null) {
-      setOption(portal, "travelSound", travel);
+  /** Do not turn a quoted zero or a large YAML number into a repeating task. */
+  private static int frequency(Object value) {
+    if (value == null) return 80;
+    if (value instanceof Number n && n.doubleValue() == n.intValue())
+      return Math.max(0, n.intValue());
+    if (value instanceof String text) {
+      try {
+        return Math.max(0, Integer.parseInt(text.trim()));
+      } catch (NumberFormatException ignored) {
+        return 0;
+      }
     }
-
-    String ambient = portalConfig.getString("Addon.PortalSounds.Ambient");
-    if (ambient != null) {
-      setOption(portal, "ambientSound", ambient);
-    }
-
-    int ambientFrequency = portalConfig.getInt("Addon.PortalSounds.AmbientFrequency", 80);
-    setOption(portal, "ambientSoundFrequency", ambientFrequency);
-
-    String breakSound = portalConfig.getString("Addon.PortalSounds.Break");
-    if (breakSound != null) {
-      setOption(portal, "breakSound", breakSound);
-    }
+    return 0;
   }
 }
