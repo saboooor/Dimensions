@@ -79,7 +79,7 @@ export const useRedeemCodeAction = routeAction$(
     }
   },
   zod$({
-    code: z.string().min(1, 'Enter a valid code'),
+    code: z.string().trim().min(1, 'Enter a promo code.'),
   })
 );
 

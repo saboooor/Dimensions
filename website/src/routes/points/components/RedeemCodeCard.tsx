@@ -1,9 +1,10 @@
 import { component$ } from '@qwik.dev/core';
-import { Form, type ActionStore } from '@qwik.dev/router';
+import { Form } from '@qwik.dev/router';
+import type { useRedeemCodeAction } from '../index';
 import Ticket from 'lucide-icons-qwik/icons/Ticket';
 
 interface RedeemCodeCardProps {
-  redeemSig: ActionStore<any, any, true>;
+  redeemSig: ReturnType<typeof useRedeemCodeAction>;
 }
 
 export const RedeemCodeCard = component$<RedeemCodeCardProps>(
@@ -15,8 +16,9 @@ export const RedeemCodeCard = component$<RedeemCodeCardProps>(
           <span>Redeem Code</span>
         </h2>
 
-        {redeemSig.value && (
+        {redeemSig.value?.message && (
           <div
+            role="status"
             class={`rounded-lg border p-3 text-xs ${
               redeemSig.value.success
                 ? 'border-emerald-900/50 bg-emerald-950/40 text-emerald-400'
@@ -31,10 +33,22 @@ export const RedeemCodeCard = component$<RedeemCodeCardProps>(
           <input
             type="text"
             name="code"
+            aria-label="Promo code"
+            aria-invalid={!!redeemSig.value?.fieldErrors?.code}
+            aria-describedby={
+              redeemSig.value?.fieldErrors?.code ? 'code-error' : undefined
+            }
+            autocapitalize="off"
+            spellcheck={false}
             required
             placeholder="Enter promo code..."
             class="lum-input w-full"
           />
+          {redeemSig.value?.fieldErrors?.code && (
+            <p id="code-error" role="alert" class="text-xs text-red-400">
+              {redeemSig.value.fieldErrors.code}
+            </p>
+          )}
           <button
             type="submit"
             disabled={redeemSig.isRunning}
