@@ -84,3 +84,18 @@ test('unreadable and empty downloads are omitted individually', () => {
     expect(preparePortalDownload(input)).toBeNull();
   }
 });
+
+test('reactive settings support overlapping add-on objects in either order', () => {
+  const nested = { World: { Name: 'old', Spawn: [2, 4] } };
+  const addon = new Proxy(nested, {});
+  const additions = { 'Addon.World.Name': 'new' };
+  for (const data of [
+    { ...additions, Addon: addon },
+    { Addon: addon, ...additions },
+  ]) {
+    expect(expandPortalSettings(data)).toEqual({
+      Addon: { World: { Name: 'new', Spawn: [2, 4] } },
+    });
+    expect(nested.World.Name).toBe('old');
+  }
+});

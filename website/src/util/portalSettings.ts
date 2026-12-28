@@ -2,16 +2,31 @@ import { dump, YAML11_SCHEMA } from 'js-yaml';
 
 type Section = Record<string, unknown>;
 
-function isSection(value: unknown): value is Section {
+export function isSection(value: unknown): value is Section {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+// Qwik state can include reactive proxies that structuredClone cannot read.
+function copySetting(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(copySetting);
+  if (!isSection(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, copySetting(item)])
+  );
 }
 
 /** Expand dotted portal settings from the editor's save format into YAML sections. */
 export function expandPortalSettings(state: Section): Section {
   const result: Section = {};
-  for (const [key, value] of Object.entries(state)) {
+  const entries = Object.entries(state).map(([key, value]) => ({
+    path: key.split('.'),
+    value,
+  }));
+  // Apply explicit edits after any enclosing sections, regardless of key order.
+  if (entries.some(({ value }) => isSection(value)))
+    entries.sort((a, b) => a.path.length - b.path.length);
+  for (const { path, value } of entries) {
     if (value === 'skip' || value === undefined) continue;
-    const path = key.split('.');
     // Saved settings can originate from other users. Never traverse inherited objects.
     if (
       path.some(
@@ -28,9 +43,7 @@ export function expandPortalSettings(state: Section): Section {
       section[part] = child;
       section = child;
     }
-    section[path[path.length - 1]] = isSection(value)
-      ? structuredClone(value)
-      : value;
+    section[path[path.length - 1]] = copySetting(value);
   }
   return result;
 }

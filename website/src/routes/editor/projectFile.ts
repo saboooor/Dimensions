@@ -37,20 +37,6 @@ export function projectFile(store: EditorDesign, source: PortalProject | null) {
   return file;
 }
 
-function safeSettings(value: unknown, depth = 0): boolean {
-  if (depth > 40) return false;
-  if (typeof value === 'number') return Number.isFinite(value);
-  if (typeof value !== 'object' || value == null) return true;
-  return Object.entries(value).every(
-    ([key, child]) =>
-      !key
-        .split('.')
-        .some((part) =>
-          ['__proto__', 'prototype', 'constructor'].includes(part)
-        ) && safeSettings(child, depth + 1)
-  );
-}
-
 function decode(raw: string) {
   let content: {
     format?: unknown;
@@ -68,7 +54,7 @@ function decode(raw: string) {
 }
 
 function normalize(value: unknown, message: string) {
-  const project = safeSettings(value) ? validateProject(value) : null;
+  const project = validateProject(value);
   if (
     !project?.portalID ||
     !validPortalName(project.portalID) ||

@@ -187,3 +187,67 @@ test('validate URL IDs, renderer inputs and portable filenames', () => {
     parseProject(JSON.stringify({ data: {}, particleLayers: [{}] }))
   ).toBeNull();
 });
+
+test('nested server settings reopen for editing and preserve unrelated fields', () => {
+  const data = {
+    Portal: {
+      Frame: { Material: 'GLOWSTONE', Face: 'side' },
+      MinimumWidth: 6,
+      MaximumWidth: 30,
+      InsideSprite: '<sprite:example:rain>',
+    },
+    Options: {
+      EnableParticles: false,
+      TeleportDelay: 0,
+      ExitPortal: { Enable: false, FixedWidth: 7 },
+    },
+    Entities: { Spawning: { List: ['SHEEP;3'], Delay: '5s' } },
+    World: { Name: 'sky' },
+    Addon: { 'custom.v2': { 'raw.key': false }, Named: ['one', 'two'] },
+  };
+  const saved = parseProject(JSON.stringify({ data }));
+  const design = initialDesign(saved, 'gate');
+  expect(design).toMatchObject({
+    frameBlock: 'GLOWSTONE',
+    width: 6,
+    enableParticles: false,
+    teleportDelay: 0,
+    exitPortalEnable: false,
+    targetWorld: 'sky',
+  });
+  const updated = buildProject(
+    {
+      ...design,
+      frameBlock: 'STONE',
+      targetWorld: 'other',
+      addons: [],
+      particleLayers: [],
+      particleFreq: 20,
+    },
+    saved
+  );
+  expect(Settings.toNested(updated.data)).toMatchObject({
+    ...data,
+    Portal: { ...data.Portal, Frame: { Material: 'STONE', Face: 'side' } },
+    World: { Name: 'other' },
+  });
+});
+
+test('explicit dotted edits win and invalid nested controls fail before rendering', () => {
+  for (const data of [
+    { Portal: { MinimumHeight: 10000 } },
+    { Portal: { Frame: { Material: [] } } },
+    { Options: { ExitPortal: { Enable: 'no' } } },
+    { Addon: { Foo: { constructor: 'no' } } },
+    { Portal: { Frame: 3 } },
+  ])
+    expect(parseProject(JSON.stringify({ data }))).toBeNull();
+  const data = {
+    'World.Name': 'new',
+    World: { Name: 'old' },
+    Options: { BuildExitPortal: false },
+  };
+  const design = initialDesign(parseProject(JSON.stringify({ data })), 'gate');
+  expect(design.targetWorld).toBe('new');
+  expect(design.exitPortalEnable).toBe(false);
+});
