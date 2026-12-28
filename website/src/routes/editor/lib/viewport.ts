@@ -33,7 +33,8 @@ export class Viewport {
   textureLoader = new THREE.TextureLoader();
   textureCache: Record<string, THREE.Texture> = {};
   animatedTextures: AnimatedTexture[] = [];
-  clock = new THREE.Clock();
+  private textureEpoch?: number;
+  private textureTimer?: ReturnType<typeof setTimeout>;
 
   width = 0;
   height = 0;
@@ -329,6 +330,7 @@ export class Viewport {
   }
 
   private clearPortal(): void {
+    this.cancelTextureTimer();
     this.animatedTextures = [];
     this.visibleTextures.clear();
     if (!this.portalGroup) return;
@@ -666,7 +668,13 @@ export class Viewport {
     return pts;
   }
 
-  // Coalesce edits and input. Animated texture clocks can tick without a GPU draw.
+  private cancelTextureTimer(): void {
+    if (this.textureTimer === undefined) return;
+    clearTimeout(this.textureTimer);
+    this.textureTimer = undefined;
+  }
+
+  // Edits and input can request a draw immediately, independently of the texture timer.
   private requestDraw(dirty = true): void {
     if (!this.running) return;
     this.dirty ||= dirty;
@@ -686,16 +694,27 @@ export class Viewport {
     this.dirty = false;
 
     if (this.animatedTextures.length > 0) {
-      const time = this.clock.getElapsedTime();
+      const now = performance.now();
+      this.textureEpoch ??= now;
+      const elapsed = now - this.textureEpoch;
+      let next = Infinity;
       for (const anim of this.animatedTextures) {
-        const currentFrame = Math.floor(time * anim.framerate) % anim.numFrames;
+        const frame = Math.floor(elapsed * anim.framerate / 1000);
+        next = Math.min(next, (frame + 1) * 1000 / anim.framerate);
+        const currentFrame = frame % anim.numFrames;
         const offset = (anim.numFrames - 1 - currentFrame) / anim.numFrames;
         if (anim.texture.offset.y !== offset) {
           anim.texture.offset.y = offset;
           changed = true;
         }
       }
-      this.requestDraw(false);
+      // One wake-up for all visible atlases. Absolute frame times avoid drift after a slow draw.
+      if (this.running && this.textureTimer === undefined) {
+        this.textureTimer = setTimeout(() => {
+          this.textureTimer = undefined;
+          this.requestDraw(false);
+        }, Math.ceil(next - elapsed));
+      }
     }
 
     if (changed) this.renderer.render(this.scene, this.camera);
@@ -711,6 +730,7 @@ export class Viewport {
 
   stop(): void {
     this.running = false;
+    this.cancelTextureTimer();
     if (this.animId !== null) {
       cancelAnimationFrame(this.animId);
       this.animId = null;

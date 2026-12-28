@@ -18,6 +18,7 @@ vi.mock('three', async (importOriginal) => ({
 }));
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -145,35 +146,41 @@ test('static scenes sleep and coalesce resize, image and camera work', () => {
   view.dispose();
 });
 
-test('animated textures redraw on frame changes and stop when hidden', () => {
+test('animated textures sleep between frames and stop when hidden', () => {
+  vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
   const { view, pending } = setup();
-  const time = vi.spyOn(view.clock, 'getElapsedTime').mockReturnValue(0);
   const render = vi.spyOn(view.renderer, 'render');
   view.start();
   Object.assign(pending[1], { width: 16, height: 64 });
   pending[1].onload?.();
   flushFrame();
   expect(render).toHaveBeenCalledTimes(2);
+  expect(view.animId).toBeNull();
+  vi.advanceTimersByTime(10);
+  view.resetCamera();
   expect(view.animId).toBe(0);
-  time.mockReturnValue(0.01);
-  flushFrame();
-  expect(render).toHaveBeenCalledTimes(2);
-  time.mockReturnValue(0.07);
   flushFrame();
   expect(render).toHaveBeenCalledTimes(3);
+  vi.advanceTimersByTime(56);
+  expect(view.animId).toBeNull();
+  vi.advanceTimersByTime(1);
+  expect(view.animId).toBe(0);
+  flushFrame();
+  expect(render).toHaveBeenCalledTimes(4);
   expect(view.animatedTextures[0].texture.offset.y).toBe(0.5);
   view.setDimensions(2, 3);
   flushFrame();
-  expect(view.animId).toBeNull();
+  expect(vi.getTimerCount()).toBe(0);
   expect(view.animatedTextures).toHaveLength(0);
   view.setDimensions(6, 6);
   flushFrame();
-  expect(view.animId).toBe(0);
+  expect(vi.getTimerCount()).toBe(1);
   view.stop();
-  expect(view.animId).toBeNull();
+  expect(vi.getTimerCount()).toBe(0);
   view.start();
-  expect(view.animId).toBe(0);
+  expect(vi.getTimerCount()).toBe(1);
   view.dispose();
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 test('late loads from a previous design stay cached without restarting the loop', () => {
@@ -189,7 +196,7 @@ test('late loads from a previous design stay cached without restarting the loop'
   flushFrame();
   expect(pending).toHaveLength(3);
   expect(view.animatedTextures).toHaveLength(1);
-  expect(view.animId).toBe(0);
+  expect(view.animId).toBeNull();
   view.dispose();
 });
 
@@ -393,4 +400,34 @@ test('horizontal previews turn the frame and particles together while exporting 
   expect(view.portalGroup.children[0]).toBe(batches[0]);
   expect(view.portalGroup.children[1]).toBe(batches[1]);
   view.dispose();
+});
+
+test('fixed-rate atlas animation sleeps between texture frames', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  const { view, pending } = setup();
+  const render = vi.spyOn(view.renderer, 'render');
+  view.start();
+  Object.assign(pending[0], { width: 16, height: 128 });
+  Object.assign(pending[1], { width: 16, height: 64 });
+  pending[0].onload?.();
+  pending[1].onload?.();
+  flushFrame();
+  const frames = [];
+  let elapsed = 0;
+  for (let i = 1; i <= 120; i++) {
+    const ms = Math.ceil((i * 1000) / 120);
+    vi.advanceTimersByTime(ms - elapsed);
+    elapsed = ms;
+    const previous = render.mock.calls.length;
+    if (view.animId !== null) flushFrame();
+    if (render.mock.calls.length !== previous)
+      frames.push(view.animatedTextures[1].texture.offset.y);
+  }
+  const requests = vi.mocked(requestAnimationFrame).mock.calls.length;
+  expect(frames).toEqual(
+    Array.from({ length: 15 }, (_, i) => (3 - ((i + 1) % 4)) / 4)
+  );
+  expect(requests).toBe(16);
+  view.dispose();
+  expect(vi.getTimerCount()).toBe(0);
 });
