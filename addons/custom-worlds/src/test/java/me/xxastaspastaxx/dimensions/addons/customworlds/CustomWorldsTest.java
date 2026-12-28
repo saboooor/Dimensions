@@ -29,9 +29,22 @@ class CustomWorldsTest {
   }
 
   @Test
+  void aDisabledDefinitionCannotCreateOrLoadAWorld() {
+    config.set("Addon.WorldGenerator.Name", "VOID");
+    when(portal.isEnabled()).thenReturn(false);
+    when(portal.getWorldName()).thenReturn("future_destination");
+    try (var bukkit = mockStatic(Bukkit.class)) {
+      addon.registerPortal(config, portal);
+      bukkit.verifyNoInteractions();
+      verify(portal, never()).getWorldName();
+    }
+  }
+
+  @Test
   @SuppressWarnings("deprecation")
   void normalIsTheDefaultAndAnExistingWorldIsReused() {
     var world = mock(World.class);
+    when(portal.isEnabled()).thenReturn(true);
     when(portal.getWorldName()).thenReturn("new_world");
     config.set("Addon.WorldGenerator.Name", "default");
     config.set("Addon.WorldGenerator.Seed", 12345L);
@@ -53,6 +66,7 @@ class CustomWorldsTest {
   @Test
   @SuppressWarnings("deprecation")
   void voidWorldOptionsAreLocalToTheMatchingPortal() {
+    when(portal.isEnabled()).thenReturn(true);
     when(portal.getWorldName()).thenReturn("empty", "lobby");
     config.set("Addon.WorldGenerator.Name", " vOiD ");
     config.set("Addon.WorldGenerator.Environment", "the_end");
@@ -79,6 +93,7 @@ class CustomWorldsTest {
 
   @Test
   void anUnknownGeneratorCannotAccidentallyCreateVanillaTerrain() {
+    when(portal.isEnabled()).thenReturn(true);
     when(portal.getWorldName()).thenReturn("another");
     config.set("Addon.WorldGenerator.Name", "unknown");
     try (var bukkit = mockStatic(Bukkit.class)) {

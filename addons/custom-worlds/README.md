@@ -1,6 +1,6 @@
 # Custom Worlds Addon
 
-Create a destination world when Dimensions registers a portal. The add-on uses the portal's destination world name. If the world is already loaded, the add-on reuses it and leaves its generator unchanged.
+Create a destination world when Dimensions registers an enabled portal. A portal with `Enable: false` leaves its destination alone, even when a generator is configured. The add-on uses the portal's destination world name. If the world is already loaded, the add-on reuses it and leaves its generator unchanged.
 
 ## Configuration
 

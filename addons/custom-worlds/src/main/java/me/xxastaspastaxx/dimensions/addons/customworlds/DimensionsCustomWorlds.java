@@ -26,7 +26,7 @@ public class DimensionsCustomWorlds extends DimensionsAddon implements Listener 
   @Override
   public void registerPortal(YamlConfiguration portalConfig, CustomPortal portal) {
     String name = portalConfig.getString("Addon.WorldGenerator.Name", "none").trim();
-    if (name.isEmpty() || name.equalsIgnoreCase("none")) return;
+    if (name.isEmpty() || name.equalsIgnoreCase("none") || !portal.isEnabled()) return;
     String world = portal.getWorldName();
     if (Bukkit.getWorld(world) != null) return;
 
