@@ -4,7 +4,9 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsDebbuger;
@@ -76,7 +78,7 @@ public class DimensionsSettings {
 
   /** The world that portals will teleport to when they dont know where to lead */
   @Comment("The world that portals will teleport to when they dont know where to lead")
-  public static World fallbackWorld = null;
+  public static volatile World fallbackWorld = null;
 
   /** The level of the debug messages in the console */
   @Comment("The level of the debug messages in the console")
@@ -123,72 +125,76 @@ public class DimensionsSettings {
   public static String prefix = "<gray>[<red>Dimensions<gray>] <reset>";
 
   /** List of configuration per world for easier access + override */
-  private static HashMap<String, WorldConfiguration> worldConfigurations =
-      new HashMap<String, WorldConfiguration>();
+  private static volatile Map<String, WorldConfiguration> worldConfigurations = Map.of();
 
   private static FileConfiguration config;
   private static Dimensions main;
+  private static final Map<Field, Object> defaults = captureDefaults();
 
-  private static ArrayList<String> ignoredSettings =
-      new ArrayList<String>(
-          Arrays.asList(
-              new String[] {
-                "fallbackWorld",
-                "config",
-                "main",
-                "worldConfigurations",
-                "configVersion",
-                "ignoredSettings"
-              }));
+  private static Map<Field, Object> captureDefaults() {
+    var result = new LinkedHashMap<Field, Object>();
+    try {
+      for (Field field : DimensionsSettings.class.getFields()) {
+        if (!field.isAnnotationPresent(Comment.class) || field.getType() == World.class) continue;
+        Object value = field.get(null);
+        result.put(field, value instanceof List<?> list ? List.copyOf(list) : value);
+      }
+    } catch (IllegalAccessException impossible) {
+      throw new ExceptionInInitializerError(impossible);
+    }
+    return result;
+  }
 
   public DimensionsSettings(Dimensions main) {
     DimensionsSettings.main = main;
     main.reloadConfig();
+    config = main.getConfig();
+    config
+        .options()
+        .setHeader(
+            Arrays.asList(
+                "Dimensions Configuration", "For support and updates, visit the plugin page."));
+    config.set("configVersion", configVersion);
+    comment("configVersion");
 
+    defaults.forEach(
+        (field, fallback) -> {
+          String key = field.getName();
+          config.addDefault(key, fallback);
+          config.setComments(key, Arrays.asList(field.getAnnotation(Comment.class).value()));
+          Object value = config.get(key, fallback);
+          if (!isValid(key, value, fallback)) {
+            main.getLogger()
+                .warning("Invalid Dimensions setting " + key + ". Using the default value.");
+            value = fallback;
+          }
+          try {
+            field.set(null, value instanceof List<?> list ? new ArrayList<>(list) : value);
+          } catch (IllegalAccessException impossible) {
+            throw new IllegalStateException("Cannot apply Dimensions setting " + key, impossible);
+          }
+        });
+    config.options().copyDefaults(true);
+    main.saveConfig();
+  }
+
+  private static boolean isValid(String key, Object value, Object fallback) {
+    // YAML reads small whole numbers as Integer, including settings backed by long fields.
+    if (fallback instanceof Long) {
+      if (!(value instanceof Integer || value instanceof Long)) return false;
+      return !key.equals("updateEveryTick") || ((Number) value).longValue() > 0;
+    }
+    if (fallback instanceof List<?>)
+      return value instanceof List<?> list && list.stream().allMatch(String.class::isInstance);
+    return fallback.getClass().isInstance(value);
+  }
+
+  private static void comment(String key) {
     try {
-      config = main.getConfig();
-
-      config
-          .options()
-          .setHeader(
-              Arrays.asList(
-                  "Dimensions Configuration", "For support and updates, visit the plugin page."));
-
-      Field[] fields = this.getClass().getDeclaredFields();
-
-      if (config.getDouble("configVersion", 0.0) != configVersion) {
-        // UpdateFromPrev
-        config.set("configVersion", configVersion);
-      }
-      try {
-        Field fVersion = this.getClass().getDeclaredField("configVersion");
-        if (fVersion.isAnnotationPresent(Comment.class)) {
-          config.setComments(
-              "configVersion", Arrays.asList(fVersion.getAnnotation(Comment.class).value()));
-        }
-      } catch (NoSuchFieldException e) {
-        e.printStackTrace();
-      }
-
-      for (Field field : fields) {
-        if (ignoredSettings.contains(field.getName())) continue;
-        config.addDefault(field.getName(), field.get(this.getClass()));
-        if (field.isAnnotationPresent(Comment.class)) {
-          config.setComments(
-              field.getName(), Arrays.asList(field.getAnnotation(Comment.class).value()));
-        }
-      }
-
-      config.options().copyDefaults(true);
-      main.saveConfig();
-
-      for (Field field : fields) {
-        if (ignoredSettings.contains(field.getName())) continue;
-
-        field.set(this.getClass(), config.get(field.getName(), field.get(this.getClass())));
-      }
-    } catch (IllegalArgumentException | IllegalAccessException e) {
-      e.printStackTrace();
+      var field = DimensionsSettings.class.getDeclaredField(key);
+      config.setComments(key, Arrays.asList(field.getAnnotation(Comment.class).value()));
+    } catch (NoSuchFieldException impossible) {
+      throw new IllegalStateException(impossible);
     }
   }
 
@@ -200,48 +206,58 @@ public class DimensionsSettings {
       return null;
     }
 
-    if (!worldConfigurations.containsKey(world.getName())) {
-      return new WorldConfiguration(
-          world.getMinHeight(), world.getMaxHeight(), world.getWorldBorder().getSize());
-    }
-
-    return worldConfigurations.get(world.getName());
+    var configured = worldConfigurations.get(world.getName());
+    return configured != null
+        ? configured
+        : new WorldConfiguration(
+            world.getMinHeight(), world.getMaxHeight(), world.getWorldBorder().getSize());
   }
 
-  /** Set the World instance of the default world after all worlds have been loaded */
+  /** Resolve world names after startup and publish a complete snapshot for region threads. */
   public static void setDefaultWorld() {
-    fallbackWorld = Bukkit.getWorlds().get(0);
-    config.addDefault("fallbackWorld", fallbackWorld.getName());
-    try {
-      Field field = DimensionsSettings.class.getDeclaredField("fallbackWorld");
-      if (field.isAnnotationPresent(Comment.class)) {
-        config.setComments(
-            "fallbackWorld", Arrays.asList(field.getAnnotation(Comment.class).value()));
-      }
-    } catch (NoSuchFieldException e) {
-      e.printStackTrace();
+    List<World> worlds = Bukkit.getWorlds();
+    if (worlds.isEmpty()) {
+      fallbackWorld = null;
+      worldConfigurations = Map.of();
+      return;
     }
+    World first = worlds.getFirst();
+    config.addDefault("fallbackWorld", first.getName());
+    comment("fallbackWorld");
     config.options().copyDefaults(true);
     main.saveConfig();
-    fallbackWorld = Bukkit.getWorld(config.getString("fallbackWorld"));
-
-    worldConfigurations.clear();
-    if (config.getConfigurationSection("Worlds") != null) {
-      for (String string : config.getConfigurationSection("Worlds").getKeys(false)) {
-        World world = Bukkit.getWorld(string);
+    var fallback = Bukkit.getWorld(config.getString("fallbackWorld", first.getName()));
+    if (fallback == null)
+      main.getLogger().warning("Unknown fallbackWorld. Using " + first.getName() + ".");
+    fallbackWorld = fallback == null ? first : fallback;
+    var next = new HashMap<String, WorldConfiguration>();
+    var section = config.getConfigurationSection("Worlds");
+    if (section != null) {
+      for (String name : section.getKeys(false)) {
+        World world = Bukkit.getWorld(name);
         if (world == null) {
-          DimensionsDebbuger.MEDIUM.print(
-              "The world " + string + " defined in the config doesnt exist or isnt loaded!");
+          main.getLogger().warning("Skipping configuration for unloaded world " + name);
           continue;
         }
-        worldConfigurations.put(
-            string,
-            new WorldConfiguration(
-                config.getInt("Worlds." + string + ".MinHeight", world.getMinHeight()),
-                config.getInt("Worlds." + string + ".MaxHeight", world.getMaxHeight()),
-                config.getDouble("Worlds." + string + ".Size", world.getWorldBorder().getSize())));
+        int min = section.getInt(name + ".MinHeight", world.getMinHeight());
+        int max = section.getInt(name + ".MaxHeight", world.getMaxHeight());
+        double size = section.getDouble(name + ".Size", world.getWorldBorder().getSize());
+        if (min >= max
+            || (long) max - min > Integer.MAX_VALUE
+            || min >= world.getMaxHeight()
+            || max <= world.getMinHeight()) {
+          main.getLogger().warning("Invalid height range for " + name + ". Using world bounds.");
+          min = world.getMinHeight();
+          max = world.getMaxHeight();
+        }
+        if (!Double.isFinite(size) || size <= 0) {
+          main.getLogger().warning("Invalid world size for " + name + ". Using the world border.");
+          size = world.getWorldBorder().getSize();
+        }
+        next.put(world.getName(), new WorldConfiguration(min, max, size));
       }
     }
+    worldConfigurations = Map.copyOf(next);
   }
 
   public static Component getPrefix() {
