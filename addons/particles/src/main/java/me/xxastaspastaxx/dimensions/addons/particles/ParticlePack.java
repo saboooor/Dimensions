@@ -12,6 +12,7 @@ import me.xxastaspastaxx.dimensions.DimensionsDebbuger;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.completePortal.PortalEntity;
+import org.bukkit.Axis;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -48,7 +49,7 @@ public class ParticlePack {
     }
   }
 
-  private record Origin(World world, double x, double y, double z) {
+  record Origin(World world, double x, double y, double z) {
     Origin(Location location) {
       this(location.getWorld(), location.getX(), location.getY(), location.getZ());
     }
@@ -155,6 +156,7 @@ public class ParticlePack {
   private final class Batch {
     final int width;
     final int height;
+    final Axis normal;
     final ParticleScript.Budget budget;
     final List<ParticleSaved> particles = new ArrayList<>();
 
@@ -162,6 +164,7 @@ public class ParticlePack {
       var geometry = portal.getPortalGeometry();
       width = geometry.getPortalWidth();
       height = geometry.getPortalHeight();
+      normal = height == 0 ? Axis.Y : geometry.iszAxis() ? Axis.X : Axis.Z;
       budget = new ParticleScript.Budget(active);
     }
 
@@ -182,13 +185,16 @@ public class ParticlePack {
               locals,
               budget,
               line -> {
-                if (!line.startsWith("play ") && !line.startsWith("play\t")) {
+                if (!line.startsWith("play ")
+                    && !line.startsWith("play\t")
+                    && !line.startsWith("playLocal ")
+                    && !line.startsWith("playLocal\t")) {
                   assign(line, locals);
                   return;
                 }
                 ParticleSaved particle =
                     ParticleSaved.parse(
-                        line, origin.world(), expression -> eval(expression, locals));
+                        line, origin, normal, expression -> eval(expression, locals));
                 if (particle != null) particles.add(particle);
                 else if (reportedInvalid.compareAndSet(false, true))
                   Dimensions.getInstance()

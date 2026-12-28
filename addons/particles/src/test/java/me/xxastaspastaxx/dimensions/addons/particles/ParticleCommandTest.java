@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.util.HashMap;
+import org.bukkit.Axis;
 import org.bukkit.Color;
 import org.bukkit.Particle;
 import org.bukkit.World;
@@ -16,7 +17,11 @@ class ParticleCommandTest {
   private final HashMap<String, Double> locals = new HashMap<>();
 
   private ParticleSaved parse(String command) {
-    return ParticleSaved.parse(command, world, expression -> pack.eval(expression, locals));
+    return ParticleSaved.parse(
+        command,
+        new ParticlePack.Origin(world, 0, 0, 0),
+        Axis.Z,
+        expression -> pack.eval(expression, locals));
   }
 
   @Test

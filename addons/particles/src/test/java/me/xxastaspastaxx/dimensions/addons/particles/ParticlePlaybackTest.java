@@ -81,6 +81,56 @@ class ParticlePlaybackTest {
   }
 
   @Test
+  void localPointsTurnWithTheFrameAndWorldCommandsKeepAbsoluteCoordinates() {
+    var config = new YamlConfiguration();
+    config.set(
+        "portal.play",
+        List.of("playLocal FLAME portalWidth/2 3 0.5 1 0.1 0.2 0.3", "play CRIT 1 2 3 1 0 0 0"));
+    var pack = new ParticlePack("local", config);
+    var geometry = portal.getPortalGeometry();
+
+    pack.playOnce(portal, () -> true);
+    verify(world).spawnParticle(Particle.FLAME, 5d, 67d, -8.5, 1, 0.1, 0.2, 0.3, null);
+    when(geometry.iszAxis()).thenReturn(true);
+    pack.playOnce(portal, () -> true);
+    verify(world).spawnParticle(Particle.FLAME, 2.5, 67d, -7d, 1, 0.1, 0.2, 0.3, null);
+    when(geometry.getPortalHeight()).thenReturn((byte) 0);
+    when(geometry.iszAxis()).thenReturn(false);
+    pack.playOnce(portal, () -> true);
+    verify(world).spawnParticle(Particle.FLAME, 5d, 64.5, -12d, 1, 0.1, 0.2, 0.3, null);
+    verify(world, times(3)).spawnParticle(Particle.CRIT, 1d, 2d, 3d, 1, 0d, 0d, 0d, null);
+    verifyNoMoreInteractions(world);
+  }
+
+  @Test
+  void localTilePointsUseTheLocationAndOrientationCapturedOnTheRegion() {
+    var config = new YamlConfiguration();
+    config.set(
+        "tile.play",
+        List.of("playLocal\tDUST 1 -0.5 0.25 1 0 0 0 DustOptions(Color(17,31,75),1.5)"));
+    var pack = new ParticlePack("tiles", config);
+    var geometry = portal.getPortalGeometry();
+    when(geometry.iszAxis()).thenReturn(true);
+    pack.begin(portal);
+    when(geometry.iszAxis()).thenReturn(false);
+    tile.setZ(777);
+    background.removeFirst().run();
+    verifyNoInteractions(world);
+    region.removeFirst().run();
+    verify(world, times(100))
+        .spawnParticle(
+            eq(Particle.DUST),
+            eq(1.75),
+            eq(63.5),
+            eq(-8d),
+            eq(1),
+            eq(0d),
+            eq(0d),
+            eq(0d),
+            any(Particle.DustOptions.class));
+  }
+
+  @Test
   void preparesOneSnapshotForAllTilesAndOnlyDrawsCompleteFramesOnTheRegion() throws Exception {
     var pack = sample("default");
     pack.begin(portal);

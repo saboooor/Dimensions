@@ -123,6 +123,25 @@ Addon:
     - "filename"
 ```
 
+## Portal-relative positions
+
+Use `playLocal` to draw the same shape on frames in different orientations. Its first three numbers measure blocks to the right, up and out from the center of the portal. In a `tile` section the origin is the current tile. The count, spread and dust options work as in `play`. Spread always uses world X, Y and Z.
+
+| Frame | Right | Up | Out |
+| --- | --- | --- | --- |
+| Vertical along X | East | Up | South |
+| Vertical along Z | South | Up | West |
+| Horizontal | East | North | Up |
+
+This example puts two blue dots on opposite sides of the portal, one block from its center.
+
+```yaml
+portal:
+  play:
+    - 'playLocal DUST -1 0 0 1 0 0 0 DustOptions(Color(40,80,255),1.5)'
+    - 'playLocal DUST 1 0 0 1 0 0 0 DustOptions(Color(40,80,255),1.5)'
+```
+
 ## Built-in variables
 
 These are the variables you can use that are being given by Dimensions.

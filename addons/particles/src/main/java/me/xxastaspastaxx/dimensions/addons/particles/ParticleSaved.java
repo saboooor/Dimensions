@@ -3,6 +3,7 @@ package me.xxastaspastaxx.dimensions.addons.particles;
 import java.util.Locale;
 import java.util.function.ToDoubleFunction;
 import java.util.regex.Pattern;
+import org.bukkit.Axis;
 import org.bukkit.Color;
 import org.bukkit.Particle;
 import org.bukkit.Particle.DustOptions;
@@ -14,9 +15,12 @@ public class ParticleSaved {
   private static final Pattern DUST_OPTIONS =
       Pattern.compile("DustOptions\\(\\s*Color\\(([^,]+),([^,]+),([^,]+)\\)\\s*,([^,]+)\\)");
 
-  static ParticleSaved parse(String line, World world, ToDoubleFunction<String> evaluate) {
+  static ParticleSaved parse(
+      String line, ParticlePack.Origin origin, Axis normal, ToDoubleFunction<String> evaluate) {
     String[] fields = SEPARATOR.split(line.trim(), 10);
-    if (world == null || fields.length < 9 || !fields[0].equals("play")) return null;
+    if (origin.world() == null || fields.length < 9) return null;
+    boolean local = fields[0].equals("playLocal");
+    if (!local && !fields[0].equals("play")) return null;
     String name = fields[1].toUpperCase(Locale.ROOT);
     Particle particle;
     try {
@@ -57,6 +61,20 @@ public class ParticleSaved {
       if (!Double.isFinite(values[i]) || values[i] == Double.MAX_VALUE) return null;
     }
     if (values[3] < 0 || values[3] > Integer.MAX_VALUE) return null;
+    if (local) {
+      // Rotate the point about the portal center or tile. Spread stays in Bukkit world axes.
+      double right = values[0], up = values[1], depth = values[2];
+      values[0] = origin.x() + (normal == Axis.X ? -depth : right);
+      values[1] = origin.y() + (normal == Axis.Y ? depth : up);
+      values[2] =
+          origin.z()
+              + switch (normal) {
+                case X -> right;
+                case Y -> -up;
+                case Z -> depth;
+              };
+      for (int i = 0; i < 3; i++) if (!Double.isFinite(values[i])) return null;
+    }
     return new ParticleSaved(
         particle,
         values[0],
@@ -67,7 +85,7 @@ public class ParticleSaved {
         values[5],
         values[6],
         dust,
-        world);
+        origin.world());
   }
 
   private static boolean channel(double color) {
