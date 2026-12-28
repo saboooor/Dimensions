@@ -1,6 +1,7 @@
 package me.xxastaspastaxx.dimensions.addons;
 
 import java.io.File;
+import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -25,6 +26,7 @@ import org.bukkit.event.Listener;
 public class DimensionsAddonManager {
 
   private final Dimensions pl;
+  private URLClassLoader addonLoader;
   private final ArrayList<DimensionsAddon> loadedAddons = new ArrayList<>();
   private final Map<DimensionsAddon, Registrations> active =
       Collections.synchronizedMap(new IdentityHashMap<>());
@@ -54,11 +56,9 @@ public class DimensionsAddonManager {
         pl.getLogger().log(Level.WARNING, "Invalid addon path " + file, e);
       }
     }
-    var loader =
-        ServiceLoader.load(
-            DimensionsAddon.class,
-            URLClassLoader.newInstance(
-                urls.toArray(URL[]::new), Dimensions.class.getClassLoader()));
+    addonLoader =
+        URLClassLoader.newInstance(urls.toArray(URL[]::new), Dimensions.class.getClassLoader());
+    var loader = ServiceLoader.load(DimensionsAddon.class, addonLoader);
 
     Iterator<DimensionsAddon> iter = loader.iterator();
     while (iter.hasNext()) {
@@ -191,9 +191,21 @@ public class DimensionsAddonManager {
     }
   }
 
-  /** Disable all the addons */
+  /** Final plugin shutdown. A configuration reload uses unloadAll and reuses the same providers. */
   public void onDisable() {
-    unloadAll();
+    try {
+      unloadAll();
+    } finally {
+      if (addonLoader != null) {
+        try {
+          addonLoader.close();
+        } catch (IOException error) {
+          pl.getLogger().log(Level.WARNING, "Could not close add-on JARs", error);
+        } finally {
+          addonLoader = null;
+        }
+      }
+    }
   }
 
   /** Release all registrations, keeping the providers available for the next reload. */

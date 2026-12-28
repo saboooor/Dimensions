@@ -3,6 +3,7 @@ package me.xxastaspastaxx.dimensions.addons;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -62,7 +63,9 @@ class DimensionsAddonManagerTest {
   @Test
   void invalidAddonDirectoryIsReportedWithoutAbortingStartup() throws Exception {
     Files.createFile(directory.resolve("Addons"));
-    assertTrue(new DimensionsAddonManager(plugin).getAddons().isEmpty());
+    var manager = new DimensionsAddonManager(plugin);
+    assertTrue(manager.getAddons().isEmpty());
+    assertDoesNotThrow(manager::onDisable);
     verify(log).warning(contains("Addons"));
   }
 
@@ -82,6 +85,37 @@ class DimensionsAddonManagerTest {
     verify(log).log(eq(Level.WARNING), anyString(), any(ServiceConfigurationError.class));
     verify(log)
         .log(eq(Level.WARNING), contains(Broken.class.getName()), any(NoClassDefFoundError.class));
+    manager.onDisable();
+  }
+
+  @Test
+  void onlyFinalShutdownClosesTheAddonJarEvenAfterFailedCleanup() throws Exception {
+    var jar = Files.createDirectory(directory.resolve("Addons")).resolve("fixture.jar");
+    try (var out = new JarOutputStream(Files.newOutputStream(jar))) {
+      out.putNextEntry(new JarEntry("addon-data.txt"));
+      out.write(42);
+      out.closeEntry();
+    }
+    var manager = new DimensionsAddonManager(plugin);
+    var field = DimensionsAddonManager.class.getDeclaredField("addonLoader");
+    field.setAccessible(true);
+    var loader = (URLClassLoader) field.get(manager);
+    var addon = mock(DimensionsAddon.class);
+    manager.getAddons().add(addon);
+    manager.enableAddons();
+    manager.unloadAll();
+    try (var input = loader.getResourceAsStream("addon-data.txt")) {
+      assertNotNull(input);
+      assertEquals(42, input.read());
+    }
+
+    manager.enableAddons();
+    doThrow(new IllegalStateException("cleanup")).when(addon).onDisable();
+    manager.onDisable();
+    assertNull(loader.findResource("addon-data.txt"));
+    assertDoesNotThrow(manager::onDisable);
+    verify(addon, times(2)).onDisable();
+    Files.delete(jar);
   }
 
   private final HandlerList events = new HandlerList();
