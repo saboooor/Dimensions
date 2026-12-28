@@ -1,12 +1,29 @@
 ---
 title: Extra options
 date_created: 07-26-2022
-last_updated: 07-26-2022
-description: Additional options for portals + addon options
+last_updated: 12-27-2026
+description: Set the destination, lighter item, exit behavior and particles
 ---
 
 # Extra options
 
-At the left of the portal, there is a box where you can edit some other aspects of the portals + addon options.
+## Settings
 
-![](/files/k7RDBjKCpdA6Vn1JNcgF)
+- **Enable Portal on Server** controls whether the plugin activates this portal type. Both example files start disabled. Select **Disabled on server** in the preview to jump to this switch.
+- **Target Dimension** takes the destination world name. Check the spelling against your server’s loaded worlds.
+- **Lighter Item** takes a material name such as `FLINT_AND_STEEL` or `WATER_BUCKET`.
+- **Teleport Delay (s)** sets how long a player normally waits inside the portal. Use zero for immediate travel.
+- **Enable Particles** controls the portal’s built-in particle effect.
+- **Auto-Build Exit Portal** controls whether Dimensions can build an exit frame at the destination.
+
+Use the [portal configuration reference](/docs/configuring-dimensions/portal-configuration/) for additional YAML settings, including world restrictions and fixed exit dimensions.
+
+## Particles
+
+Choose **Particles** and add a preset or a layer. Hide layers you want to omit. Use **Pause preview** and **Step 1 tick** to pick a frame. The [Particles add-on guide](/docs/addons/premium-addons/particles-addon/#particles-editor) covers exporting and installing the linked pack.
+
+## Addons
+
+The **Addons** tab saves a checklist with your project. Install the corresponding server add-ons separately. Check each [add-on’s configuration](/docs/addons/what-are-addons/) for the YAML settings it reads. Existing add-on settings are preserved when you open a server portal file.
+
+Finish by [downloading the portal](/docs/portal-creator/downloading-the-file/).

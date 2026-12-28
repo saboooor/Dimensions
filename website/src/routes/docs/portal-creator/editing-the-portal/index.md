@@ -1,38 +1,29 @@
 ---
 title: Editing the portal
 date_created: 07-26-2022
-last_updated: 07-26-2022
-description: How to edit a portal on the portal creator
+last_updated: 12-27-2026
+description: Choose portal materials, preview a frame and reopen an existing portal
 ---
 
 # Editing the portal
 
-You can click inside the circles that are on the portal. A menu will pop and you can change the frame block, the inside block, the lighter and change a few other options.
+Open the [portal editor](/editor/). You can design and download a portal without signing in.
 
-![](/files/zHvuRPk1LDyiz2G47V7S)
+## Start from a file
 
-## Frame block
+Choose **Open file** below the preview. A `.dimensions.json` project restores the editable design, including particle layers. A server `.yml` or `.yaml` file restores portal settings and add-on data. Keep the original YAML to retain its comments and formatting.
 
-When you click at the top left of the portal, this menu will pop
+The file must be at most 1 MiB. Use a single YAML document containing `Portal.Frame.Material`, without aliases or merge keys. Opening a file replaces only the current draft. **Undo** brings back the previous draft. If you opened a portal you own, **Update** will replace its saved design with the current draft.
 
-![](/files/U1qjQjVvsk9ewjKCyajk)
+## Design the frame
 
-You can choose the face of the block to be accepted (for example you can set a portal to only ignite if the (for example) acacia log is placed along the Y axis)
+1. Set **Portal ID** to a unique name such as `garden_gate`. Use letters, numbers, underscores, dashes or dots. The first character cannot be a dot.
+2. In **Design**, search **Frame Block** for the material players will place around the opening. Select a tile to preview it.
+3. Choose **Portal Inner Block** for the surface that appears after ignition.
+4. Under **Dimensions**, set the minimum outer width and height, including both edges. A 4 × 5 frame leaves a 2 × 3 opening. The editor accepts widths of 2–20 and heights of 3–20. Build at least three blocks across to leave space inside.
 
-Then you can set the minimum portal size (minimum width **x** minimum height) and the maximum size (maximum width **x** maximum height)
+Drag the preview to rotate the frame. Use the mouse wheel or zoom buttons to inspect it. **Reset view** restores the starting angle and fits the whole frame. If your device cannot display WebGL, you can still edit and save the configuration.
 
-After you are done with these optional changes you can choose a block from the list below or you can enter the block you want to use manually (If the editor does not have the block you entered, then it will use another image)
+Use **Undo** and **Redo** to revisit up to 50 changes. Outside text fields, Ctrl+Z or ⌘Z undoes the last edit. Add Shift to redo it.
 
-## Inside block & Lighter material
-
-When you click inside the circle at the portal's inside or at the lighter you will get a small box listing blocks & items that can be used. Similar to the frame block, you can input a block manually
-
-![](/files/oBgmBp0tQo3zlQSfbGwg)
-
-## Particles
-
-When you click at the particle this box will appear
-
-![](/files/FQvk7PbNLLBECsJjoMAy)
-
-Here you can enable/disable the particles for the portal and you can also change the color of the particles.
+Next, [set the destination and ignition item](/docs/portal-creator/extra-options/).
