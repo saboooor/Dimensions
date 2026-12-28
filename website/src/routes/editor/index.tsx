@@ -15,6 +15,7 @@ import { ButtonContainer } from '~/components/Elements/ButtonContainer';
 import { routeLoader$, type RequestHandler } from '@qwik.dev/router';
 import { and, eq } from 'drizzle-orm';
 import { YamlConverter } from './lib/yaml';
+import { saveDraft, SaveError } from './saveDraft';
 import { changeVisibility } from './visibility';
 import Grid3x3 from 'lucide-icons-qwik/icons/Grid';
 import RotateCcw from 'lucide-icons-qwik/icons/RotateCcw';
@@ -197,10 +198,17 @@ export const onPost: RequestHandler = async (requestEvent) => {
 
 export default component$(() => {
   const loaderSig = usePortalEditorLoader();
+  const saving = useSignal(false);
+  const saved = useSignal<{ id: number; original: string }>();
+  const opening = useSignal(false);
+  const publishing = useSignal(false);
   const deleting = useSignal(false);
+  const busy = useComputed$(
+    () => saving.value || opening.value || publishing.value || deleting.value
+  );
   const deleteError = useSignal('');
   const deleteDesign = $(async () => {
-    if (deleting.value || !loaderSig.value.isOwner) return;
+    if (busy.value || !loaderSig.value.isOwner) return;
     const id = loaderSig.value.portalId;
     if (
       !window.confirm(
@@ -216,6 +224,7 @@ export default component$(() => {
       const response = await fetch(`/editor/?portal=${id}`, {
         method: 'POST',
         headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(30000),
         body: form,
       });
       if (!response.ok) throw new Error('Delete failed');
@@ -236,10 +245,9 @@ export default component$(() => {
   const yamlOutput = useSignal<HTMLTextAreaElement>();
 
   const published = useSignal(loaderSig.value.portalPublic === 1);
-  const publishing = useSignal(false);
   const visibilityError = useSignal('');
   const setVisibility = $(async () => {
-    if (publishing.value || !loaderSig.value.isOwner) return;
+    if (busy.value || !loaderSig.value.isOwner) return;
     if (
       !published.value &&
       !window.confirm('Publish the last saved version to Community Portals?')
@@ -254,6 +262,7 @@ export default component$(() => {
       const response = await fetch(window.location.href, {
         method: 'POST',
         headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(30000),
         body: form,
       });
       if (!response.ok) throw new Error('Visibility update failed');
@@ -274,8 +283,6 @@ export default component$(() => {
 
   const project = loaderSig.value.project;
   const unreadable = loaderSig.value.portalId > 0 && !project;
-  const saving = useSignal(false);
-  const opening = useSignal(false);
   const fileNotice = useSignal('');
   const fileError = useSignal('');
   const packNotice = useSignal('');
@@ -314,37 +321,30 @@ export default component$(() => {
   const validName = useComputed$(() => validPortalName(store.portalID));
 
   const saveDesign = $(async () => {
-    if (saving.value || opening.value || unreadable) return;
+    if (busy.value || unreadable || !validName.value) return;
     saveError.value = '';
-    const name = store.portalID;
-    if (!validName.value) return;
     saving.value = true;
+    const page = window.location.href;
     try {
-      const form = new FormData();
-      form.set('portalID', name);
-      form.set('savePortal', JSON.stringify(buildProject(store, project)));
-      if (loaderSig.value.original)
-        form.set('original', loaderSig.value.original);
-      const thumbnail = portalPreview(viewport.value?.canvas);
-      if (thumbnail) form.set('portalIMG', thumbnail);
-      const response = await fetch(window.location.href, {
-        method: 'POST',
-        headers: { Accept: 'application/json' },
-        body: form,
-      });
-      if (!response.ok) {
-        saveError.value =
-          response.status === 409
-            ? 'The design is invalid or changed in another tab. Check your settings before reloading.'
-            : 'Could not save. Check your sign-in and try again.';
+      const result = await saveDraft(
+        store,
+        project,
+        saved.value ?? {
+          id: loaderSig.value.portalId,
+          original: loaderSig.value.original,
+        },
+        portalPreview(viewport.value?.canvas)
+      );
+      if (result.changed || window.location.href !== page) {
+        saved.value = { id: result.id, original: result.original };
         return;
       }
-      const result: { id: number } = await response.json();
-      if (!Number.isSafeInteger(result.id) || result.id < 1)
-        throw new Error('Invalid save response');
       window.location.assign(`/editor/?portal=${result.id}`);
-    } catch {
-      saveError.value = 'Could not save the portal. Your edits are still here.';
+    } catch (error) {
+      saveError.value =
+        error instanceof SaveError
+          ? error.message
+          : 'Could not confirm the save. Your edits are still here. Check your saved portals before retrying.';
     } finally {
       saving.value = false;
     }
@@ -549,7 +549,7 @@ export default component$(() => {
   const openFile = $(async (input: HTMLInputElement) => {
     const file = input.files?.[0];
     input.value = '';
-    if (!file || saving.value || opening.value) return;
+    if (!file || busy.value) return;
     opening.value = true;
     fileNotice.value = fileError.value = '';
     try {
@@ -577,6 +577,7 @@ export default component$(() => {
   // eslint-disable-next-line qwik/no-use-visible-task
   useVisibleTask$(({ cleanup }) => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (deleting.value) return;
       const direction = shortcut(event);
       if (!direction) return;
       event.preventDefault();
@@ -594,6 +595,7 @@ export default component$(() => {
 
   return (
     <section
+      inert={deleting.value}
       class="relative flex min-h-svh flex-col overflow-hidden p-6 pt-20"
       style={{ '--lum-border-radius': '1.5rem' }}
     >
@@ -652,17 +654,16 @@ export default component$(() => {
               <button
                 type="button"
                 onClick$={saveDesign}
-                disabled={
-                  saving.value ||
-                  opening.value ||
-                  unreadable ||
-                  !validName.value
-                }
+                disabled={busy.value || unreadable || !validName.value}
                 class="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-gray-600 to-gray-500 px-4 text-xs font-bold tracking-wider text-white uppercase shadow-md transition-all hover:from-gray-500 hover:to-gray-400"
               >
                 <CloudUpload size={16} />
                 <span>
-                  {saving.value ? 'Saving…' : loaderSig.value.saveLabel}
+                  {saving.value
+                    ? 'Saving…'
+                    : saved.value
+                      ? 'Update'
+                      : loaderSig.value.saveLabel}
                 </span>
               </button>
             ) : (
@@ -708,7 +709,7 @@ export default component$(() => {
                 <button
                   type="button"
                   onClick$={setVisibility}
-                  disabled={publishing.value}
+                  disabled={busy.value}
                   aria-busy={publishing.value}
                   class="flex h-9 cursor-pointer items-center gap-1.5 bg-gray-950 px-4 text-xs font-bold tracking-wider text-gray-200 uppercase transition-all hover:border-gray-700 hover:bg-gray-900"
                 >
@@ -724,7 +725,7 @@ export default component$(() => {
                 <button
                   type="button"
                   onClick$={deleteDesign}
-                  disabled={deleting.value}
+                  disabled={busy.value}
                   aria-busy={deleting.value}
                   class="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-red-900/40 bg-red-950/40 px-4 text-xs font-bold tracking-wider text-red-400 uppercase transition-all hover:border-red-800 hover:bg-red-900/20"
                 >
@@ -756,6 +757,21 @@ export default component$(() => {
           <p id="portal-name-hint" role="alert" class="text-sm text-amber-300">
             Enter a portal ID up to 251 bytes using letters, numbers, dots,
             underscores or dashes. The first character cannot be a dot.
+          </p>
+        )}
+
+        {saved.value && (
+          <p role="status" class="text-sm text-amber-300">
+            <a
+              href={`/editor/?portal=${saved.value.id}`}
+              target="_blank"
+              rel="noreferrer"
+              class="underline"
+            >
+              View saved portal #{saved.value.id}
+            </a>{' '}
+            in a new tab. Newer edits are still here. Choose Update to save
+            them.
           </p>
         )}
 
@@ -1506,7 +1522,7 @@ export default component$(() => {
                       type="file"
                       class="sr-only"
                       accept=".json,.yml,.yaml,application/json,application/yaml,text/yaml"
-                      disabled={saving.value || opening.value}
+                      disabled={busy.value}
                       onChange$={(_, input) => openFile(input)}
                     />
                   </label>

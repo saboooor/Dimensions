@@ -136,3 +136,10 @@ export function parseProject(raw: string) {
     return null;
   }
 }
+
+// Use the same serialization on both sides so a second save has the exact
+// revision stored in D1, including defaults and normalized legacy settings.
+export function savedProject(raw: string, name: string) {
+  const project = parseProject(raw);
+  return project && JSON.stringify({ ...project, portalID: name });
+}

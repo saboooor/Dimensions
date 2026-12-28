@@ -1,5 +1,5 @@
 import { validPortalName } from './project';
-import { parseProject } from './projectSchema';
+import { parseProject, savedProject } from './projectSchema';
 import { and, eq } from 'drizzle-orm';
 import { isAdmin } from '../../util/auth';
 import { type AppDatabase, userPortals, users } from '../../util/db';
@@ -42,22 +42,30 @@ export async function savePortal(
   const raw = form.get('savePortal');
   const name = form.get('portalID');
   const image = form.get('portalIMG');
-  const project = typeof raw === 'string' && parseProject(raw);
-  if (!project || typeof name !== 'string' || !validPortalName(name))
+  if (
+    typeof raw !== 'string' ||
+    typeof name !== 'string' ||
+    !validPortalName(name)
+  )
     return null;
+  const data = savedProject(raw, name);
+  if (!data) return null;
 
   const source = id ? await loadPortal(db, id, viewer) : undefined;
   if (id && (!source || !parseProject(source.data))) return null;
 
   const values = {
     portalID: name,
-    data: JSON.stringify({ ...project, portalID: name }),
+    data,
     img:
       typeof image === 'string' && image.startsWith('data:image/png;base64,')
         ? image
         : undefined,
   };
+  // The signed-in account may have changed since the editor opened.
+  const mode = form.get('saveMode');
   if (source?.maker === viewer) {
+    if (mode === 'copy') return null;
     // A stale browser tab must not overwrite a newer saved design.
     const original = form.get('original');
     if (original !== null && original !== source.data) return null;
@@ -75,6 +83,7 @@ export async function savePortal(
     return updated?.id ?? null;
   }
 
+  if (mode === 'update') return null;
   const [created] = await db
     .insert(userPortals)
     .values({ ...values, img: values.img ?? '', maker: viewer, public: 0 })
