@@ -96,6 +96,7 @@ test('unmount releases resources once and ignores late image events', () => {
   window.dispatchEvent(new Event('pointerup'));
   expect(view.isDragging).toBe(false);
 
+  view.resetCamera();
   view.dispose();
   view.dispose();
   view.start();
@@ -110,4 +111,110 @@ test('unmount releases resources once and ignores late image events', () => {
   expect(cancelAnimationFrame).toHaveBeenCalledWith(0);
   expect(view.portalGroup.children).toHaveLength(0);
   for (const dispose of textures) expect(dispose).toHaveBeenCalledTimes(1);
+});
+
+function flushFrame() {
+  const callback = vi.mocked(requestAnimationFrame).mock.calls.at(-1)![0];
+  callback(0);
+}
+
+test('static scenes sleep and coalesce resize, image and camera work', () => {
+  const { view, pending, canvas } = setup();
+  const render = vi.spyOn(view.renderer, 'render');
+  view.start();
+  expect(requestAnimationFrame).not.toHaveBeenCalled();
+  expect(render).toHaveBeenCalledTimes(1);
+  pending[0].onload?.();
+  pending[1].onload?.();
+  view.resize();
+  view.resetCamera();
+  expect(requestAnimationFrame).toHaveBeenCalledTimes(1);
+  flushFrame();
+  expect(render).toHaveBeenCalledTimes(2);
+  expect(view.animId).toBeNull();
+  canvas.dispatchEvent(Object.assign(new Event('wheel'), { deltaY: 10 }));
+  expect(requestAnimationFrame).toHaveBeenCalledTimes(2);
+  flushFrame();
+  expect(render).toHaveBeenCalledTimes(3);
+  expect(view.animId).toBeNull();
+  view.dispose();
+});
+
+test('animated textures redraw on frame changes and stop when hidden', () => {
+  const { view, pending } = setup();
+  const time = vi.spyOn(view.clock, 'getElapsedTime').mockReturnValue(0);
+  const render = vi.spyOn(view.renderer, 'render');
+  view.start();
+  Object.assign(pending[1], { width: 16, height: 64 });
+  pending[1].onload?.();
+  flushFrame();
+  expect(render).toHaveBeenCalledTimes(2);
+  expect(view.animId).toBe(0);
+  time.mockReturnValue(0.01);
+  flushFrame();
+  expect(render).toHaveBeenCalledTimes(2);
+  time.mockReturnValue(0.07);
+  flushFrame();
+  expect(render).toHaveBeenCalledTimes(3);
+  expect(view.animatedTextures[0].texture.offset.y).toBe(0.5);
+  view.setDimensions(2, 3);
+  flushFrame();
+  expect(view.animId).toBeNull();
+  expect(view.animatedTextures).toHaveLength(0);
+  view.setDimensions(6, 6);
+  flushFrame();
+  expect(view.animId).toBe(0);
+  view.stop();
+  expect(view.animId).toBeNull();
+  view.start();
+  expect(view.animId).toBe(0);
+  view.dispose();
+});
+
+test('late loads from a previous design stay cached without restarting the loop', () => {
+  const { view, pending } = setup();
+  view.start();
+  view.setMaterials('stone', 'glass');
+  flushFrame();
+  Object.assign(pending[1], { width: 16, height: 64 });
+  pending[1].onload?.();
+  expect(view.animatedTextures).toHaveLength(0);
+  expect(view.animId).toBeNull();
+  view.setMaterials('stone', 'nether_portal');
+  flushFrame();
+  expect(pending).toHaveLength(3);
+  expect(view.animatedTextures).toHaveLength(1);
+  expect(view.animId).toBe(0);
+  view.dispose();
+});
+
+test('particle changes and context restoration wake an idle preview', () => {
+  const { view, canvas } = setup();
+  const render = vi.spyOn(view.renderer, 'render');
+  view.start();
+  view.updateParticles(
+    [
+      {
+        name: 'ring',
+        enabled: true,
+        section: 'portal',
+        particle: { type: 'REDSTONE', color: { r: 255, g: 0, b: 0 }, size: 1 },
+        shape: { type: 'ring', params: { density: 12, radius: 2 } },
+        position: { x: 0, y: 0, z: 0 },
+        animation: { rotate: true, rotateSpeed: 1, float: false },
+      },
+    ],
+    0
+  );
+  flushFrame();
+  expect(render).toHaveBeenCalledTimes(2);
+  view.clearParticles();
+  flushFrame();
+  expect(render).toHaveBeenCalledTimes(3);
+  view.clearParticles();
+  expect(view.animId).toBeNull();
+  canvas.dispatchEvent(new Event('webglcontextrestored'));
+  flushFrame();
+  expect(render).toHaveBeenCalledTimes(4);
+  view.dispose();
 });

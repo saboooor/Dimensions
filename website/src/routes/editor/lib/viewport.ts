@@ -44,6 +44,9 @@ export class Viewport {
 
   animId: number | null = null;
   resizeObserver: ResizeObserver | null = null;
+  private running = false;
+  private dirty = false;
+  private readonly visibleTextures = new Set<THREE.Texture>();
   private readonly events = new AbortController();
 
   constructor(canvasEl?: HTMLCanvasElement | null) {
@@ -116,7 +119,14 @@ export class Viewport {
       { passive: false, signal },
     );
 
-    const parent = canvasEl.parentElement;
+    canvasEl.addEventListener("webglcontextrestored", () => this.requestDraw(), { signal });
+
+    this.observeSize();
+    this._updateCameraPosition();
+  }
+
+  private observeSize(): void {
+    const parent = this.canvas.parentElement;
     if (parent) {
       this.resizeObserver = new ResizeObserver(() => {
         this.resize();
@@ -125,7 +135,6 @@ export class Viewport {
     }
 
     this.resize();
-    this._updateCameraPosition();
   }
 
   _updateCameraPosition(): void {
@@ -136,6 +145,7 @@ export class Viewport {
     const z = radius * Math.cos(this.cameraAngleY) * Math.cos(this.cameraAngleX);
     this.camera.position.set(x, y, z);
     this.camera.lookAt(0, 0, 0);
+    this.requestDraw();
   }
 
   _resolveTextureName(name: string): string {
@@ -159,11 +169,7 @@ export class Viewport {
   _getTexture(name: string, folder = "blocks"): THREE.Texture {
     const resolvedName = this._resolveTextureName(name);
     const key = folder + "/" + resolvedName;
-    if (this.textureCache[key]) {
-      const tex = this.textureCache[key];
-      this._registerAnimatedTextureIfNeeded(tex);
-      return tex;
-    }
+    if (this.textureCache[key]) return this.textureCache[key];
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const base = (window as any).TEXTURE_BASE || "/editor/Images/";
@@ -206,9 +212,9 @@ export class Viewport {
         if (this.events.signal.aborted) return;
         texture.image = img;
         texture.needsUpdate = true;
-        this._registerAnimatedTextureIfNeeded(texture);
-        if (this.renderer && this.scene && this.camera) {
-          this.renderer.render(this.scene, this.camera);
+        if (this.visibleTextures.has(texture)) {
+          this._registerAnimatedTextureIfNeeded(texture);
+          this.requestDraw();
         }
       };
       img.onerror = () => {
@@ -270,6 +276,7 @@ export class Viewport {
 
   private clearPortal(): void {
     this.animatedTextures = [];
+    this.visibleTextures.clear();
     if (!this.portalGroup) return;
     // Release instance buffers independently from the shared plane geometry.
     const geometries = new Set<THREE.BufferGeometry>();
@@ -298,6 +305,10 @@ export class Viewport {
     const frameTex = this._getTexture(this.frameMat, "blocks");
     const insideTex = this._getTexture(this.insideMat, "blocks");
 
+    this.visibleTextures.add(frameTex);
+    if (pw > 2 && ph > 2) this.visibleTextures.add(insideTex);
+    for (const texture of this.visibleTextures) this._registerAnimatedTextureIfNeeded(texture);
+
     const frameMaterial = new THREE.MeshStandardMaterial({
       map: frameTex,
       roughness: 0.6,
@@ -316,6 +327,7 @@ export class Viewport {
     });
 
     this.portalGroup.add(...portalFaces(pw, ph, frameMaterial, insideMaterial));
+    this.requestDraw();
   }
 
   resize(): void {
@@ -330,6 +342,7 @@ export class Viewport {
     this.camera.updateProjectionMatrix();
 
     this.renderer.setSize(this.width, this.height, false);
+    this.requestDraw();
   }
 
   resetCamera(): void {
@@ -395,6 +408,7 @@ export class Viewport {
       cloud.material.color.setRGB(c.r / 255, c.g / 255, c.b / 255);
       cloud.material.size = (layer.particle.size || 1.0) * 0.12;
     }
+    if (active || this.particleGroup.children.length) this.requestDraw();
     this.trimParticles(active);
   }
 
@@ -410,6 +424,7 @@ export class Viewport {
   }
 
   clearParticles(): void {
+    if (this.particleGroup?.children.length) this.requestDraw();
     this.trimParticles(0);
   }
 
@@ -529,30 +544,51 @@ export class Viewport {
     return pts;
   }
 
+  // Coalesce edits and input. Animated texture clocks can tick without a GPU draw.
+  private requestDraw(dirty = true): void {
+    if (!this.running) return;
+    this.dirty ||= dirty;
+    if (this.animId !== null) return;
+    this.animId = requestAnimationFrame(() => {
+      this.animId = null;
+      if (this.running) this.draw(this.dirty);
+    });
+  }
+
   render(): void {
-    if (!this.renderer || !this.scene || !this.camera) return;
+    this.draw(true);
+  }
+
+  private draw(changed: boolean): void {
+    if (!this.renderer || !this.scene || !this.camera || this.events.signal.aborted) return;
+    this.dirty = false;
 
     if (this.animatedTextures.length > 0) {
       const time = this.clock.getElapsedTime();
       for (const anim of this.animatedTextures) {
         const currentFrame = Math.floor(time * anim.framerate) % anim.numFrames;
-        anim.texture.offset.y = (anim.numFrames - 1 - currentFrame) / anim.numFrames;
+        const offset = (anim.numFrames - 1 - currentFrame) / anim.numFrames;
+        if (anim.texture.offset.y !== offset) {
+          anim.texture.offset.y = offset;
+          changed = true;
+        }
       }
+      this.requestDraw(false);
     }
 
-    this.renderer.render(this.scene, this.camera);
-    this.animId = requestAnimationFrame(() => this.render());
+    if (changed) this.renderer.render(this.scene, this.camera);
   }
 
   start(): void {
-    if (!this.canvas || this.events.signal.aborted) return;
-    if (this.animId === null) {
-      if (!this.portalGroup.children.length) this._buildPortal();
-      this.render();
-    }
+    if (!this.canvas || this.running || this.events.signal.aborted) return;
+    if (!this.resizeObserver) this.observeSize();
+    if (!this.portalGroup.children.length) this._buildPortal();
+    this.running = true;
+    this.render();
   }
 
   stop(): void {
+    this.running = false;
     if (this.animId !== null) {
       cancelAnimationFrame(this.animId);
       this.animId = null;

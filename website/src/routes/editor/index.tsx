@@ -407,7 +407,9 @@ export default component$(() => {
   useVisibleTask$(({ track, cleanup }) => {
     const view = track(() => viewport.value);
     const active = track(
-      () => store.activeTab === 'particles' && store.particleLayers.length > 0
+      () =>
+        store.activeTab === 'particles' &&
+        store.particleLayers.some((layer) => layer.enabled)
     );
     if (!view || !active) return;
 
