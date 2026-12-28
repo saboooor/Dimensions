@@ -29,6 +29,15 @@ public class DimensionsCustomWorlds extends DimensionsAddon implements Listener 
     String name = portalConfig.getString("Addon.WorldGenerator.Name", "none").trim();
     if (name.isEmpty() || name.equalsIgnoreCase("none") || !portal.isEnabled()) return;
     String world = portal.getWorldName();
+    // Avoid creating a new folder from a YAML list, coerced scalar or invisible padding.
+    if ((portalConfig.contains("World.Name") && !portalConfig.isString("World.Name"))
+        || world == null
+        || world.isBlank()
+        || !world.equals(world.strip())
+        || world.chars().anyMatch(Character::isISOControl))
+      throw new IllegalArgumentException(
+          "World.Name must be a world name without leading or trailing whitespace or control"
+              + " characters. Quote numeric names.");
     if (Bukkit.getWorld(world) != null) return;
 
     WorldGenerator generator = WorldGenerator.valueOf(name);

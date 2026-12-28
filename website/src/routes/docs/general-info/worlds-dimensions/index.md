@@ -35,7 +35,7 @@ Addon:
     SpawnPlatform: true
 ```
 
-**World creation happens when the enabled portal type is registered**, including at startup and on `/dim reload`. Check the destination and seed before setting `Enable: true`. A disabled portal leaves the world alone. The add-on reuses a loaded world and leaves its generator unchanged.
+**World creation happens when the enabled portal type is registered**, including at startup and on `/dim reload`. Check the destination and seed before setting `Enable: true`. Use a single world name without leading or trailing spaces. Quote names such as `"2026"` or `"on"` so YAML keeps them as text. A disabled portal leaves the world alone. The add-on reuses a loaded world and leaves its generator unchanged.
 
 - `DEFAULT` generates the add-on’s hills, caves and ores. `VOID` generates empty chunks without structures. Omit the generator or use `none` to leave loading to another plugin.
 - `Environment` accepts `NORMAL`, `NETHER` or `THE_END` and defaults to `NORMAL`.

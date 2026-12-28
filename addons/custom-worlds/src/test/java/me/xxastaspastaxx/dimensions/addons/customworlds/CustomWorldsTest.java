@@ -30,6 +30,24 @@ class CustomWorldsTest {
   }
 
   @Test
+  void generatorRequiresAnUnambiguousWorldNameBeforeLookingItUp() {
+    config.set("Addon.WorldGenerator.Name", "VOID");
+    when(portal.isEnabled()).thenReturn(true);
+    try (var bukkit = mockStatic(Bukkit.class)) {
+      for (Object name :
+          List.of("", "   ", " garden", "garden ", "garden\ntest", true, 2026, List.of("a", "b"))) {
+        config.set("World.Name", name);
+        when(portal.getWorldName()).thenReturn(config.getString("World.Name"));
+        var error =
+            assertThrows(
+                IllegalArgumentException.class, () -> addon.registerPortal(config, portal));
+        assertTrue(error.getMessage().contains("World.Name"));
+      }
+      bukkit.verifyNoInteractions();
+    }
+  }
+
+  @Test
   void aDisabledDefinitionCannotCreateOrLoadAWorld() {
     config.set("Addon.WorldGenerator.Name", "VOID");
     when(portal.isEnabled()).thenReturn(false);

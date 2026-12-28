@@ -399,7 +399,15 @@ test('an active generator needs a target and accepts only signed long seeds or a
   const rule = store.generator!;
   expect(generatorIssue(rule, '')).toBe('');
   rule.name = 'DEFAULT';
-  expect(generatorIssue(rule, '  ')).toMatch(/Target/);
+  for (const value of [
+    '  ',
+    ' garden',
+    'garden ',
+    'garden\ntest',
+    'garden\ttest',
+  ])
+    expect(generatorIssue(rule, value)).toMatch(/Target/);
+  expect(generatorIssue(rule, 'sky garden')).toBe('');
   expect(generatorIssue(rule, 'garden')).toBe('');
   for (const value of [
     '0',

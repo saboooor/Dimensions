@@ -224,10 +224,23 @@ export function validWorldSeed(text: string) {
   return BigInt.asIntN(64, seed) === seed;
 }
 
+export function invalidGeneratorTarget(
+  rule: GeneratorSettings,
+  destination: string
+) {
+  return (
+    !!rule &&
+    rule.name !== 'none' &&
+    (!destination ||
+      destination.trim() !== destination ||
+      /\p{Cc}/u.test(destination))
+  );
+}
+
 export function generatorIssue(rule: GeneratorSettings, destination: string) {
   if (!rule || rule.name === 'none') return '';
-  if (!destination.trim())
-    return 'Enter a Target Dimension in Settings for the new world.';
+  if (invalidGeneratorTarget(rule, destination))
+    return 'Enter a Target Dimension in Settings without extra spaces at either end or control characters.';
   if (rule.seed.trim() && !validWorldSeed(rule.seed))
     return 'Use a signed 64-bit whole number for the world seed or clear the field.';
   return '';

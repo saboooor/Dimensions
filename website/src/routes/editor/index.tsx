@@ -76,7 +76,7 @@ import { Settings } from './lib/settings';
 import { Session } from '@auth/qwik';
 import { WeatherPanel } from './WeatherPanel';
 import { GeneratorPanel } from './GeneratorPanel';
-import { generatorIssue } from './addonSettings';
+import { generatorIssue, invalidGeneratorTarget } from './addonSettings';
 import { DaylightPanel } from './DaylightPanel';
 import { PortalPermission } from './PermissionSettings';
 import { BlockPicker } from './BlockPicker';
@@ -852,9 +852,12 @@ export default component$(() => {
               type="button"
               class="underline"
               onClick$={() =>
-                (store.activeTab = store.targetWorld.trim()
-                  ? 'addons'
-                  : 'settings')
+                (store.activeTab = invalidGeneratorTarget(
+                  store.generator,
+                  store.targetWorld
+                )
+                  ? 'settings'
+                  : 'addons')
               }
             >
               Check world settings
@@ -1392,6 +1395,10 @@ export default component$(() => {
                         type="text"
                         class="lum-input w-full"
                         value={store.targetWorld}
+                        aria-invalid={invalidGeneratorTarget(
+                          store.generator,
+                          store.targetWorld
+                        )}
                         onInput$={(e) => {
                           store.targetWorld = (
                             e.target as HTMLInputElement
