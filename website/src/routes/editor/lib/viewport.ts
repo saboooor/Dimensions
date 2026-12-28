@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Utils } from "./utils";
 import { ShapeDefaults, ShapeParamRanges } from "./shapeParameters";
+import { maxFrameSize } from "../frameSize";
 import { portalFaces } from "../portalFaces";
 import type { LayerData, ParticleConfig, ParticleFrame, ParticlePoint } from "./types";
 
@@ -298,8 +299,8 @@ export class Viewport {
 
   setPortal(frame: string, inside: string, pw: number, ph: number): void {
     if (this.events.signal.aborted) return;
-    const width = Number.isSafeInteger(pw) && pw > 0 && pw <= 128 ? pw : 4;
-    const height = Number.isSafeInteger(ph) && ph > 0 && ph <= 128 ? ph : 5;
+    const width = Number.isSafeInteger(pw) && pw > 0 && pw <= maxFrameSize ? pw : 4;
+    const height = Number.isSafeInteger(ph) && ph > 0 && ph <= maxFrameSize ? ph : 5;
     const frameMat = frame.toLowerCase();
     const insideMat = inside.toLowerCase();
     if (this.portalGroup?.children.length && this.portalWidth === width &&
@@ -381,7 +382,6 @@ export class Viewport {
 
     if (!this.width || !this.height) return;
     this.camera.aspect = this.width / this.height;
-    this.camera.updateProjectionMatrix();
     this.fitPortal();
 
     this.renderer.setSize(this.width, this.height, false);
@@ -407,6 +407,11 @@ export class Viewport {
       }
     }
     this.fittedDistance = distance;
+    // Very wide frames on narrow canvases can be over 1,000 units away.
+    // Include the full zoom-out distance and keep manual zoom visible after a resize.
+    this.camera.far = Math.max(1000, Math.max(distance * 1.5, this.cameraDistance) +
+      Math.hypot(this.portalWidth, this.portalHeight, 1));
+    this.camera.updateProjectionMatrix();
     if (auto) {
       this.cameraDistance = distance;
       this._updateCameraPosition();

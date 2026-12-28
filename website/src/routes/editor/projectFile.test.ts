@@ -280,7 +280,7 @@ test('invalid or unrelated YAML cannot replace a draft or change history', async
     'unrelated: config',
     'Portal: [',
     'Portal.Frame.Material: STONE\n---\nother: yes',
-    portalYaml.replace('MinimumHeight: 8', 'MinimumHeight: 50'),
+    portalYaml.replace('MinimumHeight: 8', 'MinimumHeight: 129'),
     portalYaml + 'a: &anchor [x]\nb: *anchor',
     portalYaml + 'a: &cycle [*cycle]',
     portalYaml + 'b: {<<: {foo: bar}}',
@@ -314,4 +314,27 @@ test('a maximum length server ID fits the backup filename without changing the s
   const copy = draft();
   await openProjectFile(file, copy, createHistory());
   expect(copy.portalID).toBe(store.portalID);
+});
+
+test('large server frames can be edited and saved up to the signed corner limit', async () => {
+  const store = draft();
+  const input = portalYaml
+    .replace('MinimumHeight: 8', 'MinimumHeight: 128')
+    .replace('MinimumWidth: 6', 'MinimumWidth: 76');
+  await openProjectFile(new File([input], 'large.yml'), store, createHistory());
+  expect(store.width).toBe(76);
+  expect(store.height).toBe(128);
+  const reopened = draft();
+  await openProjectFile(projectFile(store, null), reopened, createHistory());
+  expect(buildProject(reopened, null).data).toMatchObject({
+    'Portal.MinimumWidth': 76,
+    'Portal.MinimumHeight': 128,
+    'Portal.MaximumHeight': 128,
+  });
+  store.fileBase = null;
+  expect(buildProject(store, null).data['Portal.MaximumHeight']).toBe(128);
+  for (const bad of [input.replace('128', '129'), input.replace('76', '129')])
+    await expect(
+      openProjectFile(new File([bad], 'too-big.yml'), store, createHistory())
+    ).rejects.toThrow(ProjectFileError);
 });

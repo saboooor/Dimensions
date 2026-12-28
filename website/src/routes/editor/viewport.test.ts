@@ -333,3 +333,17 @@ test('WebGL loss suspends rendering and restoration reuses the view until unmoun
   expect(ready).toHaveBeenCalledTimes(3);
   expect(dispose).toHaveBeenCalledTimes(1);
 });
+
+test('a maximum-size frame stays visible through the full zoom range on a narrow screen', () => {
+  const { view, canvas } = setup();
+  Object.assign(canvas.parentElement!, { clientWidth: 150, clientHeight: 780 });
+  view.resize();
+  view.setDimensions(128, 128);
+  expectFrameVisible(view);
+  expect(view.portalGroup.children).toHaveLength(2);
+  const inside = view.portalGroup.children[1] as InstancedMesh;
+  expect(inside.count).toBe(126 * 126 * 2);
+  view.zoomBy(10000);
+  expectFrameVisible(view);
+  view.dispose();
+});

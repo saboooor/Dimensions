@@ -56,6 +56,7 @@ import Check from 'lucide-icons-qwik/icons/Check';
 import { createHistory, snapshot, record, step, shortcut } from './history';
 import FileText from 'lucide-icons-qwik/icons/FileText';
 
+import { maxFrameSize } from './frameSize';
 import { ExitDimension } from './ExitDimension';
 import { EditorNumber } from './EditorNumber';
 import { ColorPicker, Label, Toggle } from '@luminescent/ui-qwik';
@@ -971,8 +972,8 @@ export default component$(() => {
                         <Label for="portalWidth" label="Width">
                           <EditorNumber
                             id="portalWidth"
-                            min={2}
-                            max={20}
+                            min={3}
+                            max={maxFrameSize}
                             value={store.width}
                             onValue$={(value) => {
                               store.width = value;
@@ -983,7 +984,7 @@ export default component$(() => {
                           <EditorNumber
                             id="portalHeight"
                             min={3}
-                            max={20}
+                            max={maxFrameSize}
                             value={store.height}
                             onValue$={(value) => {
                               store.height = value;

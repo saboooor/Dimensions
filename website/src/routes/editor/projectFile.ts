@@ -1,3 +1,4 @@
+import { maxFrameSize } from './frameSize';
 import { load, YAML11_SCHEMA } from 'js-yaml';
 import { type EditorState, type History, record, snapshot } from './history';
 import {
@@ -83,7 +84,7 @@ function decodePortal(raw: string, name: string) {
     throw new ProjectFileError('Rename the file using a valid portal ID.');
   const project = normalize(
     { portalID, data, addons: [], particleLayers: [], particleFreq: 20 },
-    'Check the portal settings. The editor supports widths of 2–20 and heights of 3–20.'
+    `Check the portal settings. Use whole frame dimensions from 3 to ${maxFrameSize} blocks.`
   );
   if (!project.data['Portal.Frame.Material'])
     throw new ProjectFileError(

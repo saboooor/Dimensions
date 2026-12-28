@@ -20,7 +20,7 @@ The file must be at most 1 MiB. Use a single YAML document containing `Portal.Fr
 1. Set **Portal ID** to a unique name such as `garden_gate`. Use letters, numbers, underscores, dashes or dots. The first character cannot be a dot.
 2. In **Design**, search **Frame Block** for the material players will place around the opening. Select a tile to preview it.
 3. Choose **Portal Inner Block** for the surface that appears after ignition.
-4. Under **Dimensions**, set the minimum outer width and height, including both edges. A 4 × 5 frame leaves a 2 × 3 opening. The editor accepts widths of 2–20 and heights of 3–20. Build at least three blocks across to leave space inside.
+4. Under **Dimensions**, set the minimum outer width and height, including both edges. A 4 × 5 frame leaves a 2 × 3 opening. Choose 3–128 blocks per side. Older projects with a minimum width of two still open. Set the width to at least three to leave space inside.
 
 Drag the preview to rotate the frame. Use the mouse wheel or zoom buttons to inspect it. **Reset view** restores the starting angle and fits the whole frame. If your device cannot display WebGL, you can still edit and save the configuration.
 

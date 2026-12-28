@@ -1,3 +1,4 @@
+import { exitSide, frameMaximum } from './frameSize';
 import { isSection } from '../../util/portalSettings';
 import type { LayerData } from './lib/types';
 import type { PortalProject } from './projectSchema';
@@ -60,22 +61,6 @@ function baseProject(store: EditorDesign, loaded: PortalProject | null) {
   return store.fileBase
     ? (JSON.parse(store.fileBase) as PortalProject)
     : loaded;
-}
-
-function frameMaximum(min: number, original: unknown, fallback: number) {
-  return Math.max(min, Number(original) || Math.max(min + 10, fallback));
-}
-
-function exitSide(value: number | null, minimum: number, maximum: number) {
-  const min = Math.max(3, minimum);
-  const max = Math.min(128, Math.floor(maximum));
-  return {
-    min,
-    max,
-    invalid:
-      value !== null &&
-      (!Number.isInteger(value) || value < min || value > max),
-  };
 }
 
 export function exitSettings(

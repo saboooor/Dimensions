@@ -1,4 +1,5 @@
 import { z } from '@qwik.dev/router';
+import { maxFrameSize } from './frameSize';
 import { isSection } from '../../util/portalSettings';
 
 const number = z.number().finite();
@@ -92,8 +93,17 @@ const projectSchema = z
           'Portal.Frame.Material': material.optional(),
           'Portal.InsideMaterial': material.optional(),
           'Portal.LighterMaterial': z.string().optional(),
-          'Portal.MinimumWidth': number.int().min(2).max(20).optional(),
-          'Portal.MinimumHeight': number.int().min(3).max(20).optional(),
+          // Preserve older drafts whose minimum width was two blocks.
+          'Portal.MinimumWidth': number
+            .int()
+            .min(2)
+            .max(maxFrameSize)
+            .optional(),
+          'Portal.MinimumHeight': number
+            .int()
+            .min(3)
+            .max(maxFrameSize)
+            .optional(),
           'Options.TeleportDelay': number.nonnegative().optional(),
           'Options.EnableParticles': z.boolean().optional(),
           'Options.ExitPortal.Enable': z.boolean().optional(),
