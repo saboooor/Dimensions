@@ -594,6 +594,11 @@ class CompletePortalTeleporter {
   private static Location getSafeLocation(
       CompletePortal portal, Location newLocation, Vector span) {
     World destinationWorld = newLocation.getWorld();
+    // Do not let an invalid external override saturate getBlockY() before offset arithmetic.
+    double targetY = newLocation.getY();
+    if (!Double.isFinite(targetY) || targetY < Integer.MIN_VALUE || targetY > Integer.MAX_VALUE) {
+      return null;
+    }
     int sizeX = span.getBlockX();
     int sizeZ = span.getBlockZ();
     int height = span.getBlockY();
@@ -623,23 +628,25 @@ class CompletePortalTeleporter {
     BoundingBox candidateBox = new BoundingBox();
     Location corner = newLocation.clone();
 
+    long lowest = (long) minWorldHeight - newLocation.getBlockY();
+    long highest = (long) maxWorldHeight - newLocation.getBlockY();
     for (int m = 0; m < radius; m++) {
       checkLocation = newLocation.clone();
 
-      boolean isCenter =
-          horizontal
-              || DimensionsSettings.safeSpotSearchRadius <= 0
-              || !DimensionsSettings.safeSpotSearchAllY
-              || m < radius - 1;
-      int y = 0;
-      int yAdd = 1;
-      boolean step1 = true;
-      while ((isCenter && y != m + 1) || !isCenter) {
-        checkLocation.setY(newLocation.getY() + y);
-        if (checkLocation.getBlockY() >= minWorldHeight
-            && checkLocation.getBlockY() <= maxWorldHeight) {
-          step1 = true;
-
+      boolean allHeights =
+          !horizontal
+              && DimensionsSettings.safeSpotSearchRadius > 0
+              && DimensionsSettings.safeSpotSearchAllY
+              && m == radius - 1;
+      // The last pass can start far above or below the legal band. Start at its nearest
+      // height, then alternate up and down. Keep offsets relative to the original target
+      // so a clamped position never inherits permission to build a floating platform.
+      long start = allHeights ? Math.clamp(0L, lowest, highest) : 0;
+      long reach = allHeights ? Math.max(start - lowest, highest - start) : m;
+      for (long step = 0; step <= 2 * reach; step++) {
+        long y = start + (step % 2 == 0 ? -step / 2 : (step + 1) / 2);
+        if (y >= lowest && y <= highest) {
+          checkLocation.setY(targetY + y);
           int dir = 0;
 
           int x = 0;
@@ -713,13 +720,7 @@ class CompletePortalTeleporter {
               if (++dir == 4) dir = 0;
             }
           }
-        } else if (!isCenter) {
-          if ((step1 = !step1)) break;
         }
-
-        y += yAdd;
-        if (yAdd > 0) yAdd = -(++yAdd);
-        else yAdd = Math.abs(--yAdd);
       }
     }
 

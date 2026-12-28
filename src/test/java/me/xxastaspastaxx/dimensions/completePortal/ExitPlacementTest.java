@@ -175,6 +175,54 @@ class ExitPlacementTest {
   }
 
   @Test
+  void fullHeightSearchFindsTheOnlyValidFloorFromAboveOrBelowTheConfiguredBand() {
+    DimensionsSettings.safeSpotSearchAllY = true;
+    settings
+        .when(() -> DimensionsSettings.getWorldConfiguration(world))
+        .thenReturn(new WorldConfiguration(64, 69, 200));
+    for (double y : new double[] {250.25, -18.75}) {
+      origin.setDestinationOverride(null, new Vector(0, y, 0));
+      origin.getDestinationPortal(true, null, world);
+    }
+    verify(geometry, times(2)).buildPortal(new Location(world, 0, 64.25, 0), world, type);
+  }
+
+  @Test
+  void fullHeightSearchDoesNotBuildAFloatingExitAtAClampedHeight() {
+    DimensionsSettings.safeSpotSearchAllY = true;
+    supported = false;
+    settings
+        .when(() -> DimensionsSettings.getWorldConfiguration(world))
+        .thenReturn(new WorldConfiguration(64, 69, 200));
+    origin.setDestinationOverride(null, new Vector(0, 280, 0));
+    assertNoBuild();
+    verify(world, atLeastOnce()).getBlockAt(0, 64, 0);
+  }
+
+  @Test
+  void nonBlockCoordinatesCannotWrapIntoAnExitCandidate() {
+    DimensionsSettings.safeSpotSearchAllY = true;
+    settings
+        .when(() -> DimensionsSettings.getWorldConfiguration(world))
+        .thenReturn(new WorldConfiguration(64, 69, 200));
+    for (double y : new double[] {Double.MAX_VALUE, -Double.MAX_VALUE, Double.NaN}) {
+      origin.setDestinationOverride(null, new Vector(0, y, 0));
+      assertNoBuild();
+    }
+    verify(world, never()).getBlockAt(anyInt(), anyInt(), anyInt());
+  }
+
+  @Test
+  void aLocalHeightSearchDoesNotJumpToAFarawayConfiguredBand() {
+    settings
+        .when(() -> DimensionsSettings.getWorldConfiguration(world))
+        .thenReturn(new WorldConfiguration(64, 69, 200));
+    origin.setDestinationOverride(null, new Vector(0, 280, 0));
+    assertNoBuild();
+    verify(world, never()).getBlockAt(anyInt(), anyInt(), anyInt());
+  }
+
+  @Test
   void worldBorderMustContainTheFarEndOfTheFrame() {
     when(border.isInside(any())).thenAnswer(call -> call.<Location>getArgument(0).getX() < 2);
     assertNoBuild();
