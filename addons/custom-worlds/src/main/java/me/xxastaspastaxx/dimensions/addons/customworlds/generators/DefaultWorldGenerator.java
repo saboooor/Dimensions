@@ -1,9 +1,5 @@
 package me.xxastaspastaxx.dimensions.addons.customworlds.generators;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Random;
 import me.xxastaspastaxx.dimensions.addons.customworlds.FastNoiseLite;
@@ -14,26 +10,16 @@ public class DefaultWorldGenerator extends WorldGenerator {
   private final FastNoiseLite terrainNoise = new FastNoiseLite();
   private final FastNoiseLite detailNoise = new FastNoiseLite();
 
-  @SuppressWarnings("serial")
-  private final HashMap<Integer, List<Material>> layers =
-      new HashMap<Integer, List<Material>>() {
-        {
-          put(0, Arrays.asList(Material.GRASS_BLOCK));
-          put(
-              1,
-              Arrays.asList(Material.DIRT, Material.COARSE_DIRT, Material.SAND, Material.GRAVEL));
-          put(
-              2,
-              Arrays.asList(
-                  Material.COAL_ORE,
-                  Material.IRON_ORE,
-                  Material.REDSTONE_ORE,
-                  Material.LAPIS_ORE,
-                  Material.GOLD_ORE,
-                  Material.DIAMOND_ORE));
-          put(3, Arrays.asList(Material.BEDROCK));
-        }
-      };
+  private static final List<Material> SURFACE =
+      List.of(Material.DIRT, Material.COARSE_DIRT, Material.SAND, Material.GRAVEL);
+  private static final List<Material> ORES =
+      List.of(
+          Material.COAL_ORE,
+          Material.IRON_ORE,
+          Material.REDSTONE_ORE,
+          Material.LAPIS_ORE,
+          Material.GOLD_ORE,
+          Material.DIAMOND_ORE);
 
   public DefaultWorldGenerator() {
     // Set frequencies
@@ -48,81 +34,62 @@ public class DefaultWorldGenerator extends WorldGenerator {
   @Override
   public void generateNoise(
       WorldInfo worldInfo, Random random, int chunkX, int chunkZ, ChunkData chunkData) {
-    for (int y = chunkData.getMinHeight(); y < 130 && y < chunkData.getMaxHeight(); y++) {
+    int minY = chunkData.getMinHeight();
+    int endY = Math.min(chunkData.getMaxHeight(), 130);
+    if (minY >= endY) return;
+    int baseX = chunkX * 16, baseZ = chunkZ * 16;
+    // The generator is shared across regions. Column scratch data belongs to this call.
+    float[] heights = new float[256];
+    if (endY > 1) {
       for (int x = 0; x < 16; x++) {
         for (int z = 0; z < 16; z++) {
-          float noise2 =
-              (terrainNoise.GetNoise(x + (chunkX * 16), z + (chunkZ * 16)) * 2)
-                  + (detailNoise.GetNoise(x + (chunkX * 16), z + (chunkZ * 16)) / 10);
-          float noise3 = detailNoise.GetNoise(x + (chunkX * 16), y, z + (chunkZ * 16));
-          float currentY = (65 + (noise2 * 30));
-
-          if (y < 1) {
-            chunkData.setBlock(x, y, z, layers.get(3).get(random.nextInt(layers.get(3).size())));
-          } else if (y < currentY) {
-            float distanceToSurface =
-                Math.abs(y - currentY); // The absolute y distance to the world surface.
-            double function =
-                .1 * Math.pow(distanceToSurface, 2)
-                    - 1; // A second grade polynomial offset to the noise max and min (1, -1).
-
-            if (noise3 > Math.min(function, -.3)) {
-              // Set grass if the block closest to the surface.
-              if (distanceToSurface < 1 && y > 63) {
-                chunkData.setBlock(x, y, z, layers.get(0).get(0));
-              }
-
-              // It is not the closest block to the surface but still very close.
-              else if (distanceToSurface < 5) {
-                chunkData.setBlock(
-                    x, y, z, layers.get(1).get(random.nextInt(layers.get(1).size())));
-              }
-
-              // Not close to the surface at all.
-              else {
-                Material neighbour = Material.STONE;
-                List<Material> neighbourBlocks =
-                    new ArrayList<Material>(
-                        Arrays.asList(
-                            chunkData.getType(Math.max(x - 1, 0), y, z),
-                            chunkData.getType(x, Math.max(y - 1, 0), z),
-                            chunkData.getType(
-                                x, y, Math.max(z - 1, 0)))); // A list of all neighbour blocks.
-
-                // Randomly place vein anchors.
-                if (random.nextFloat() < 0.002) {
-                  neighbour =
-                      layers
-                          .get(2)
-                          .get(
-                              Math.min(
-                                  random.nextInt(layers.get(2).size()),
-                                  random.nextInt(
-                                      layers
-                                          .get(2)
-                                          .size()))); // A basic way to shift probability to lower
-                  // values.
-                }
-
-                // If the current block has an ore block as neighbour, try the current block.
-                if ((!Collections.disjoint(neighbourBlocks, layers.get(2)))) {
-                  for (Material neighbourBlock : neighbourBlocks) {
-                    if (layers.get(2).contains(neighbourBlock)
-                        && random.nextFloat()
-                            < -0.01 * layers.get(2).indexOf(neighbourBlock) + 0.4) {
-                      neighbour = neighbourBlock;
-                    }
-                  }
-                }
-
-                chunkData.setBlock(x, y, z, neighbour);
-              }
-            }
-          } else if (y < 62) {
-            chunkData.setBlock(x, y, z, Material.WATER);
-          }
+          float noise =
+              terrainNoise.GetNoise(baseX + x, baseZ + z) * 2
+                  + detailNoise.GetNoise(baseX + x, baseZ + z) / 10;
+          heights[x * 16 + z] = 65 + noise * 30;
         }
       }
     }
+
+    // Keep the order of block visits and all random draws stable for existing worlds.
+    for (int y = minY; y < endY; y++) {
+      for (int x = 0; x < 16; x++) {
+        for (int z = 0; z < 16; z++) {
+          if (y < 1) {
+            random.nextInt(1); // The original single-material bedrock layer consumed a draw.
+            chunkData.setBlock(x, y, z, Material.BEDROCK);
+            continue;
+          }
+          float surface = heights[x * 16 + z];
+          if (y >= surface) {
+            if (y < 62) chunkData.setBlock(x, y, z, Material.WATER);
+            continue;
+          }
+          float depth = surface - y;
+          double threshold = Math.min(.1 * Math.pow(depth, 2) - 1, -.3);
+          if (detailNoise.GetNoise(baseX + x, y, baseZ + z) <= threshold) continue;
+          Material material;
+          if (depth < 1 && y > 63) material = Material.GRASS_BLOCK;
+          else if (depth < 5) material = SURFACE.get(random.nextInt(SURFACE.size()));
+          else material = stoneOrOre(chunkData, random, x, y, z);
+          chunkData.setBlock(x, y, z, material);
+        }
+      }
+    }
+  }
+
+  private static Material stoneOrOre(ChunkData data, Random random, int x, int y, int z) {
+    Material block = Material.STONE;
+    if (random.nextFloat() < 0.002) {
+      block = ORES.get(Math.min(random.nextInt(ORES.size()), random.nextInt(ORES.size())));
+    }
+    block = spread(block, data.getType(Math.max(x - 1, 0), y, z), random);
+    block = spread(block, data.getType(x, y - 1, z), random);
+    return spread(block, data.getType(x, y, Math.max(z - 1, 0)), random);
+  }
+
+  private static Material spread(Material block, Material neighbour, Random random) {
+    int ore = ORES.indexOf(neighbour);
+    return ore >= 0 && random.nextFloat() < -0.01 * ore + 0.4 ? neighbour : block;
   }
 }
