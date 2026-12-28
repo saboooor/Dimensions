@@ -130,15 +130,19 @@ export const badges = sqliteTable('badges', {
 });
 
 // Portals Table
-export const userPortals = sqliteTable('user_portals', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  maker: text('maker').notNull(), // references users.id (text UUID)
-  portalID: text('portalID').notNull(),
-  data: text('data').notNull(), // YAML/JSON portal configuration data
-  img: text('img').notNull(), // preview image URL
-  public: integer('public').default(0).notNull(), // 0 or 1
-  liked: text('liked').default('[]').notNull(), // JSON array of user IDs who liked
-});
+export const userPortals = sqliteTable(
+  'user_portals',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    maker: text('maker').notNull(), // references users.id (text UUID)
+    portalID: text('portalID').notNull(),
+    data: text('data').notNull(), // YAML/JSON portal configuration data
+    img: text('img').notNull(), // preview image URL
+    public: integer('public').default(0).notNull(), // 0 or 1
+    liked: text('liked').default('[]').notNull(), // JSON array of user IDs who liked
+  },
+  (portal) => [index('user_portals_maker').on(portal.maker)]
+);
 
 // Cosmetics Table
 export const cosmetics = sqliteTable('cosmetics', {

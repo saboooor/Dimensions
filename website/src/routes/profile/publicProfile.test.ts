@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { expect } from 'vite-plus/test';
 import { badges, userPortals, users } from '../../util/db';
 import { test } from '../../util/testing/database';
@@ -119,4 +120,17 @@ test('owners see their private portals and counts without configurations, receip
   expect((await publicProfile(db, 'owner'))?.portals.map((p) => p.id)).toEqual([
     2,
   ]);
+});
+
+test('creator profiles can read portals in ID order without scanning other creators', async ({
+  db,
+}) => {
+  const plan = await db.all<{ detail: string }>(sql`explain query plan
+    select id, portalID, img, public, liked from ${userPortals}
+    where ${userPortals.maker} = ${'creator'} and ${userPortals.public} = 1
+    order by ${userPortals.id}`);
+  expect(plan.some((row) => row.detail.includes('user_portals_maker'))).toBe(
+    true
+  );
+  expect(plan.some((row) => row.detail.includes('TEMP B-TREE'))).toBe(false);
 });

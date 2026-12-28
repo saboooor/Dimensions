@@ -1,0 +1,1 @@
+CREATE INDEX `user_portals_maker` ON `user_portals` (`maker`);
