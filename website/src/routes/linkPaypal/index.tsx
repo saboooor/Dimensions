@@ -8,6 +8,7 @@ import CheckCircle2 from 'lucide-icons-qwik/icons/CheckCircle2';
 import { getDB, users } from '~/util/db';
 import type { Session } from '@auth/qwik';
 import { verifyPurchase } from './verify';
+import { canClaimPurchase, claimVerifiedPurchase } from './claim';
 
 export const useLinkPaypalLoader = routeLoader$(async (requestEvent) => {
   const session = requestEvent.sharedMap.get('session') as Session | undefined;
@@ -23,7 +24,7 @@ export const useLinkPaypalLoader = routeLoader$(async (requestEvent) => {
     .get();
   return {
     userId,
-    verifiedPaypal: userRow?.verifiedPaypal || '',
+    linked: !!userRow?.verifiedPaypal,
   };
 });
 
@@ -39,30 +40,23 @@ export const useLinkPaypalAction = routeAction$(
 
     const { transactionId } = formData;
     const db = getDB();
-
-    // 1. Check if this transaction ID has already been verified by another user
-    const existingUser = await db.query.users.findFirst({
-      where: eq(users.verifiedPaypal, transactionId),
-    });
-
-    if (existingUser) {
-      return {
-        success: false,
-        message:
-          'This transaction ID has already been linked to another account.',
-      };
-    }
-
-    const payment = await verifyPurchase(
-      transactionId,
-      requestEvent.env.get('PAYPAL_CLIENT_ID'),
-      requestEvent.env.get('PAYPAL_CLIENT_SECRET')
-    );
-    if (!payment.verified) return { success: false, message: payment.message };
-
+    const alreadyLinked = {
+      success: false,
+      message: 'This account or receipt is already linked. Check your profile.',
+    } as const;
     try {
-      await upgradeUserToSupporter(db, userId, transactionId);
+      if (!(await canClaimPurchase(db, userId, transactionId)))
+        return alreadyLinked;
+      const payment = await verifyPurchase(
+        transactionId,
+        requestEvent.env.get('PAYPAL_CLIENT_ID'),
+        requestEvent.env.get('PAYPAL_CLIENT_SECRET')
+      );
+      if (!payment.verified)
+        return { success: false, message: payment.message };
 
+      if (!(await claimVerifiedPurchase(db, userId, transactionId)))
+        return alreadyLinked;
       return {
         success: true,
         message:
@@ -86,34 +80,23 @@ export const useLinkPaypalAction = routeAction$(
   })
 );
 
-async function upgradeUserToSupporter(
-  db: any,
-  userId: string,
-  transactionId: string
-) {
-  const userRow = await db.query.users.findFirst({
-    where: eq(users.id, userId),
-  });
-
-  const updateData: Record<string, any> = {
-    verifiedPaypal: transactionId,
-  };
-
-  // Only upgrade rank to Supporter if not already higher (Premium, Chad, Admin, Developer)
-  if (userRow) {
-    const curRank = userRow.rank.toLowerCase();
-    if (!['premium', 'chad', 'admin', 'developer'].includes(curRank)) {
-      updateData.rank = 'Supporter';
-    }
-  }
-
-  await db.update(users).set(updateData).where(eq(users.id, userId));
-}
-
 export default component$(() => {
-  const _loaderSig = useLinkPaypalLoader();
+  const account = useLinkPaypalLoader();
   const actionSig = useLinkPaypalAction();
   const txIdVal = useSignal('');
+
+  if (account.value.linked && !actionSig.value?.success) {
+    return (
+      <div class="mx-auto flex min-h-svh max-w-md flex-col items-center justify-center gap-4 p-6 text-center">
+        <CheckCircle2 size={36} class="text-emerald-400" />
+        <h1 class="text-xl font-bold">PayPal purchase linked</h1>
+        <p>This account already has a verified receipt.</p>
+        <a class="lum-btn" href="/profile/">
+          Back to profile
+        </a>
+      </div>
+    );
+  }
 
   return (
     <div class="flex min-h-[calc(100vh-8rem)] items-center justify-center p-4">
