@@ -1,14 +1,24 @@
 import { component$, Slot } from '@qwik.dev/core';
 import { routeLoader$ } from '@qwik.dev/router';
-import { getSessionUser } from '../util/auth';
+import type { Session } from '@auth/qwik';
+import { eq } from 'drizzle-orm';
+import { getDB, users } from '../util/db';
 import Nav from '../components/Nav';
 import { MobileNav } from '../components/Elements/MobileNav';
 
 /**
- * Global route loader to fetch the logged-in user's session data.
+ * Read a fresh balance after actions without fetching the full profile again.
  */
 export const useSessionUser = routeLoader$(async (requestEvent) => {
-  return await getSessionUser(requestEvent);
+  const session = requestEvent.sharedMap.get('session') as Session | undefined;
+  const id = session?.user?.id;
+  if (!id) return null;
+  const user = await getDB()
+    .select({ points: users.points })
+    .from(users)
+    .where(eq(users.id, id))
+    .get();
+  return user ?? null;
 });
 
 export default component$(() => {

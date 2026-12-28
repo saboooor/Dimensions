@@ -11,7 +11,7 @@ import UserIcon from 'lucide-icons-qwik/icons/User';
 import RectangleVertical from 'lucide-icons-qwik/icons/RectangleVertical';
 
 export interface NavProps {
-  user?: User | null;
+  user?: Pick<User, 'points'> | null;
 }
 
 export const Nav = component$<NavProps>(({ user }) => {
