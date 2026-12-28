@@ -1,26 +1,19 @@
-# Proxy Addon
+# Cross-server portals
 
-A cross-server teleportation addon for the **Dimensions** plugin that allows portals to send players to a specific location on **another BungeeCord server**.
+Install Dimensions and its dependencies on every participating Paper server. Copy `ProxyAddon-4.0.1.jar` from `optional/Addons/` to `plugins/Dimensions/Addons/` on each one. Restart and check that `/dim addons` lists `DimensionsProxyAddon`.
 
-## Features
-- Teleports players through a portal to a configured server, world, and coordinate on a BungeeCord network.
-- Uses BungeeCord's plugin messaging channel (`BungeeCord`) to connect servers.
-- Applies a blindness effect during the cross-server transition for a smooth experience.
-- Queues players who are mid-transit and teleports them to the correct location once they join the destination server.
-- Supports `GameMode.SPECTATOR` check to handle edge cases during transit.
+Create the same enabled portal type on both servers. For example, use `plugins/Dimensions/Portals/garden.yml` on each and keep the frame limits and orientation compatible. Merge these keys into the portal file, including the `Addon` heading.
 
-## Requirements
-- A running **BungeeCord** (or compatible) proxy.
-- The **Dimensions** plugin must be installed on all connected servers.
-
-## Configuration
-Add the following to your portal's configuration file:
 ```yaml
+Enable: true
 Addon:
   Bungee:
-    Server: "lobby"      # Target BungeeCord server name
-    World: "world"       # Target world on that server
-    X: 0.0
-    Y: 64.0
-    Z: 0.0
+    Enable: true
+    DestWorld: world
 ```
+
+Both proxies use the `Bungee` keys. Set `DestWorld` on **each receiving server** to a world loaded there. This is the default for arrivals without a saved link. A linked exit supplies its own world and position. The proxy chooses the server.
+
+Install a matching plugin on the proxy and configure the routes using the [BungeeCord](../dimensions-bungee/README.md) or [Velocity](../dimensions-velocity/README.md) instructions. The plugins communicate on `dimensions:addons`.
+
+See the [cross-server setup guide](https://dimensions.luminescent.dev/docs/addons/premium-addons/proxy-addon/) for both halves of the installation and a return-trip test.

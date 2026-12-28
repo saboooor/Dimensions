@@ -1,3 +1,5 @@
-A wiki on how to use the addons can be found here https://dimensions.luminescent.dev/docs/
+# Optional add-ons
 
-You can drop the addons you want to use in the ./plugins/Dimensions/addons/ folder and the plugin will do the rest.
+Copy the add-on JARs you need into `plugins/Dimensions/Addons/` on the Paper server. Install any dependencies, restart and check `/dim addons`.
+
+See the [add-on guides](https://dimensions.luminescent.dev/docs/addons/what-are-addons/) for per-portal settings. The BungeeCord and Velocity plugins belong in the proxy’s `plugins/` folder.

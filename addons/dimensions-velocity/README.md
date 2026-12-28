@@ -1,37 +1,22 @@
-# Dimensions Velocity Plugin
+# Dimensions for Velocity
 
-This is a Velocity proxy plugin that coordinates cross-server portal teleportation for the **Dimensions** plugin. It listens to the `dimensions:addons` plugin messaging channel, intercepts player teleports initiated by portals on Spigot/Paper servers, and routes them to the correct target server.
+Install [ProxyAddon](../proxy-addon/README.md) on each backend. Use the matching proxy plugin from the Dimensions bundle.
 
-## Features
+This example sends players using `garden.yml` to the server named `survival`. From `survival` the same portal leads back to `lobby`. Use the server names registered on your proxy. Match capitalization and use the portal ID, which is `garden` in this example.
 
-- **Cross-Server Teleportation**: Seamlessly teleport players across different servers in your Velocity network using Dimensions portals.
-- **Source-Specific Routing**: Route players to different servers depending on which server they are traveling from.
-- **Fallback Server**: Safely redirect players to a fallback server if a teleport fails or target is unspecified.
-
-## Installation
-
-1. Copy the compiled `DimensionsVelocity-4.0.0.jar` into your Velocity proxy's `plugins/` folder.
-2. Restart your Velocity proxy to generate the configuration folder.
-
-## Configuration (`plugins/dimensionsvelocity/config.toml`)
+Install `proxy/velocity/DimensionsVelocity-4.0.1.jar` in the Velocity proxy’s `plugins/` folder. Start the proxy once to create `plugins/dimensionsvelocity/config.toml`. Edit that file and restart the proxy to apply the routes.
 
 ```toml
 config-version = "1.0.0"
-
-# The server to send players to if their destination server is offline or unavailable
-fallbackServer = "main"
-
-# Routing mapping for portals
-# Formats:
-# 1. "PORTAL_ID->TARGET_SERVER" - Simple portal to server mapping
-# 2. "SOURCE_SERVER->PORTAL_ID->TARGET_SERVER" - Context-aware routing based on the origin server
+fallbackServer = "lobby"
 Portals = [
-  "aether->aether_server",
-  "lobby->nether->nether_server"
+  "garden->survival",
+  "survival->garden->lobby"
 ]
 ```
 
-## Dependencies
+A saved link takes precedence. For an unlinked portal, the proxy checks `source->portal->target` before `portal->target`. The last entry for a given rule wins. Invalid rows are logged and skipped.
 
-- **Velocity** proxy.
-- The main **Dimensions** plugin installed on your backend Spigot/Paper servers.
+The proxy uses `fallbackServer` if no rule matches or a rule points back to the current server. Leave it empty to disable that fallback. A missing target server or failed connection does not trigger a second connection attempt.
+
+See the [cross-server setup guide](https://dimensions.luminescent.dev/docs/addons/premium-addons/proxy-addon/) for the backend configuration and a return-trip test.
