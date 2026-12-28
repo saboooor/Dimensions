@@ -9,11 +9,13 @@ import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortalManager;
+import me.xxastaspastaxx.dimensions.completePortal.PortalGeometry;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalManager;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.Test;
 
@@ -93,6 +95,60 @@ class ProxyMessageTest {
       bukkit.verify(() -> Bukkit.getWorld("missing"));
       bukkit.verify(() -> Bukkit.getPlayer(uuid), never());
       verifyNoInteractions(player);
+    }
+  }
+
+  @Test
+  void aJoinDuringDeliverySchedulesOneArrivalWithoutMovingThePlayerToTheOrigin() {
+    var world = mock(World.class);
+    when(world.getName()).thenReturn("destination");
+    var id = UUID.randomUUID();
+    when(player.getUniqueId()).thenReturn(id);
+    when(player.isOnline()).thenReturn(true);
+    var join = mock(PlayerJoinEvent.class);
+    when(join.getPlayer()).thenReturn(player);
+    var manager = mock(CustomPortalManager.class);
+    when(manager.getCustomPortal("gate")).thenReturn(type);
+    when(type.isEnabled()).thenReturn(true);
+    when(type.getMaximumHeight()).thenReturn(8);
+    when(type.getMaximumWidth()).thenReturn(8);
+    DimensionsAddon.setOption(type, "bungeeServer", true);
+    DimensionsAddon.setOption(type, "bungeeTPWorld", "destination");
+
+    try (var bukkit = mockStatic(Bukkit.class);
+        var dimensions = mockStatic(Dimensions.class);
+        var geometry = mockStatic(PortalGeometry.class);
+        var portals =
+            mockConstruction(
+                CompletePortal.class,
+                (portal, context) -> when(portal.getWorld()).thenReturn(world))) {
+      dimensions.when(Dimensions::getCustomPortalManager).thenReturn(manager);
+      geometry
+          .when(() -> PortalGeometry.getPortalGeometry(type))
+          .thenReturn(mock(PortalGeometry.class));
+      bukkit.when(() -> Bukkit.getWorld("destination")).thenReturn(world);
+      bukkit
+          .when(() -> Bukkit.getPlayer(id))
+          .thenAnswer(
+              i -> {
+                addon.onPlayerJoin(join);
+                return player;
+              });
+      receive(
+          "UsePortalSpigot",
+          id.toString(),
+          "gate",
+          "null",
+          "srv, world, 3, 4, 3",
+          "1,2,3",
+          "5,7,3");
+      addon.onPlayerJoin(join);
+      assertEquals(1, portals.constructed().size());
+      var temporary = portals.constructed().getFirst();
+      verify(temporary).setDestinationOverride("destination", null);
+      verify(temporary).handleEntityImmediately(player);
+      verify(player, never()).setGameMode(any());
+      verify(player, never()).teleport(any(org.bukkit.Location.class));
     }
   }
 }

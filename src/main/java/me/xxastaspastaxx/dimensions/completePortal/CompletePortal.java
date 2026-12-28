@@ -271,6 +271,11 @@ public class CompletePortal {
     CompletePortalTeleporter.handleEntity(this, en);
   }
 
+  /** Start an already-authorized arrival without a second countdown or a game mode change. */
+  public void handleEntityImmediately(Entity en) {
+    CompletePortalTeleporter.handleEntity(this, en, true);
+  }
+
   /**
    * Check if the location is inside the portal
    *

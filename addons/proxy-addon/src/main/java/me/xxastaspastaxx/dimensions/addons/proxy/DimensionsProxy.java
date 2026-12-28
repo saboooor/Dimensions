@@ -7,11 +7,11 @@ import com.google.common.io.ByteStreams;
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
-import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsDebbuger;
+import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPriority;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
@@ -22,7 +22,6 @@ import me.xxastaspastaxx.dimensions.events.CustomPortalBreakEvent;
 import me.xxastaspastaxx.dimensions.events.CustomPortalIgniteEvent;
 import me.xxastaspastaxx.dimensions.events.CustomPortalUseEvent;
 import org.bukkit.Bukkit;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -33,13 +32,13 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.messaging.PluginMessageListener;
-import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
 public class DimensionsProxy extends DimensionsAddon implements PluginMessageListener, Listener {
 
   private Plugin pl;
+  private volatile boolean active;
   private final Cache<UUID, CompletePortal> queue =
       CacheBuilder.newBuilder().expireAfterWrite(30, TimeUnit.SECONDS).build();
 
@@ -50,6 +49,7 @@ public class DimensionsProxy extends DimensionsAddon implements PluginMessageLis
   @Override
   public void onEnable(Dimensions pl) {
     this.pl = pl;
+    active = true;
 
     Bukkit.getServer().getMessenger().registerOutgoingPluginChannel(pl, "dimensions:addons");
     Bukkit.getServer().getMessenger().registerIncomingPluginChannel(pl, "dimensions:addons", this);
@@ -59,6 +59,7 @@ public class DimensionsProxy extends DimensionsAddon implements PluginMessageLis
 
   @Override
   public void onDisable() {
+    active = false;
     queue.invalidateAll();
     Bukkit.getServer().getMessenger().unregisterOutgoingPluginChannel(pl, "dimensions:addons");
     Bukkit.getServer()
@@ -74,7 +75,7 @@ public class DimensionsProxy extends DimensionsAddon implements PluginMessageLis
   private void deliver(Player player) {
     CompletePortal portal = queue.asMap().remove(player.getUniqueId());
     if (portal != null && Bukkit.getWorld(portal.getWorld().getName()) == portal.getWorld())
-      handleTp(player, portal);
+      portal.handleEntityImmediately(player);
   }
 
   @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
@@ -105,87 +106,52 @@ public class DimensionsProxy extends DimensionsAddon implements PluginMessageLis
 
   @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
   public void onPortalUse(CustomPortalUseEvent e) {
-    if (!(e.getEntity() instanceof Player)) return;
-    CompletePortal complete = e.getCompletePortal();
-    if (getOption(complete, "bungeeServer") == null)
-      return; // If the portal does not have the addon enable, we skip
-
-    e.setDestinationPortal(complete);
-
-    Object bungeeTemp = complete.getTag("bungeeTemp");
-    if (bungeeTemp
-        != null) { // If the portal has the bungeeTemp tag, it means that we just came from another
-      // server, so we dont teleport the player, instead we try to calculate the
-      // teleport location\
-
-      DimensionsDebbuger.DEBUG.print("awawdf");
-      Object bungeeForce = complete.getTag("bungeeForce");
-      Location force = null;
-      if (bungeeForce != null) {
-        BungeeLocation temp = (BungeeLocation) bungeeForce;
-        force = temp.toLocation(Bukkit.getWorld(temp.getWorld()));
-        DimensionsDebbuger.DEBUG.print(force);
-        try {
-          complete.setLinkedPortal(
-              Dimensions.getCompletePortalManager().getCompletePortal(force, true, true));
-        } catch (NullPointerException e1) {
-          DimensionsDebbuger.DEBUG.print("NOT FOUND");
-        }
-      }
-
-      CompletePortal dest = complete.getDestinationPortal(true, force, complete.getWorld());
-      if (dest == null) {
-        e.setCancelled(true);
-        return;
-      }
-      if (dest.getTag("bungeeLink") == null) {
-        dest.setTag("bungeeLink", bungeeTemp);
-
-        // Link portals
-        ByteArrayDataOutput out = ByteStreams.newDataOutput();
-        out.writeUTF("LinkPortal");
-        out.writeUTF(bungeeTemp.toString()); // Portal being linked
-        out.writeUTF(
-            (new BungeeLocation(
-                    "fill", dest.getWorld().getName(), dest.getPortalGeometry().getCenter()))
-                .toString()); // Destination portal
-
-        ((Player) e.getEntity()).sendPluginMessage(pl, "dimensions:addons", out.toByteArray());
-      }
-      DimensionsDebbuger.DEBUG.print(dest.getCenter());
-      complete.setTag("bungeeForce", null);
-      // dest.setTag("bungeeTemp", true);
-      //			dest.setLinkedPortal(dest);
-      //
-      //	DimensionsDebbuger.DEBUG.print(Dimensions.getCompletePortalManager().getCompletePortals().size());
-      e.setDestinationPortal(dest);
+    if (!(e.getEntity() instanceof Player player) || e.isTeleportDisabled()) return;
+    CompletePortal origin = e.getCompletePortal();
+    if (getOption(origin, "bungeeServer") == null) return;
+    if (!(origin.getTag("bungeeTemp") instanceof String remote)) {
+      e.setDestinationPortal(origin);
+      return;
     }
+
+    // An incoming portal exists for one trip only. Never bind a real portal to it.
+    if (e.getDestinationPortal() != null) origin.setLinkedPortal(e.getDestinationPortal());
+    else e.setDestinationLocation(origin.getDestinationLocation(null, null), false);
+
+    e.onTeleportResult(
+        success -> {
+          CompletePortal exit = e.getDestinationPortal();
+          if (!success || exit == null || !active || exit.getTag("bungeeLink") != null) return;
+          DimensionsScheduler.runEntityDelayed(
+              player, pl, () -> linkArrival(player, exit, remote), () -> {}, 1);
+        });
+  }
+
+  private void linkArrival(Player player, CompletePortal exit, String remote) {
+    if (!active
+        || !player.isOnline()
+        || exit.getTag("bungeeLink") != null
+        || Dimensions.getCompletePortalManager().getCompletePortal(exit.getCenter(), false, false)
+            != exit) return;
+    ByteArrayDataOutput out = ByteStreams.newDataOutput();
+    out.writeUTF("LinkPortal");
+    out.writeUTF(remote);
+    out.writeUTF(
+        new BungeeLocation("fill", exit.getWorld().getName(), exit.getPortalGeometry().getCenter())
+            .toString());
+    player.sendPluginMessage(pl, "dimensions:addons", out.toByteArray());
+    exit.setTag("bungeeLink", remote);
+    if (exit.getLinkedPortal() == null) exit.setLinkedPortal(exit);
   }
 
   @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
   public void postPortalUse(CustomPortalUseEvent e) {
-    if (!(e.getEntity() instanceof Player)) return;
+    if (!(e.getEntity() instanceof Player player) || e.isTeleportDisabled()) return;
     CompletePortal complete = e.getCompletePortal();
-    CustomPortal portal = complete.getCustomPortal();
-    if (getOption(complete, "bungeeServer") == null)
-      return; // If the portal does not have the addon enable, we skip
-
-    Object bungeeTemp = complete.getTag("bungeeTemp");
-    if (bungeeTemp
-        != null) { // If the portal has the bungeeTemp tag, it means that we just came from another
-      // server, so we dont teleport the player
-      complete.setTag("bungeeTemp", null);
+    if (getOption(complete, "bungeeServer") == null || complete.getTag("bungeeTemp") != null)
       return;
-    }
+    CustomPortal portal = complete.getCustomPortal();
 
-    Player player = (Player) e.getEntity();
-
-    PotionEffect savedEffect =
-        player.getActivePotionEffects().stream()
-            .filter(effect -> effect.getType() == PotionEffectType.BLINDNESS)
-            .findFirst()
-            .orElse(PotionEffectType.BLINDNESS.createEffect(5, 255));
-    player.addPotionEffect(savedEffect);
     // If the portal has a tag telling it in what server to travel, travel there, if not, go to the
     // destination server.
     BungeeLocation link = null;
@@ -214,11 +180,10 @@ public class DimensionsProxy extends DimensionsAddon implements PluginMessageLis
     out.writeUTF(v.getMax().toString());
     // portal geometry data ^^
 
-    (player).sendPluginMessage(pl, "dimensions:addons", out.toByteArray());
-
-    // complete.setLinkedPortal(complete);
-
-    PotionEffectType.BLINDNESS.createEffect(5, 1).apply(player);
+    player.sendPluginMessage(pl, "dimensions:addons", out.toByteArray());
+    e.disableTeleport();
+    if (!player.hasPotionEffect(PotionEffectType.BLINDNESS))
+      PotionEffectType.BLINDNESS.createEffect(5, 1).apply(player);
   }
 
   @Override
@@ -276,7 +241,12 @@ public class DimensionsProxy extends DimensionsAddon implements PluginMessageLis
     PortalGeometry geometry = PortalGeometry.getPortalGeometry(type).createGeometry(min, max);
     var arrival = new CompletePortal(type, world, geometry);
     arrival.setTag("bungeeTemp", source.toString());
-    arrival.setTag("bungeeForce", force);
+    Location forced = force == null ? null : force.toLocation(world);
+    arrival.setDestinationOverride(world.getName(), forced == null ? null : forced.toVector());
+    if (forced != null) {
+      var linked = Dimensions.getCompletePortalManager().getCompletePortal(forced, true, true);
+      if (linked != null && linked.getCustomPortal() == type) arrival.setLinkedPortal(linked);
+    }
 
     // Publish first, then recheck the player. Either the join event or this call wins removal.
     queue.put(id, arrival);
@@ -307,27 +277,6 @@ public class DimensionsProxy extends DimensionsAddon implements PluginMessageLis
     return y >= 2
         && y < type.getMaximumHeight()
         && ((x == 0 && z >= 2 && z < width) || (z == 0 && x >= 2 && x < width));
-  }
-
-  private void handleTp(Player player, CompletePortal portal) {
-    DimensionsDebbuger.DEBUG.print("HANDLING PLAYER");
-    GameMode temp = player.getGameMode();
-    List<PotionEffect> savedEffects =
-        player.getActivePotionEffects().stream()
-            .filter(effect -> effect.getType() == PotionEffectType.BLINDNESS)
-            .toList();
-    player.removePotionEffect(PotionEffectType.BLINDNESS);
-    PotionEffectType.BLINDNESS.createEffect(Integer.MAX_VALUE, 1).apply(player);
-    player.setGameMode(GameMode.SPECTATOR);
-    player.teleport(new Location(portal.getWorld(), 0, 0, 0));
-    try {
-      portal.handleEntity(player);
-    } catch (Exception e1) {
-      e1.printStackTrace();
-    }
-    player.setGameMode(temp);
-    player.removePotionEffect(PotionEffectType.BLINDNESS);
-    if (!savedEffects.isEmpty()) player.addPotionEffects(savedEffects);
   }
 
   @Override

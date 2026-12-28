@@ -445,4 +445,62 @@ class CompletePortalTeleporterTest {
     assertTrue(origin.hasInHold(entity));
     assertEquals(List.of(false), outcomes);
   }
+
+  @Test
+  void immediateTravelDoesNotChangeThePlayerOrWaitForAnotherCountdown() {
+    var player = mock(org.bukkit.entity.Player.class);
+    when(type.getTeleportDelay()).thenReturn(Integer.MAX_VALUE);
+    origin.handleEntityImmediately(player);
+    scheduler.verify(
+        () -> DimensionsScheduler.runEntityDelayed(eq(player), any(), any(), any(), eq(0L)));
+    verify(player, never()).getGameMode();
+    verify(player, never()).setGameMode(any());
+    verify(player, never()).teleport(any(Location.class));
+    var mob = mock(Entity.class);
+    origin.handleEntity(mob);
+    scheduler.verify(
+        () ->
+            DimensionsScheduler.runEntityDelayed(
+                eq(mob), any(), any(), any(), eq(20L * Integer.MAX_VALUE)));
+  }
+
+  @Test
+  void successfulResultIncludesAnExitResolvedAfterDispatch() {
+    var point = new Location(world, 3, 65, 4);
+    var finalPortal = portalAt(25);
+    var manager = mock(CompletePortalManager.class);
+    dimensions.when(Dimensions::getCompletePortalManager).thenReturn(manager);
+    when(manager.getNearestPortal(
+            eq(point), eq(origin), anyDouble(), anyBoolean(), anyBoolean(), any()))
+        .thenReturn(finalPortal);
+    when(type.canBuildExitPortal()).thenReturn(true);
+    var reached = new ArrayList<CompletePortal>();
+    var events = Bukkit.getPluginManager();
+    doAnswer(
+            i -> {
+              CustomPortalUseEvent event = i.getArgument(0);
+              event.setDestinationLocation(point, false);
+              event.onTeleportResult(
+                  success -> {
+                    if (success) reached.add(event.getDestinationPortal());
+                  });
+              return null;
+            })
+        .when(events)
+        .callEvent(any(CustomPortalUseEvent.class));
+    origin.removeFromHold(entity);
+    origin.handleEntityImmediately(entity);
+    countdown.run();
+    try (var settings = mockStatic(DimensionsSettings.class)) {
+      settings
+          .when(() -> DimensionsSettings.getWorldConfiguration(world))
+          .thenReturn(new WorldConfiguration(-64, 320, 500));
+      loading.complete(mock(Chunk.class));
+      assertTrue(reached.isEmpty());
+      result.complete(true);
+    }
+    assertEquals(List.of(finalPortal), reached);
+    assertNull(finalPortal.getLinkedPortal());
+    assertEquals(exit, origin.getLinkedPortal());
+  }
 }

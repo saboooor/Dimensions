@@ -35,6 +35,10 @@ import org.bukkit.util.Vector;
 class CompletePortalTeleporter {
 
   public static void handleEntity(CompletePortal portal, Entity en) {
+    handleEntity(portal, en, false);
+  }
+
+  static void handleEntity(CompletePortal portal, Entity en, boolean immediate) {
     if (portal.destinationWorldName != null
         ? Bukkit.getWorld(portal.destinationWorldName) == null
         : portal.linkedPortal == null && portal.customPortal.getWorld() == null) {
@@ -89,13 +93,14 @@ class CompletePortalTeleporter {
                   + portal.getCenter());
     }
 
-    int delay = portal.customPortal.getTeleportDelay() * 20;
-    if ((en instanceof Player)
-        && (((Player) en).getGameMode() == GameMode.CREATIVE
-            || ((Player) en).getGameMode() == GameMode.SPECTATOR)) delay = 0;
+    boolean skipDelay =
+        immediate
+            || (en instanceof Player player
+                && (player.getGameMode() == GameMode.CREATIVE
+                    || player.getGameMode() == GameMode.SPECTATOR));
+    long delayTicks = skipDelay ? 0 : 20L * portal.customPortal.getTeleportDelay();
 
     // Folia can retire an entity before scheduling. A null task must not reserve a queue slot.
-    final int delayTicks = delay;
     portal.queue.computeIfAbsent(
         en,
         entity -> {
@@ -205,7 +210,7 @@ class CompletePortalTeleporter {
                 DimensionsScheduler.run(
                     Dimensions.getInstance(),
                     target,
-                    () -> finishLoading(attempt, destination, target, link));
+                    () -> finishLoading(attempt, destination, target, link, event));
               })
           .exceptionally(
               error -> {
@@ -220,7 +225,11 @@ class CompletePortalTeleporter {
   }
 
   private static void finishLoading(
-      Attempt attempt, CompletePortal destination, Location target, boolean link) {
+      Attempt attempt,
+      CompletePortal destination,
+      Location target,
+      boolean link,
+      CustomPortalUseEvent event) {
     CompletePortal portal = attempt.portal;
     Entity en = attempt.entity;
     // A player may have left and re-entered while the destination chunk was loading.
@@ -254,6 +263,8 @@ class CompletePortalTeleporter {
           return;
         }
         if (link) linkIfAvailable(portal, exit);
+        // Result listeners must see the final portal even when it was built after dispatch.
+        if (destination == null) event.setDestinationPortal(exit);
         arrival = exit.getCenter();
         arrival.setY(exit.getPortalGeometry().getInsideMin().getY());
       }
