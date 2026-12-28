@@ -6,31 +6,38 @@ import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
 import org.bukkit.Material;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Entity;
 
 /** Shared Close and Destroy actions for portals with a time or usage limit. */
 public final class PortalExpiry {
-  private static final Pattern EXPLOSION = Pattern.compile("\\{explode%(\\d{1,3})\\}");
+  private static final Pattern ACTION =
+      Pattern.compile("(Close|Destroy)(?:\\h*\\{explode%(100|0?\\d{1,2})\\})?");
 
   private PortalExpiry() {}
 
+  /** Only an explicit, complete action may remove frame blocks or cause an explosion. */
+  public static String configuredAction(YamlConfiguration config, String path) {
+    Object raw = config.get(path);
+    if (raw == null) return "Close";
+    if (raw instanceof String text && ACTION.matcher(text.trim()).matches()) return text.trim();
+    throw new IllegalArgumentException(
+        path + " must be Close or Destroy with an optional {explode%0} to {explode%100}");
+  }
+
   /** The caller controls when the optional explosion runs relative to the teleport. */
   public static void expire(CompletePortal portal, Entity actor, String action, Runnable explode) {
-    if (action == null) return;
-    boolean destroy = action.startsWith("Destroy");
-    if (!destroy && !action.startsWith("Close")) return;
+    if (action == null || !ACTION.matcher(action).matches()) return;
     if (!Dimensions.getCompletePortalManager()
         .removePortal(portal, CustomPortalDestroyCause.PLUGIN, actor)) return;
 
-    if (destroy) removeFrame(portal);
+    if (action.startsWith("Destroy")) removeFrame(portal);
     if (shouldExplode(action, ThreadLocalRandom.current().nextInt(100))) explode.run();
   }
 
   static boolean shouldExplode(String action, int roll) {
-    var match = EXPLOSION.matcher(action);
-    if (!match.find()) return false;
-    int percent = Integer.parseInt(match.group(1));
-    return percent <= 100 && roll < percent;
+    var match = ACTION.matcher(action);
+    return match.matches() && match.group(2) != null && roll < Integer.parseInt(match.group(2));
   }
 
   private static void removeFrame(CompletePortal portal) {

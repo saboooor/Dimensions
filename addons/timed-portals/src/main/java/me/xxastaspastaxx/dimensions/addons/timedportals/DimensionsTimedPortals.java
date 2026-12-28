@@ -139,11 +139,11 @@ public class DimensionsTimedPortals extends DimensionsAddon implements Listener 
             : PortalConfiguration.integer(portalConfig, "Addon.TimedPortals.DestroyAfter", 0) * 50L;
     if (millis <= 0) return;
 
+    String action = PortalExpiry.configuredAction(portalConfig, "Addon.TimedPortals.Action");
     // Keep the existing Integer option for ordinary delays without truncating long tick counts.
     if (millis <= Integer.MAX_VALUE) setOption(portal, "timedPortalsDestroyAfter", (int) millis);
     else setOption(portal, "timedPortalsDestroyAfter", millis);
-    setOption(
-        portal, "timedPortalsAction", portalConfig.getString("Addon.TimedPortals.Action", "Close"));
+    setOption(portal, "timedPortalsAction", action);
     setOption(
         portal, "timedPortalsEffects", portalConfig.getStringList("Addon.TimedPortals.Effects"));
 

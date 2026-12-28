@@ -72,6 +72,23 @@ class CountdownTest {
   }
 
   @Test
+  void invalidActionsCannotSilentlyDisableOrChangeExpiry() {
+    var config = new YamlConfiguration();
+    config.set("Addon.TimedPortals.DestroyAfterMillis", 2000);
+    for (Object value :
+        List.of("Open", "Destroy{explode%101}", "Destroyer", true, List.of("Close"))) {
+      config.set("Addon.TimedPortals.Action", value);
+      var error =
+          assertThrows(IllegalArgumentException.class, () -> addon.registerPortal(config, type));
+      assertTrue(error.getMessage().contains("Addon.TimedPortals.Action"));
+      assertNull(DimensionsAddon.getOption(type, "timedPortalsDestroyAfter"));
+    }
+    config.set("Addon.TimedPortals.Action", "Close {explode%15}");
+    addon.registerPortal(config, type);
+    assertEquals("Close {explode%15}", DimensionsAddon.getOption(type, "timedPortalsAction"));
+  }
+
+  @Test
   void quotedDelaysAndLongTickDurationsNeverExpireEarly() {
     var config = new YamlConfiguration();
     config.set("Addon.TimedPortals.DestroyAfter", "50000000");

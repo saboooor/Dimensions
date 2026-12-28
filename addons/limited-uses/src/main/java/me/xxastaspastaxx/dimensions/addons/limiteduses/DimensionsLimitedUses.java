@@ -101,12 +101,8 @@ public class DimensionsLimitedUses extends DimensionsAddon implements Listener {
     int uses = PortalConfiguration.integer(portalConfig, "Addon.LimitedUses.MaxUses", 0);
     if (uses == 0) return;
 
+    String action = PortalExpiry.configuredAction(portalConfig, "Addon.LimitedUses.Action");
     setOption(portal, "limitedUses", uses);
-    setOption(
-        portal,
-        "limitedUsesAction",
-        portalConfig.getString("Addon.LimitedUses.Action", "Destroy{explode%100}"));
-
-    return;
+    setOption(portal, "limitedUsesAction", action);
   }
 }

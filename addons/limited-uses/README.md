@@ -18,3 +18,10 @@ Addon:
     MaxUses: 10
     Action: "Close"    # Options: Close, Destroy
 ```
+
+**Upgrade note**  A missing `Action` now defaults to `Close`, preserving the frame.
+Earlier versions used `Destroy{explode%100}` when the action was missing. Set that
+value explicitly only if you want to remove the frame and trigger an explosion
+on every successful expiry. Both use limits and timers accept `Close` or
+`Destroy`, optionally followed by `{explode%25}` for a 25% chance of an explosion.
+Malformed actions prevent the portal definition from loading.

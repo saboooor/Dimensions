@@ -19,6 +19,21 @@ import org.junit.jupiter.api.Test;
 
 class LimitedUsesTest {
   @Test
+  void destroyingFramesAndExplodingRequiresAnExplicitAction() {
+    var addon = new DimensionsLimitedUses();
+    var config = new YamlConfiguration();
+    var type = mock(CustomPortal.class);
+    config.set("Addon.LimitedUses.MaxUses", 3);
+    addon.registerPortal(config, type);
+    assertEquals("Close", DimensionsAddon.getOption(type, "limitedUsesAction"));
+    config.set("Addon.LimitedUses.Action", "Destroy{explode%100}");
+    addon.registerPortal(config, type);
+    assertEquals("Destroy{explode%100}", DimensionsAddon.getOption(type, "limitedUsesAction"));
+    config.set("Addon.LimitedUses.Action", "DestroyNothing");
+    assertThrows(IllegalArgumentException.class, () -> addon.registerPortal(config, type));
+  }
+
+  @Test
   void quotedLimitsDoNotBecomeUnlimitedOrRoundDown() {
     var addon = new DimensionsLimitedUses();
     var type = mock(CustomPortal.class);

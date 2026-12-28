@@ -24,6 +24,16 @@ class PortalExpiryTest {
   private final Runnable explode = mock(Runnable.class);
 
   @Test
+  void aDestructivePrefixIsNotAnInstructionToRemoveBlocks() {
+    try (var dimensions = mockStatic(Dimensions.class)) {
+      dimensions.when(Dimensions::getCompletePortalManager).thenReturn(manager);
+      PortalExpiry.expire(portal, null, "DestroyNothing", explode);
+      PortalExpiry.expire(portal, null, "Destroy{explode%100}oops", explode);
+      verifyNoInteractions(manager, portal, explode);
+    }
+  }
+
+  @Test
   void cancelledBreakNeverRemovesBlocksOrTriggersAnExplosion() {
     var user = mock(Entity.class);
     try (var dimensions = mockStatic(Dimensions.class)) {
