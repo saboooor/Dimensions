@@ -9,6 +9,8 @@ description: Restrict portal ignition and travel by world weather
 
 Place the Weather JAR in `plugins/Dimensions/Addons` and restart the server. Add the conditions that should close this portal to its configuration file.
 
+In the [editor’s Addons tab](/editor/?tab=addons), select the conditions that close the entrance under **Weather restrictions**. Leave all three unselected to allow any weather. The editor warns when every condition is blocked.
+
 ```yaml
 Addon:
   Weather:

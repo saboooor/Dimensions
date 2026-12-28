@@ -162,10 +162,54 @@ function editDaylight(data: Data, current: DaylightSettings) {
   return section.update(changes);
 }
 
+export const weatherNames = ['clear', 'rain', 'thunder'] as const;
+
+function parseWeather(section: Group | null) {
+  if (!section) return null;
+  const disabled = section.read('Disabled');
+  const message = section.read('DenyMessage');
+  if (message !== undefined && typeof message !== 'string') return null;
+  const rule = {
+    clear: false,
+    rain: false,
+    thunder: false,
+    denyMessage: message ?? 'You cannot use this portal in this weather.',
+  };
+  if (disabled === undefined) return rule;
+  for (const entry of Array.isArray(disabled) ? disabled : [disabled]) {
+    if (typeof entry !== 'string') return null;
+    for (const token of entry.toLowerCase().split(/[\s,;|]+/)) {
+      if (!token || token === 'none') continue;
+      if (token !== 'clear' && token !== 'rain' && token !== 'thunder')
+        return null;
+      rule[token] = true;
+    }
+  }
+  return rule;
+}
+
+export type WeatherSettings = ReturnType<typeof parseWeather>;
+
+function editWeather(data: Data, current: WeatherSettings) {
+  const section = group(data, 'Weather');
+  if (!section || !current) return data;
+  const before = parseWeather(section);
+  if (!before) return data;
+  const changes: Data = {};
+  if (weatherNames.some((name) => before[name] !== current[name])) {
+    const disabled = weatherNames.filter((name) => current[name]);
+    changes.Disabled = disabled.length ? disabled : 'none';
+  }
+  if (current.denyMessage !== before.denyMessage)
+    changes.DenyMessage = current.denyMessage;
+  return section.update(changes);
+}
+
 export function addonFields(data: Data = {}) {
   return {
     permission: permissionSettings(data),
     daylight: parseDaylight(group(data, 'DayLightSensor')),
+    weather: parseWeather(group(data, 'Weather')),
     messageOnUse: messageOnUse(data),
   };
 }
@@ -173,5 +217,6 @@ export function addonFields(data: Data = {}) {
 export function editAddons(data: Data, store: ReturnType<typeof addonFields>) {
   const withPermission = editPermission(data, store.permission);
   const withTime = editDaylight(withPermission, store.daylight);
-  return editMessage(withTime, store.messageOnUse);
+  const withWeather = editWeather(withTime, store.weather);
+  return editMessage(withWeather, store.messageOnUse);
 }

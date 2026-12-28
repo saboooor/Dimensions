@@ -215,3 +215,74 @@ test('unsupported time values never get silently interpreted as always open', ()
     });
   }
 });
+
+test('weather checks accept lists or delimited text and preserve unedited values', () => {
+  for (const value of [
+    ['RAIN', 'Thunder'],
+    'RAIN | Thunder',
+    'rain;thunder',
+    'rain, THUNDER',
+    'none rain rain Thunder',
+  ]) {
+    const original = {
+      Addon: { Weather: { Disabled: value, Extra: 4 }, Other: 'keep' },
+    };
+    const { store, build, yaml } = draft(original);
+    expect(store.weather).toMatchObject({
+      clear: false,
+      rain: true,
+      thunder: true,
+    });
+    expect(build().data).toMatchObject(original);
+    store.weather!.rain = false;
+    store.weather!.denyMessage = '&cStorms';
+    expect(yaml()).toMatchObject({
+      Addon: {
+        Weather: { Disabled: ['thunder'], DenyMessage: '&cStorms', Extra: 4 },
+        Other: 'keep',
+      },
+    });
+    store.weather!.thunder = false;
+    expect(yaml()).toHaveProperty('Addon.Weather.Disabled', 'none');
+  }
+});
+
+test('weather restrictions remain independent of time and permission rules through undo and save', () => {
+  const { store, yaml, build } = draft({ 'Addon.Weather.Disabled': 'none' });
+  const history = createHistory();
+  record(history, snapshot(store));
+  store.weather!.clear = true;
+  store.weather!.rain = true;
+  store.daylight!.stop = 6000;
+  store.permission!.node = 'dim.storm';
+  expect(yaml()).toMatchObject({
+    Addon: {
+      Weather: { Disabled: ['clear', 'rain'] },
+      DayLightSensor: { StopAllow: 6000 },
+      Permission: { Node: 'dim.storm' },
+    },
+  });
+  const saved = parseProject(savedProject(JSON.stringify(build()), 'gate')!);
+  expect(initialDesign(saved, 'gate').weather).toEqual(store.weather);
+  step(history, store, 'undo');
+  expect(store.weather).toMatchObject({
+    clear: false,
+    rain: false,
+    thunder: false,
+  });
+  step(history, store, 'redo');
+  expect(store.weather).toMatchObject({
+    clear: true,
+    rain: true,
+    thunder: false,
+  });
+});
+
+test('unrecognized weather rules stay intact', () => {
+  for (const value of [['rain', true], 'rainfall', {}, 0]) {
+    const original = { 'Addon.Weather.Disabled': value };
+    const { store, build } = draft(original);
+    expect(store.weather).toBeNull();
+    expect(build().data).toMatchObject(original);
+  }
+});

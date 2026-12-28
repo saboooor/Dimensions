@@ -74,6 +74,7 @@ import {
 import { loadPortal, parsePortalId, parseProject, savePortal } from './storage';
 import { Settings } from './lib/settings';
 import { Session } from '@auth/qwik';
+import { WeatherPanel } from './WeatherPanel';
 import { DaylightPanel } from './DaylightPanel';
 import { PortalPermission } from './PermissionSettings';
 import { BlockPicker } from './BlockPicker';
@@ -407,6 +408,10 @@ export default component$(() => {
     track(() => store.daylight?.start);
     track(() => store.daylight?.stop);
     track(() => store.daylight?.denyMessage);
+    track(() => store.weather?.clear);
+    track(() => store.weather?.rain);
+    track(() => store.weather?.thunder);
+    track(() => store.weather?.denyMessage);
     track(() => store.lightLevel);
     track(() => store.frameBlock);
     track(() => store.portalBlock);
@@ -1572,6 +1577,7 @@ export default component$(() => {
                   </div>
                   <PortalPermission rule={store.permission} />
                   <DaylightPanel rule={store.daylight} />
+                  <WeatherPanel rule={store.weather} />
                   <div class="lum-card flex flex-col gap-2 p-4">
                     {store.messageOnUse === null ? (
                       <p class="text-xs text-amber-300">

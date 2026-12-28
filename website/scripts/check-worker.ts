@@ -89,6 +89,8 @@ await checkPage('/editor/?tab=addons', {
   'input#daylight-start[min="0"][max="24000"][value="0"]': 1,
   'input#daylight-stop[min="0"][max="24000"][value="0"]': 1,
   'textarea#daylight-deny[disabled]': 1,
+  '[aria-label="Close during"] button[aria-pressed="false"]': 3,
+  'textarea#weather-deny[disabled]': 1,
   'textarea#message-on-use': 1,
   'label[for="message-on-use"]': 1,
   '#addon-Permissions': 1,
