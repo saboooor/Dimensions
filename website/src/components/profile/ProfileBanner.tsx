@@ -1,4 +1,4 @@
-import { component$ } from '@qwik.dev/core';
+import { component$, type QRL } from '@qwik.dev/core';
 import Camera from 'lucide-icons-qwik/icons/Camera';
 import Gamepad2 from 'lucide-icons-qwik/icons/Gamepad2';
 
@@ -11,7 +11,7 @@ interface ProfileBannerProps {
     profileImage: string | null;
   };
   isSelf: boolean;
-  onAvatarFileChange: any;
+  onAvatarFileChange: QRL<(event: Event) => void>;
 }
 
 export const ProfileBanner = component$<ProfileBannerProps>(

@@ -1,11 +1,12 @@
 import { component$ } from '@qwik.dev/core';
 import { Form } from '@qwik.dev/router';
+import type { useChangeUsernameAction } from '~/routes/profile/index';
 import { Label } from '@luminescent/ui-qwik';
 import IdCard from 'lucide-icons-qwik/icons/IdCard';
 
 interface SettingsTabProps {
   currentUsername: string | null;
-  changeUsernameAction: any;
+  changeUsernameAction: ReturnType<typeof useChangeUsernameAction>;
 }
 
 export const SettingsTab = component$<SettingsTabProps>(

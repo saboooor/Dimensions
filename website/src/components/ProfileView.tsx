@@ -8,7 +8,12 @@ import { LinkedAccountsTab } from './profile/LinkedAccountsTab';
 import { SavedPortalsTab } from './profile/SavedPortalsTab';
 import { CosmeticsTab } from './profile/CosmeticsTab';
 import type { Choice, Preferences } from '~/util/cosmetics';
-import type { useUpdateCosmeticsAction } from '~/routes/profile/index';
+import type {
+  useUpdateCosmeticsAction,
+  useUpdateAvatarAction,
+  useRemoveAvatarAction,
+  useChangeUsernameAction,
+} from '~/routes/profile/index';
 
 export interface ProfileViewProps {
   profileUser: {
@@ -26,10 +31,10 @@ export interface ProfileViewProps {
   portals: PortalSummary[];
   availableCosmetics: Choice[];
   currentCosmetics: Preferences;
-  updateAvatarAction: any;
-  removeAvatarAction: any;
+  updateAvatarAction: ReturnType<typeof useUpdateAvatarAction>;
+  removeAvatarAction: ReturnType<typeof useRemoveAvatarAction>;
   updateCosmeticsAction: ReturnType<typeof useUpdateCosmeticsAction>;
-  changeUsernameAction: any;
+  changeUsernameAction: ReturnType<typeof useChangeUsernameAction>;
 }
 
 export const ProfileView = component$<ProfileViewProps>(
