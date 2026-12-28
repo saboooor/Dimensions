@@ -145,7 +145,7 @@ export default component$(() => {
         ...data.profileUser,
         discordAccount: null,
         minecraftAccount: null,
-        verifiedPaypal: null,
+        paypalVerified: null,
       }}
       isSelf={false}
       earnedBadges={data.userBadges}

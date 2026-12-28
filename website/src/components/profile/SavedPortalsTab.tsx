@@ -1,8 +1,9 @@
+import type { PortalSummary } from '~/routes/profile/publicProfile';
 import { component$ } from '@qwik.dev/core';
 import Image from 'lucide-icons-qwik/icons/Image';
 
 interface SavedPortalsTabProps {
-  portals: any[];
+  portals: PortalSummary[];
 }
 
 export const SavedPortalsTab = component$<SavedPortalsTabProps>(
@@ -14,9 +15,9 @@ export const SavedPortalsTab = component$<SavedPortalsTabProps>(
         </h2>
         {portals.length > 0 ? (
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
-            {portals.map((portal, idx) => (
+            {portals.map((portal) => (
               <div
-                key={idx}
+                key={portal.id}
                 class="group flex flex-col justify-between rounded-xl border border-gray-900 bg-gray-950/40 p-4 transition-all hover:border-gray-800"
               >
                 <div class="flex flex-col gap-3">

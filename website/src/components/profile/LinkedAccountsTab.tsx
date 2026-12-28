@@ -6,11 +6,11 @@ import SiPaypal from 'simple-icons-qwik/icons/SiPaypal';
 interface LinkedAccountsTabProps {
   discordAccount: string | null;
   minecraftAccount: string | null;
-  verifiedPaypal: string | null;
+  paypalVerified: boolean | null;
 }
 
 export const LinkedAccountsTab = component$<LinkedAccountsTabProps>(
-  ({ discordAccount, minecraftAccount, verifiedPaypal }) => {
+  ({ discordAccount, minecraftAccount, paypalVerified }) => {
     return (
       <div class="animate-in fade-in flex flex-col gap-6 rounded-2xl border border-gray-900 bg-gray-900/30 p-6 duration-200">
         <h2 class="text-sm font-bold tracking-wider text-gray-200 uppercase">
@@ -65,7 +65,7 @@ export const LinkedAccountsTab = component$<LinkedAccountsTabProps>(
           </div>
 
           {/* PayPal Verification */}
-          {verifiedPaypal === '' && (
+          {paypalVerified === false && (
             <div class="flex items-center justify-between rounded-xl border border-gray-900 bg-gray-950/30 p-4">
               <div class="flex items-center gap-3">
                 <SiPaypal class="h-6 w-6 fill-[#003087]" />

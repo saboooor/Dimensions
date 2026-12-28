@@ -1,3 +1,5 @@
+import type { Badge } from '~/util/db';
+import type { PortalSummary } from '~/routes/profile/publicProfile';
 import { component$, useSignal, $ } from '@qwik.dev/core';
 import { ProfileBanner } from './profile/ProfileBanner';
 import { OverviewTab } from './profile/OverviewTab';
@@ -16,12 +18,12 @@ export interface ProfileViewProps {
     discordAccount: string | null;
     minecraftAccount: string | null;
     minecraftLinked?: boolean;
-    verifiedPaypal: string | null;
+    paypalVerified: boolean | null;
     profileImage: string | null;
   };
   isSelf: boolean;
-  earnedBadges: any[];
-  portals: any[];
+  earnedBadges: Badge[];
+  portals: PortalSummary[];
   availableCosmetics: Choice[];
   currentCosmetics: Preferences;
   updateAvatarAction: any;
@@ -139,7 +141,7 @@ export const ProfileView = component$<ProfileViewProps>(
               <LinkedAccountsTab
                 discordAccount={profileUser.discordAccount}
                 minecraftAccount={profileUser.minecraftAccount}
-                verifiedPaypal={profileUser.verifiedPaypal}
+                paypalVerified={profileUser.paypalVerified}
               />
             )}
 

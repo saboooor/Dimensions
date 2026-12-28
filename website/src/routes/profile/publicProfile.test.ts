@@ -1,7 +1,7 @@
 import { expect } from 'vite-plus/test';
 import { badges, userPortals, users } from '../../util/db';
 import { test } from '../../util/testing/database';
-import { publicProfile } from './publicProfile';
+import { ownProfile, publicProfile } from './publicProfile';
 
 test('visitors get public display fields, badges and counts only', async ({
   db,
@@ -68,4 +68,55 @@ test('missing users, unlinked accounts and legacy malformed data are handled', a
   expect(profile?.profileUser.minecraftLinked).toBe(false);
   expect(profile?.userBadges).toEqual([]);
   expect(profile?.portals[0].likesCount).toBe(0);
+});
+
+test('owners see their private portals and counts without configurations, receipts or voter IDs', async ({
+  db,
+}) => {
+  expect(await ownProfile(db, 'owner')).toBeNull();
+  await db.insert(users).values({
+    id: 'owner',
+    username: 'Builder',
+    badges: '[7,"bad",404]',
+    verifiedPaypal: 'secret-purchase',
+    discordAccount: 'self',
+    minecraftAccount: 'mc',
+    ingameCosmetics: '{"onPortalTick":"FLAME"}',
+  });
+  await db
+    .insert(badges)
+    .values({ id: 7, name: 'Member', description: 'Joined', icon: 'icon' });
+  const portal = {
+    maker: 'owner',
+    portalID: 'Gate',
+    data: 'secret-yaml',
+    img: '',
+    public: 0,
+    liked: '["secret-user"]',
+  };
+  await db
+    .insert(userPortals)
+    .values([
+      portal,
+      { ...portal, public: 1, liked: '"not a list"' },
+      { ...portal, liked: 'broken' },
+      { ...portal, maker: 'other' },
+    ]);
+  const result = await ownProfile(db, 'owner');
+  expect(result?.profileUser).toMatchObject({
+    paypalVerified: true,
+    discordAccount: 'self',
+    minecraftAccount: 'mc',
+  });
+  expect(result?.userBadges.map((b) => b.id)).toEqual([7]);
+  expect(result?.portals.map((p) => [p.id, p.public, p.likesCount])).toEqual([
+    [1, 0, 1],
+    [2, 1, 0],
+    [3, 0, 0],
+  ]);
+  expect(result?.userPreferences.onPortalTick).toBe('NOTHING');
+  expect(JSON.stringify(result)).not.toContain('secret');
+  expect((await publicProfile(db, 'owner'))?.portals.map((p) => p.id)).toEqual([
+    2,
+  ]);
 });

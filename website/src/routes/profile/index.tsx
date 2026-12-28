@@ -1,14 +1,11 @@
 import { component$ } from '@qwik.dev/core';
 import { routeLoader$, routeAction$, zod$, z } from '@qwik.dev/router';
 import { eq } from 'drizzle-orm';
-import { getDB, users, userPortals } from '../../util/db';
+import { getDB, users } from '../../util/db';
 import { Session } from '@auth/qwik';
 import { ProfileView } from '~/components/ProfileView';
-import {
-  choicesFor,
-  readPreferences,
-  savePreferences,
-} from '../../util/cosmetics';
+import { savePreferences } from '../../util/cosmetics';
+import { ownProfile } from './publicProfile';
 
 /**
  * Loader to fetch logged-in user profile details, including ranks, badges, cosmetics access, and saved portals.
@@ -20,69 +17,9 @@ export const useProfileLoader = routeLoader$(async (requestEvent) => {
     throw requestEvent.redirect(302, '/login');
   }
 
-  const db = getDB();
-
-  // Fetch the logged-in user profile
-  const profileUser = await db.query.users.findFirst({
-    where: eq(users.id, userId),
-  });
-
-  if (!profileUser) {
-    throw requestEvent.redirect(302, '/login');
-  }
-
-  // Fetch badges list
-  const badgesList = await db.query.badges.findMany();
-  const badgesMap = new Map(badgesList.map((b) => [b.id, b]));
-
-  // Decode user's earned badges
-  let userBadges: any[] = [];
-  try {
-    const earnedIds = JSON.parse(profileUser.badges) as number[];
-    userBadges = earnedIds.map((id) => badgesMap.get(id)).filter(Boolean);
-  } catch {
-    // ignore
-  }
-
-  // Fetch user's portals (all portals for self)
-  const portalsList = await db.query.userPortals.findMany({
-    where: eq(userPortals.maker, userId),
-    orderBy: [userPortals.id],
-  });
-
-  // Parse likes count for portals
-  const portalsWithLikes = portalsList.map((p) => {
-    let likesCount = 0;
-    try {
-      likesCount = (JSON.parse(p.liked) as any[]).length;
-    } catch {
-      // ignore
-    }
-    return { ...p, likesCount };
-  });
-
-  const availableCosmetics = await choicesFor(db, profileUser);
-  const userPreferences = readPreferences(
-    availableCosmetics,
-    profileUser.ingameCosmetics
-  );
-
-  return {
-    profileUser: {
-      id: profileUser.id,
-      username: profileUser.username,
-      rank: profileUser.rank,
-      discordAccount: profileUser.discordAccount,
-      minecraftAccount: profileUser.minecraftAccount,
-      verifiedPaypal: profileUser.verifiedPaypal,
-      profileImage: profileUser.profileImage,
-    },
-    isSelf: true,
-    userBadges,
-    portals: portalsWithLikes,
-    availableCosmetics,
-    userPreferences,
-  };
+  const profile = await ownProfile(getDB(), userId);
+  if (!profile) throw requestEvent.redirect(302, '/login');
+  return { ...profile, isSelf: true };
 });
 
 /**
