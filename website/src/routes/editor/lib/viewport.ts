@@ -5,6 +5,12 @@ import type { LayerData, ParticlePoint } from "./types";
 
 import blocksRegistry from "~/lib/blocks.json";
 
+declare global {
+  interface Window {
+    TEXTURE_BASE?: string;
+  }
+}
+
 interface AnimatedTexture {
   texture: THREE.Texture;
   numFrames: number;
@@ -171,8 +177,7 @@ export class Viewport {
     const key = folder + "/" + resolvedName;
     if (this.textureCache[key]) return this.textureCache[key];
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const base = (window as any).TEXTURE_BASE || "/editor/Images/";
+    const base = window.TEXTURE_BASE || "/editor/Images/";
 
     const cleanName = name
       .toLowerCase()
