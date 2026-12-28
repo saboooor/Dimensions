@@ -5,6 +5,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFileAttributeView;
+import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -54,6 +56,27 @@ public final class PortalConfiguration extends YamlConfiguration {
         set("Addon.LightAPI", null);
     }
     return upgrade || oldExit || oldLight;
+  }
+
+  /** Keep notes written by the server owner, including the headers on the bundled examples. */
+  boolean addMissingComments(Map<String, List<String>> defaults) {
+    boolean modified = false;
+    if (options().getHeader().isEmpty()) {
+      options()
+          .setHeader(
+              List.of(
+                  "Custom Portal Configuration File",
+                  "Configure frame materials, inside materials, particle effects, and more."));
+      modified = true;
+    }
+    for (var entry : defaults.entrySet()) {
+      String path = entry.getKey();
+      if (contains(path) && getComments(path).isEmpty()) {
+        setComments(path, entry.getValue());
+        modified = true;
+      }
+    }
+    return modified;
   }
 
   void saveMigration() throws IOException {

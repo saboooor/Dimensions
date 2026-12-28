@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.bukkit.configuration.InvalidConfigurationException;
@@ -15,6 +16,49 @@ import org.junit.jupiter.api.io.TempDir;
 
 class PortalConfigurationTest {
   @TempDir Path directory;
+
+  @Test
+  void preservesServerNotesAndOnlyAddsMissingDescriptionsOnce() throws Exception {
+    Path file = directory.resolve("lobby.yml");
+    Files.writeString(
+        file,
+        """
+        # Lobby gate for events
+
+        Enable: false
+        Options:
+          # Keep the tunnel dark
+          LightLevel: 0 # intentional
+        """);
+    var defaults =
+        Map.of(
+            "Enable", List.of("Enabled"),
+            "Options.LightLevel", List.of("Default light level"),
+            "DisplayName", List.of("Name"));
+    var config = new PortalConfiguration(file);
+    assertTrue(config.addMissingComments(defaults));
+    config.saveMigration();
+    var saved = new PortalConfiguration(file);
+    assertEquals(List.of("Lobby gate for events"), saved.options().getHeader());
+    assertEquals(List.of("Keep the tunnel dark"), saved.getComments("Options.LightLevel"));
+    assertEquals(List.of("intentional"), saved.getInlineComments("Options.LightLevel"));
+    assertEquals(List.of("Enabled"), saved.getComments("Enable"));
+    assertFalse(saved.contains("DisplayName"));
+    assertFalse(saved.addMissingComments(defaults));
+  }
+
+  @Test
+  void addsDefaultHeaderToBareFilesWithoutRecurringRewrites() throws Exception {
+    Path file = directory.resolve("gate.yml");
+    Files.writeString(file, "Enable: true\n");
+    var config = new PortalConfiguration(file);
+    var defaults = Map.of("Enable", List.of("Enabled"));
+    assertTrue(config.addMissingComments(defaults));
+    config.saveMigration();
+    var saved = new PortalConfiguration(file);
+    assertTrue(saved.options().getHeader().contains("Custom Portal Configuration File"));
+    assertFalse(saved.addMissingComments(defaults));
+  }
 
   @Test
   void existingExitAndLightingOptionsWinDuringMigration() throws Exception {

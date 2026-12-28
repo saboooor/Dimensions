@@ -27,7 +27,6 @@ import org.bukkit.block.data.Directional;
 import org.bukkit.block.data.MultipleFacing;
 import org.bukkit.block.data.Orientable;
 import org.bukkit.configuration.InvalidConfigurationException;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.EntityType;
 
 /** Loads all the custom portals */
@@ -144,7 +143,7 @@ public class CustomPortalLoader {
       PortalConfiguration portalConfig = new PortalConfiguration(f.toPath());
 
       boolean migrated = portalConfig.migrate();
-      boolean needsUpdate = updateComments(portalConfig) || migrated;
+      boolean needsUpdate = portalConfig.addMissingComments(DEFAULT_COMMENTS) || migrated;
 
       boolean enabled = portalConfig.getBoolean("Enable", true);
       String displayName = portalConfig.getString("DisplayName", "Unnamed");
@@ -370,8 +369,9 @@ public class CustomPortalLoader {
     return blockData;
   }
 
-  private boolean updateComments(YamlConfiguration config) {
-    boolean modified = false;
+  private static final Map<String, List<String>> DEFAULT_COMMENTS = defaultComments();
+
+  private static Map<String, List<String>> defaultComments() {
     HashMap<String, List<String>> commentsMap = new HashMap<>();
     commentsMap.put("configVersion", Arrays.asList("Config version for version control"));
     commentsMap.put("Enable", Arrays.asList("Enable or disable this custom portal"));
@@ -457,25 +457,6 @@ public class CustomPortalLoader {
             "List of entities that can spawn from the portal and their weight/chance (format:"
                 + " ENTITY;WEIGHT)"));
 
-    List<String> header =
-        Arrays.asList(
-            "Custom Portal Configuration File",
-            "Configure frame materials, inside materials, particle effects, and more.");
-    if (!header.equals(config.options().getHeader())) {
-      config.options().setHeader(header);
-      modified = true;
-    }
-
-    for (Map.Entry<String, List<String>> entry : commentsMap.entrySet()) {
-      String path = entry.getKey();
-      if (config.contains(path)) {
-        List<String> currentComments = config.getComments(path);
-        if (!entry.getValue().equals(currentComments)) {
-          config.setComments(path, entry.getValue());
-          modified = true;
-        }
-      }
-    }
-    return modified;
+    return Map.copyOf(commentsMap);
   }
 }
