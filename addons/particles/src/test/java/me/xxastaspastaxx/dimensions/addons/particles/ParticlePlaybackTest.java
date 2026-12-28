@@ -7,6 +7,7 @@ import static org.mockito.Mockito.*;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Logger;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
@@ -176,6 +177,39 @@ class ParticlePlaybackTest {
     region.removeFirst().run();
     verify(world).spawnParticle(Particle.LARGE_SMOKE, 3d, 64d, -9d, 20, 0d, 1d, 0d, null);
     verify(world).spawnParticle(Particle.LARGE_SMOKE, 2d, 64d, -9d, 20, 0d, 1d, 0d, null);
+  }
+
+  @Test
+  void countdownBurstsPlayOnTheCurrentTickWithoutCachingARepeatingFrame() throws Exception {
+    var pack = sample("timer1");
+    pack.playOnce(portal, () -> false);
+    verifyNoInteractions(world);
+    pack.playOnce(portal, () -> true);
+    verify(world).spawnParticle(Particle.CRIT, 3d, 64d, -9d, 100, 0.5, 0.5, 0.5, null);
+    assertTrue(background.isEmpty());
+    pack.begin(portal);
+    assertEquals(1, background.size());
+    pack.playOnce(portal, () -> true);
+    verify(world, times(2)).spawnParticle(Particle.CRIT, 3d, 64d, -9d, 100, 0.5, 0.5, 0.5, null);
+    background.removeFirst().run();
+    region.removeFirst().run();
+    verify(world, times(3)).spawnParticle(Particle.CRIT, 3d, 64d, -9d, 100, 0.5, 0.5, 0.5, null);
+  }
+
+  @Test
+  void aComplexCountdownEffectIsDiscardedOnExpiryAtEitherQueue() throws Exception {
+    var pack = sample("spiral");
+    var active = new AtomicBoolean(true);
+    pack.playOnce(portal, active::get);
+    active.set(false);
+    background.removeFirst().run();
+    assertTrue(region.isEmpty());
+    active.set(true);
+    pack.playOnce(portal, active::get);
+    background.removeFirst().run();
+    active.set(false);
+    region.removeFirst().run();
+    verifyNoInteractions(world);
   }
 
   @Test

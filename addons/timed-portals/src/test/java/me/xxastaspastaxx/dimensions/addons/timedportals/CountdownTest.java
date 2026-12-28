@@ -6,9 +6,11 @@ import static org.mockito.Mockito.*;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
+import me.xxastaspastaxx.dimensions.addons.particles.ParticlePack;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortalManager;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
@@ -21,6 +23,7 @@ import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 class CountdownTest {
@@ -100,6 +103,25 @@ class CountdownTest {
       timer.callback().run();
     }
     verifyNoInteractions(manager);
+  }
+
+  @Test
+  void countdownEffectsExpireWithTheirOriginalTimer() {
+    DimensionsAddon.setOption(portal, "timedPortalsDestroyAfter", 2000);
+    DimensionsAddon.setOption(portal, "timedPortalsEffects", List.of("500->timer1"));
+    var pack = mock(ParticlePack.class);
+    try (var packs = mockStatic(ParticlePack.class)) {
+      packs.when(() -> ParticlePack.get("timer1")).thenReturn(pack);
+      addon.postPortalIgnite(ignite);
+      timers.getFirst().callback().run();
+      var current = ArgumentCaptor.forClass(BooleanSupplier.class);
+      verify(pack).playOnce(same(portal), current.capture());
+      assertTrue(current.getValue().getAsBoolean());
+      addon.postPortalIgnite(ignite);
+      assertFalse(current.getValue().getAsBoolean());
+      timers.getFirst().callback().run();
+      verifyNoMoreInteractions(pack);
+    }
   }
 
   @Test

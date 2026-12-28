@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsDebbuger;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
@@ -132,7 +133,7 @@ public class ParticlePack {
   private void append(String section, CompletePortal portal, Location loc, boolean async) {
     Frame frame = frames.get(portal);
     if (frame == null || !scripts.containsKey(section)) return;
-    var batch = new Batch(portal, frame);
+    var batch = new Batch(portal, () -> frames.get(portal) == frame);
     var origin = new Origin(loc);
     Runnable add =
         () -> {
@@ -149,11 +150,11 @@ public class ParticlePack {
     final ParticleScript.Budget budget;
     final List<ParticleSaved> particles = new ArrayList<>();
 
-    Batch(CompletePortal portal, Frame frame) {
+    Batch(CompletePortal portal, BooleanSupplier active) {
       var geometry = portal.getPortalGeometry();
       width = geometry.getPortalWidth();
       height = geometry.getPortalHeight();
-      budget = new ParticleScript.Budget(() -> frames.get(portal) == frame);
+      budget = new ParticleScript.Budget(active);
     }
 
     boolean run(String section, Origin origin) {
@@ -209,11 +210,31 @@ public class ParticlePack {
     }
     Frame frame = new Frame();
     if (frames.putIfAbsent(complete, frame) != null) return;
+    prepare(complete, frame, () -> frames.get(complete) == frame);
+  }
+
+  /**
+   * Play once on the portal's region, without retaining a repeating frame. The cancellation check
+   * may also run on a worker for tile effects and loops, so it must be thread safe.
+   */
+  public void playOnce(CompletePortal portal, BooleanSupplier active) {
+    if (!active.getAsBoolean() || scripts.isEmpty() || !portal.isActive()) return;
+    ParticleScript script = scripts.get("portal");
+    if (!scripts.containsKey("tile") && script != null && script.isShortBurst()) {
+      var batch = new Batch(portal, active);
+      if (batch.run("portal", new Origin(portal.getCenter())))
+        batch.particles.forEach(ParticleSaved::play);
+      return;
+    }
+    prepare(portal, new Frame(), active);
+  }
+
+  private void prepare(CompletePortal complete, Frame frame, BooleanSupplier active) {
     try {
       var plugin = Dimensions.getInstance();
       Location center = complete.getCenter().clone();
       var origin = new Origin(center);
-      var batch = new Batch(complete, frame);
+      var batch = new Batch(complete, active);
       var tiles = new ArrayList<Origin>();
       if (scripts.containsKey("tile"))
         for (PortalEntity tile : complete.getPortalEntities())
@@ -228,7 +249,7 @@ public class ParticlePack {
                 if (!finished) break;
                 finished = batch.run("tile", tile);
               }
-              if (frames.get(complete) != frame) return;
+              if (!active.getAsBoolean()) return;
               if (!finished) {
                 // Avoid caching or rendering a partial effect after reaching the work limit.
                 frame.publish(new ArrayList<>());
@@ -238,7 +259,7 @@ public class ParticlePack {
                   plugin,
                   center,
                   () -> {
-                    if (frames.get(complete) != frame) return;
+                    if (!active.getAsBoolean()) return;
                     frame.publish(batch.particles);
                     if (complete.isActive()) frame.particles.forEach(ParticleSaved::play);
                   });

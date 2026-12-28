@@ -70,7 +70,9 @@ public class DimensionsTimedPortals extends DimensionsAddon implements Listener 
                   pl,
                   complete.getCenter(),
                   () -> {
-                    if (isCurrent(complete, countdown)) ParticlePack.get(pack).begin(complete);
+                    if (isCurrent(complete, countdown))
+                      ParticlePack.get(pack)
+                          .playOnce(complete, () -> isCurrent(complete, countdown));
                   },
                   ticks(millis)));
         }

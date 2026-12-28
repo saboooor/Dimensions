@@ -71,6 +71,11 @@ final class ParticleScript {
     steps = List.copyOf(parsed);
   }
 
+  // Small countdown bursts should finish before a portal can expire on the same tick.
+  boolean isShortBurst() {
+    return steps.size() <= 32 && steps.stream().noneMatch(Loop.class::isInstance);
+  }
+
   boolean isEmpty() {
     return steps.isEmpty();
   }
