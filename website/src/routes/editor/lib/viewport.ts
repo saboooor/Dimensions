@@ -49,6 +49,7 @@ export class Viewport {
   cameraAngleY = 0.4;
   cameraAngleX = 0.3;
   cameraDistance = 12;
+  private fittedDistance = 12;
 
   animId: number | null = null;
   resizeObserver: ResizeObserver | null = null;
@@ -113,24 +114,26 @@ export class Viewport {
       this._updateCameraPosition();
     }, { signal });
 
-    window.addEventListener("pointerup", () => {
+    const endDrag = () => {
       this.isDragging = false;
-    }, { signal });
+    };
+    window.addEventListener("pointerup", endDrag, { signal });
+    window.addEventListener("pointercancel", endDrag, { signal });
+    window.addEventListener("blur", endDrag, { signal });
 
     canvasEl.addEventListener(
       "wheel",
       (e: WheelEvent) => {
         e.preventDefault();
-        this.cameraDistance = Utils.clamp(this.cameraDistance + e.deltaY * 0.01, 4, 40);
-        this._updateCameraPosition();
+        this.zoomBy(e.deltaY * 0.01);
       },
       { passive: false, signal },
     );
 
     canvasEl.addEventListener("webglcontextrestored", () => this.requestDraw(), { signal });
 
-    this.observeSize();
     this._updateCameraPosition();
+    this.observeSize();
   }
 
   private observeSize(): void {
@@ -274,8 +277,10 @@ export class Viewport {
         this.portalHeight === height && this.frameMat === frameMat && this.insideMat === insideMat) {
       return;
     }
+    const resized = this.portalWidth !== width || this.portalHeight !== height;
     this.portalWidth = width;
     this.portalHeight = height;
+    if (resized) this.fitPortal();
     this.frameMat = frameMat;
     this.insideMat = insideMat;
     this._buildPortal();
@@ -345,18 +350,53 @@ export class Viewport {
     this.width = container.clientWidth;
     this.height = container.clientHeight;
 
-    this.camera.aspect = this.width / (this.height || 1);
+    if (!this.width || !this.height) return;
+    this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
+    this.fitPortal();
 
     this.renderer.setSize(this.width, this.height, false);
     this.requestDraw();
   }
 
+  // Find the distance needed for all eight corners in camera space, leaving
+  // ten percent on each edge for the controls. Keep a user's manual zoom.
+  private fitPortal(reset = false): void {
+    if (!this.camera || !this.width || !this.height) return;
+    const auto = reset || this.cameraDistance === this.fittedDistance;
+    const inverse = this.camera.quaternion.clone().invert();
+    const slope = 0.8 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const corner = new THREE.Vector3();
+    let distance = 12;
+    for (const x of [-this.portalWidth / 2, this.portalWidth / 2]) {
+      for (const y of [-this.portalHeight / 2, this.portalHeight / 2]) {
+        for (const z of [-0.5, 0.5]) {
+          corner.set(x, y, z).applyQuaternion(inverse);
+          const extent = Math.max(Math.abs(corner.y), Math.abs(corner.x) / this.camera.aspect);
+          distance = Math.max(distance, corner.z + extent / slope);
+        }
+      }
+    }
+    this.fittedDistance = distance;
+    if (auto) {
+      this.cameraDistance = distance;
+      this._updateCameraPosition();
+    }
+  }
+
+  zoomBy(delta: number): void {
+    if (!Number.isFinite(delta)) return;
+    const max = Math.max(40, this.fittedDistance * 1.5);
+    this.cameraDistance = Utils.clamp(this.cameraDistance + delta, 4, max);
+    this._updateCameraPosition();
+  }
+
   resetCamera(): void {
     this.cameraAngleY = 0.4;
     this.cameraAngleX = 0.3;
-    this.cameraDistance = 12;
+    this.cameraDistance = this.fittedDistance = 12;
     this._updateCameraPosition();
+    this.fitPortal(true);
   }
 
   /**

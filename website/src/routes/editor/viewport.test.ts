@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vite-plus/test';
-import type { InstancedMesh, Material } from 'three';
+import { Vector3, type InstancedMesh, type Material } from 'three';
 import { Viewport } from './lib/viewport';
 
 vi.mock('three', async (importOriginal) => ({
@@ -216,5 +216,73 @@ test('particle changes and context restoration wake an idle preview', () => {
   canvas.dispatchEvent(new Event('webglcontextrestored'));
   flushFrame();
   expect(render).toHaveBeenCalledTimes(4);
+  view.dispose();
+});
+
+function expectFrameVisible(view: Viewport) {
+  view.camera.updateMatrixWorld();
+  for (const x of [-view.portalWidth / 2, view.portalWidth / 2]) {
+    for (const y of [-view.portalHeight / 2, view.portalHeight / 2]) {
+      for (const z of [-0.5, 0.5]) {
+        const point = new Vector3(x, y, z).project(view.camera);
+        expect(Math.abs(point.x)).toBeLessThan(0.91);
+        expect(Math.abs(point.y)).toBeLessThan(0.91);
+        expect(Math.abs(point.z)).toBeLessThan(1);
+      }
+    }
+  }
+}
+
+test('automatic framing keeps every corner in view across portal sizes and narrow screens', () => {
+  const { view, canvas } = setup();
+  const parent = canvas.parentElement!;
+  expect(view.cameraDistance).toBe(12);
+  for (const [w, h] of [
+    [800, 500],
+    [248, 640],
+    [1400, 360],
+  ]) {
+    Object.assign(parent, { clientWidth: w, clientHeight: h });
+    view.resize();
+    for (const [width, height] of [
+      [20, 20],
+      [2, 20],
+      [20, 3],
+      [4, 5],
+    ]) {
+      view.setDimensions(width, height);
+      expectFrameVisible(view);
+    }
+  }
+  expect(view.cameraDistance).toBe(12);
+  view.dispose();
+});
+
+test('manual zoom survives edits until reset and a canceled drag releases the camera', () => {
+  const { view, canvas } = setup();
+  const parent = canvas.parentElement!;
+  Object.assign(parent, { clientWidth: 248, clientHeight: 640 });
+  view.resize();
+  view.setDimensions(20, 20);
+  expect(view.cameraDistance).toBeGreaterThan(40);
+  const fitted = view.cameraDistance;
+  view.zoomBy(2);
+  expect(view.cameraDistance).toBe(fitted + 2);
+  view.zoomBy(-1000);
+  expect(view.cameraDistance).toBe(4);
+  view.setDimensions(18, 19);
+  expect(view.cameraDistance).toBe(4);
+  canvas.dispatchEvent(new Event('pointerdown'));
+  window.dispatchEvent(new Event('pointercancel'));
+  expect(view.isDragging).toBe(false);
+  view.cameraAngleX = 1.1;
+  view.resetCamera();
+  expectFrameVisible(view);
+  Object.assign(parent, { clientWidth: 0, clientHeight: 0 });
+  view.resize();
+  expect(Number.isFinite(view.camera.aspect)).toBe(true);
+  Object.assign(parent, { clientWidth: 800, clientHeight: 500 });
+  view.resize();
+  expectFrameVisible(view);
   view.dispose();
 });

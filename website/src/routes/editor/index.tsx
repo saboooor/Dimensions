@@ -38,6 +38,8 @@ import Puzzle from 'lucide-icons-qwik/icons/Puzzle';
 import Boxes from 'lucide-icons-qwik/icons/Boxes';
 import Box from 'lucide-icons-qwik/icons/Box';
 import Maximize2 from 'lucide-icons-qwik/icons/Maximize2';
+import ZoomIn from 'lucide-icons-qwik/icons/ZoomIn';
+import ZoomOut from 'lucide-icons-qwik/icons/ZoomOut';
 import Sparkles from 'lucide-icons-qwik/icons/Sparkles';
 import Pause from 'lucide-icons-qwik/icons/Pause';
 import Play from 'lucide-icons-qwik/icons/Play';
@@ -1414,6 +1416,38 @@ export default component$(() => {
                     particle layers
                   </span>
                 )}
+              </div>
+              <div
+                role="group"
+                aria-label="Preview camera"
+                class="absolute right-3 bottom-3 flex items-center gap-1 rounded-xl border border-gray-800/80 bg-black/80 p-1"
+              >
+                <button
+                  type="button"
+                  class="lum-btn text-xs"
+                  disabled={!viewport.value}
+                  aria-label="Zoom in"
+                  onClick$={() => viewport.value?.zoomBy(-2)}
+                >
+                  <ZoomIn size={16} />
+                </button>
+                <button
+                  type="button"
+                  class="lum-btn text-xs"
+                  disabled={!viewport.value}
+                  aria-label="Zoom out"
+                  onClick$={() => viewport.value?.zoomBy(2)}
+                >
+                  <ZoomOut size={16} />
+                </button>
+                <button
+                  type="button"
+                  class="lum-btn text-xs"
+                  disabled={!viewport.value}
+                  onClick$={() => viewport.value?.resetCamera()}
+                >
+                  <RotateCcw size={14} /> Reset view
+                </button>
               </div>
             </div>
             <section
