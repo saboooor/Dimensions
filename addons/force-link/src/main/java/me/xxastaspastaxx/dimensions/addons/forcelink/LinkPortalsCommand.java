@@ -3,6 +3,7 @@ package me.xxastaspastaxx.dimensions.addons.forcelink;
 import java.util.List;
 import java.util.Locale;
 import me.xxastaspastaxx.dimensions.Dimensions;
+import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.commands.DimensionsCommand;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.completePortal.PortalLinks;
@@ -15,7 +16,7 @@ import org.bukkit.entity.Player;
 
 public class LinkPortalsCommand extends DimensionsCommand {
 
-  private static final List<String> ACTIONS = List.of("select", "set", "cancel");
+  private static final List<String> ACTIONS = List.of("select", "set", "cancel", "unlink");
   private final DimensionsForceLink main;
 
   public LinkPortalsCommand(
@@ -50,7 +51,7 @@ public class LinkPortalsCommand extends DimensionsCommand {
     }
     boolean select = action.equals("select");
     var selected = main.selections.get(id);
-    if (!select && selected == null) {
+    if (action.equals("set") && selected == null) {
       error(sender, "Select the first portal with /dim forceLink select.");
       return;
     }
@@ -65,6 +66,21 @@ public class LinkPortalsCommand extends DimensionsCommand {
       error(sender, "No portal found.");
       return;
     }
+    CompletePortal targetPeer = target.getLinkedPortal();
+    if (managed(target, targetPeer)) {
+      error(sender, "This link is managed by the proxy or Better Portals.");
+      return;
+    }
+    if (action.equals("unlink")) {
+      if (targetPeer == null) {
+        error(sender, "This portal has no link.");
+      } else if (PortalLinks.disconnectIfLinked(target, targetPeer)) {
+        success(sender, "Portal link removed. Both portals are still built.");
+      } else {
+        error(sender, "The link changed. Check the portal and try again.");
+      }
+      return;
+    }
     if (select) {
       main.selections.put(id, target);
       success(
@@ -76,13 +92,33 @@ public class LinkPortalsCommand extends DimensionsCommand {
       error(sender, "Select a different portal for the other end.");
       return;
     }
+    CompletePortal selectedPeer = selected.getLinkedPortal();
+    if (managed(selected, selectedPeer)) {
+      error(sender, "The selected link is managed by the proxy or Better Portals.");
+      return;
+    }
     if (!main.selections.remove(id, selected)
         || !manager.isRegistered(selected)
-        || !PortalLinks.replace(selected, target)) {
+        || !PortalLinks.replaceIfUnchanged(selected, target, selectedPeer, targetPeer)) {
       error(sender, "A portal is no longer available. Select the first portal again.");
       return;
     }
     success(sender, "Portals have been linked.");
+  }
+
+  private static boolean managed(CompletePortal portal, CompletePortal peer) {
+    if (peer == portal || managedEndpoint(portal)) return true;
+    if (peer == null) return false;
+    // A view may be between claiming both links and publishing its renderer tags.
+    return managedEndpoint(peer)
+        || (DimensionsAddon.getOption(portal, "betterPortal") != null
+            && DimensionsAddon.getOption(peer, "betterPortal") != null);
+  }
+
+  private static boolean managedEndpoint(CompletePortal portal) {
+    return portal.getTag("bungeeLink") != null
+        || portal.getTag("betterPortal") != null
+        || DimensionsAddon.getOption(portal, "bungeeServer") != null;
   }
 
   private static void success(CommandSender sender, String text) {

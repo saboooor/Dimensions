@@ -63,6 +63,27 @@ class PortalLinksTest {
   }
 
   @Test
+  void anInspectedPairCannotBeReplacedOrUnlinkedAfterAConcurrentChange() {
+    var first = portal();
+    var old = portal();
+    var current = portal();
+    var target = portal();
+    assertTrue(PortalLinks.connect(first, old));
+    assertTrue(PortalLinks.replace(first, current));
+    assertFalse(PortalLinks.disconnectIfLinked(first, old));
+    assertFalse(PortalLinks.replaceIfUnchanged(first, target, old, null));
+    assertFalse(PortalLinks.replaceIfUnchanged(target, first, null, old));
+    assertSame(current, first.getLinkedPortal());
+    assertSame(first, current.getLinkedPortal());
+    assertNull(target.getLinkedPortal());
+    assertTrue(PortalLinks.disconnectIfLinked(first, current));
+    assertNull(current.getLinkedPortal());
+    target.setLinkedPortal(target);
+    assertFalse(PortalLinks.disconnectIfLinked(target, target));
+    assertSame(target, target.getLinkedPortal());
+  }
+
+  @Test
   void aLateRestoreCannotStealAnExitOrResurrectARemovedPortal() {
     var a = portal();
     var b = portal();

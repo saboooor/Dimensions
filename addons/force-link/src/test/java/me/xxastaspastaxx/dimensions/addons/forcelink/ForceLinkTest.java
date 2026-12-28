@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import java.util.List;
 import java.util.UUID;
 import me.xxastaspastaxx.dimensions.Dimensions;
+import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortalManager;
 import me.xxastaspastaxx.dimensions.completePortal.PortalLinks;
@@ -47,6 +48,7 @@ class ForceLinkTest {
   @AfterEach
   void close() {
     dimensions.close();
+    DimensionsAddon.resetOptions();
   }
 
   private void look(CompletePortal portal) {
@@ -112,6 +114,58 @@ class ForceLinkTest {
     assertEquals(
         List.of("select", "set"), command.onTabComplete(player, new String[] {"forceLink", "se"}));
     assertTrue(command.onTabComplete(player, new String[] {"forceLink", "set", ""}).isEmpty());
+  }
+
+  @Test
+  void unlinkClearsReciprocalLinksWithoutConsumingTheSelection() {
+    execute("select");
+    PortalLinks.connect(first, second);
+    look(second);
+    execute("UNLINK");
+    assertNull(first.getLinkedPortal());
+    assertNull(second.getLinkedPortal());
+    assertSame(first, addon.selections.get(id));
+    execute("unlink");
+    verify(manager, never()).removePortal(any(), any(), any());
+    assertEquals(
+        List.of("unlink"), command.onTabComplete(player, new String[] {"forceLink", "un"}));
+  }
+
+  @Test
+  void oneWayUnlinkLeavesAnUnrelatedPairIntact() {
+    var third = new CompletePortal(null, null, null);
+    PortalLinks.connect(second, third);
+    first.setLinkedPortal(second);
+    execute("unlink");
+    assertNull(first.getLinkedPortal());
+    assertSame(third, second.getLinkedPortal());
+    assertSame(second, third.getLinkedPortal());
+  }
+
+  @Test
+  void neitherActionCanDetachAProxyOrAViewOwnedByBetterPortals() {
+    first.setLinkedPortal(first);
+    execute("unlink");
+    assertSame(first, first.getLinkedPortal());
+    first.unlinkPortal();
+    execute("select");
+    look(second);
+    second.setTag("bungeeLink", "other-server");
+    execute("set");
+    assertNull(second.getLinkedPortal());
+    second.setTag("bungeeLink", null);
+    var third = new CompletePortal(null, null, null);
+    PortalLinks.connect(second, third);
+    third.setTag("betterPortal", true);
+    execute("unlink");
+    execute("set");
+    assertSame(first, addon.selections.get(id));
+    assertSame(third, second.getLinkedPortal());
+    third.setTag("betterPortal", null);
+    DimensionsAddon.setOption(second, "betterPortal", true);
+    DimensionsAddon.setOption(third, "betterPortal", true);
+    execute("unlink");
+    assertSame(third, second.getLinkedPortal());
   }
 
   @Test

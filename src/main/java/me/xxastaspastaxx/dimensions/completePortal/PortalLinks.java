@@ -29,6 +29,29 @@ public final class PortalLinks {
     }
   }
 
+  /** After checking both endpoints, only replace the partners the caller inspected. */
+  public static boolean replaceIfUnchanged(
+      CompletePortal first,
+      CompletePortal second,
+      CompletePortal firstPeer,
+      CompletePortal secondPeer) {
+    synchronized (LOCK) {
+      return canPair(first, second)
+          && first.getLinkedPortal() == firstPeer
+          && second.getLinkedPortal() == secondPeer
+          && replace(first, second);
+    }
+  }
+
+  /** Remove only the inspected local link, never a new partner or a proxy self-link. */
+  public static boolean disconnectIfLinked(CompletePortal portal, CompletePortal expected) {
+    synchronized (LOCK) {
+      return canPair(portal, expected)
+          && portal.getLinkedPortal() == expected
+          && disconnect(portal);
+    }
+  }
+
   private static boolean canPair(CompletePortal a, CompletePortal b) {
     return a != null && b != null && a != b && !a.brokenPortal && !b.brokenPortal;
   }

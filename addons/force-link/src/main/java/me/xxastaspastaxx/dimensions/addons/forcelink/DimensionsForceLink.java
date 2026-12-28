@@ -47,9 +47,9 @@ public class DimensionsForceLink extends DimensionsAddon implements Listener {
         .registerCommand(
             new LinkPortalsCommand(
                 "forceLink",
-                "<select/set/cancel>",
+                "<select/set/cancel/unlink>",
                 new String[0],
-                "Link two portals or cancel a selection",
+                "Link or unlink portals, or cancel a selection",
                 "",
                 true,
                 this));
