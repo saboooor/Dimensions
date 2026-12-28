@@ -154,3 +154,151 @@ test('oversized files are declined before reading and a delayed read cannot undo
   expect(store.portalID).toBe('changed');
   expect(history).toEqual(createHistory());
 });
+
+const portalYaml = `
+# Server notes
+configVersion: 4.0.0
+Enable: false
+DisplayName: Moon gate
+Portal:
+  Frame:
+    Material: minecraft:glowstone
+    Face: all
+  InsideMaterial: water
+  LighterMaterial: water_bucket
+  InsideSprite: '<sprite:"minecraft:blocks":block/water_still>'
+  MinimumWidth: 6
+  MinimumHeight: 8
+World:
+  Name: 'on'
+Options:
+  TeleportDelay: 0
+  EnableParticles: false
+  ExitPortal:
+    Enable: false
+    FixedWidth: 8
+  AllowedWorlds: ['all', '!end']
+Addon:
+  Particles: [stars, fire]
+  HorizontalPortal: "true"
+  Unbreakable: [ENTITY, PISTON]
+  Custom:
+    'name.with.dots': 12
+`;
+
+test('opening a server YAML replaces the draft once, keeps add-ons and round trips through JSON', async () => {
+  const store = populated();
+  const before = snapshot(store);
+  const history = createHistory();
+  const file = new File([portalYaml], 'moon.gate.yml');
+  await openProjectFile(file, store, history);
+  expect(store).toMatchObject({
+    portalID: 'moon.gate',
+    portalEnabled: false,
+    frameBlock: 'minecraft:glowstone',
+    portalBlock: 'water',
+    lighterBlock: 'water_bucket',
+    width: 6,
+    height: 8,
+    targetWorld: 'on',
+    teleportDelay: 0,
+    enableParticles: false,
+    exitPortalEnable: false,
+    particleLayers: [],
+    selectedParticleLayerId: null,
+    particleFreq: 20,
+  });
+  expect(history.past).toEqual([before]);
+  const imported = snapshot(store);
+  step(history, store, 'undo');
+  expect(snapshot(store)).toBe(before);
+  step(history, store, 'redo');
+  expect(snapshot(store)).toBe(imported);
+  store.targetWorld = 'sun';
+  const reopened = draft();
+  await openProjectFile(projectFile(store, null), reopened, createHistory());
+  const output = Settings.toNested(buildProject(reopened, null).data);
+  expect(output).toMatchObject({
+    Enable: false,
+    DisplayName: 'Moon gate',
+    World: { Name: 'sun' },
+    Portal: {
+      Frame: { Material: 'minecraft:glowstone' },
+      InsideMaterial: 'water',
+      LighterMaterial: 'water_bucket',
+      InsideSprite: '<sprite:"minecraft:blocks":block/water_still>',
+    },
+    Options: {
+      AllowedWorlds: ['all', '!end'],
+      ExitPortal: { Enable: false, FixedWidth: 8 },
+    },
+    Addon: {
+      Particles: ['stars', 'fire'],
+      HorizontalPortal: 'true',
+      Unbreakable: ['ENTITY', 'PISTON'],
+      Custom: { 'name.with.dots': 12 },
+    },
+  });
+});
+
+test('legacy YAML filenames retain the plugin ID and sparse files use server defaults', async () => {
+  const store = draft();
+  await openProjectFile(
+    new File(
+      ['Portal.Frame.Material: STONE\nOptions.BuildExitPortal: false\n'],
+      'gate.yaml'
+    ),
+    store,
+    createHistory()
+  );
+  expect(store).toMatchObject({
+    portalID: 'gate.yaml',
+    portalEnabled: true,
+    width: 3,
+    height: 4,
+    targetWorld: 'world',
+    exitPortalEnable: false,
+  });
+  expect(buildProject(store, null).data).toMatchObject({
+    'Portal.ParticlesColor': '0;0;0',
+    'Portal.MaximumWidth': 14,
+    'Portal.MaximumHeight': 15,
+    'Entities.Spawning.Delay': '5000-10000',
+  });
+});
+
+test('invalid or unrelated YAML cannot replace a draft or change history', async () => {
+  const store = populated();
+  const before = snapshot(store);
+  const history = createHistory();
+  for (const content of [
+    '',
+    'null',
+    '[]',
+    'unrelated: config',
+    'Portal: [',
+    'Portal.Frame.Material: STONE\n---\nother: yes',
+    portalYaml.replace('MinimumHeight: 8', 'MinimumHeight: 50'),
+    portalYaml + 'a: &anchor [x]\nb: *anchor',
+    portalYaml + 'a: &cycle [*cycle]',
+    portalYaml + 'b: {<<: {foo: bar}}',
+    portalYaml + 'x: !!binary YWJj',
+    portalYaml + 'x: 2026-02-12',
+    portalYaml + 'a: .inf',
+    portalYaml + 'x: {constructor: {prototype: 1}}',
+    portalYaml + 'x: ' + '['.repeat(50) + ']'.repeat(50),
+    portalYaml + 'Enable: true',
+  ]) {
+    await expect(
+      openProjectFile(new File([content], 'bad.yml'), store, history),
+      content.slice(-65)
+    ).rejects.toThrow(ProjectFileError);
+    expect(snapshot(store)).toBe(before);
+    expect(history).toEqual(createHistory());
+  }
+  for (const name of ['.hidden.yml', '../file.yml', 'bad name.yml']) {
+    await expect(
+      openProjectFile(new File([portalYaml], name), store, history)
+    ).rejects.toThrow(ProjectFileError);
+  }
+});

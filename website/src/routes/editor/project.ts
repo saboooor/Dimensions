@@ -35,6 +35,14 @@ export type EditorDesign = ReturnType<typeof initialDesign> & {
   particleFreq: number;
 };
 
+function material(value: string, previous: unknown, fallback: string) {
+  // Preserve existing spelling and case-sensitive namespaced IDs on a round trip.
+  if (!value) return fallback;
+  return value === previous || value.includes(':')
+    ? value
+    : value.toUpperCase();
+}
+
 export function buildProject(
   store: EditorDesign,
   loaded: PortalProject | null
@@ -70,13 +78,21 @@ export function buildProject(
         previous?.DisplayName && previous.DisplayName !== original?.portalID
           ? previous.DisplayName
           : id,
-      'Portal.Frame.Material': (store.frameBlock || 'OBSIDIAN').toUpperCase(),
-      'Portal.InsideMaterial': (
-        store.portalBlock || 'NETHER_PORTAL'
-      ).toUpperCase(),
-      'Portal.LighterMaterial': (
-        store.lighterBlock || 'FLINT_AND_STEEL'
-      ).toUpperCase(),
+      'Portal.Frame.Material': material(
+        store.frameBlock,
+        previous?.['Portal.Frame.Material'],
+        'OBSIDIAN'
+      ),
+      'Portal.InsideMaterial': material(
+        store.portalBlock,
+        previous?.['Portal.InsideMaterial'],
+        'NETHER_PORTAL'
+      ),
+      'Portal.LighterMaterial': material(
+        store.lighterBlock,
+        previous?.['Portal.LighterMaterial'],
+        'FLINT_AND_STEEL'
+      ),
       'Portal.MinimumWidth': store.width,
       'Portal.MinimumHeight': store.height,
       'Portal.MaximumWidth': Math.max(

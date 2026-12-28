@@ -1209,7 +1209,7 @@ export default component$(() => {
                         onInput$={(e) => {
                           store.lighterBlock = (
                             e.target as HTMLInputElement
-                          ).value.toUpperCase();
+                          ).value;
                         }}
                         spellcheck={false}
                       />
@@ -1375,8 +1375,9 @@ export default component$(() => {
                     Project file
                   </h2>
                   <p class="text-xs leading-relaxed text-gray-400">
-                    Keep settings, add-ons and particle layers in a local JSON
-                    file. Use YAML on your server.
+                    Open a project or a server portal YAML file. Save as JSON to
+                    keep editable particle layers. YAML imports keep settings
+                    and pack links, and discard comments and formatting.
                   </p>
                 </div>
                 <div class="flex flex-wrap gap-2">
@@ -1394,7 +1395,7 @@ export default component$(() => {
                     <input
                       type="file"
                       class="sr-only"
-                      accept=".json,application/json"
+                      accept=".json,.yml,.yaml,application/json,application/yaml,text/yaml"
                       disabled={saving.value || opening.value}
                       onChange$={(_, input) => openFile(input)}
                     />

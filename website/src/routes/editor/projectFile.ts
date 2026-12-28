@@ -1,3 +1,4 @@
+import { load, YAML11_SCHEMA } from 'js-yaml';
 import { type EditorState, type History, record, snapshot } from './history';
 import {
   buildProject,
@@ -10,7 +11,8 @@ import { validateProject, type PortalProject } from './projectSchema';
 const maxBytes = 1024 * 1024;
 const format = 'dimensions-project';
 const tooLarge = 'Choose a project file of 1 MiB or less.';
-const invalid = 'Choose a valid Dimensions project file (.dimensions.json).';
+const invalid =
+  'Choose a Dimensions project (.dimensions.json) or a portal (.yml or .yaml).';
 export class ProjectFileError extends Error {}
 
 // Backups contain only the design. Never import a database ID, save token or access settings.
@@ -53,6 +55,48 @@ function decode(raw: string) {
   return normalize(content.project, invalid);
 }
 
+function decodePortal(raw: string, name: string) {
+  let data: unknown;
+  try {
+    data = load(raw, {
+      schema: YAML11_SCHEMA,
+      maxAliases: 0,
+      maxTotalMergeKeys: 0,
+      maxDepth: 40,
+    });
+  } catch {
+    throw new ProjectFileError(
+      'Choose one valid portal YAML document without aliases or merged keys.'
+    );
+  }
+  // CustomPortalLoader strips only .yml. A legacy .yaml suffix is part of the ID.
+  const portalID = name.replace(/\.yml$/i, '');
+  if (name.startsWith('.') || !validPortalName(portalID))
+    throw new ProjectFileError('Rename the file using a valid portal ID.');
+  const project = normalize(
+    { portalID, data, addons: [], particleLayers: [], particleFreq: 20 },
+    'Check the portal settings. The editor supports widths of 2–20 and heights of 3–20.'
+  );
+  if (!project.data['Portal.Frame.Material'])
+    throw new ProjectFileError(
+      'Choose a Dimensions portal YAML file with Portal.Frame.Material.'
+    );
+
+  // Match the server when optional settings are missing from a hand-written file.
+  project.data = {
+    DisplayName: 'Unnamed',
+    'Portal.ParticlesColor': '0;0;0',
+    'Portal.MinimumWidth': 3,
+    'Portal.MinimumHeight': 4,
+    'Portal.MaximumWidth': 14,
+    'Portal.MaximumHeight': 15,
+    'World.Name': 'world',
+    'Entities.Spawning.Delay': '5000-10000',
+    ...project.data,
+  };
+  return project;
+}
+
 function normalize(value: unknown, message: string) {
   const project = validateProject(value);
   if (
@@ -85,7 +129,10 @@ export async function openProjectFile(
 ) {
   if (file.size > maxBytes) throw new ProjectFileError(tooLarge);
   const before = snapshot(store);
-  const { particleLayers, particleFreq, ...base } = decode(await file.text());
+  const raw = await file.text();
+  const { particleLayers, particleFreq, ...base } = /\.ya?ml$/i.test(file.name)
+    ? decodePortal(raw, file.name)
+    : decode(raw);
   if (before !== snapshot(store))
     throw new ProjectFileError(
       'The design changed while opening the file. Open it again to replace the draft.'
