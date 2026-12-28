@@ -3,7 +3,6 @@ package me.xxastaspastaxx.dimensions.completePortal;
 import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
-import me.xxastaspastaxx.dimensions.DimensionsUtils;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -154,78 +153,8 @@ public class PortalGeometry {
   /** Check if there is a portal structure at the location */
   public PortalGeometry getPortal(CustomPortal customPortal, Location loc, boolean zAxis) {
 
-    loc = loc.getBlock().getLocation();
-
-    Vector min = new Vector();
-    Vector max = new Vector();
-
-    Location minLocation = loc.clone();
-    Location maxLocation = loc.clone();
-
-    for (int i = 0; i < customPortal.getMaximumHeight(); i++) {
-      if (!customPortal.isPortalBlock(minLocation.getBlock())) minLocation.add(0, -1, 0);
-      if (!customPortal.isPortalBlock(maxLocation.getBlock())) maxLocation.add(0, 1, 0);
-    }
-    if (!customPortal.isPortalBlock(minLocation.getBlock())
-        || !customPortal.isPortalBlock(maxLocation.getBlock())) return null;
-
-    min.setY(minLocation.getY());
-    max.setY(maxLocation.getY());
-
-    if (!zAxis) {
-      minLocation = loc.clone();
-      maxLocation = loc.clone();
-      for (int i = 0; i < customPortal.getMaximumWidth(); i++) {
-        if (!customPortal.isPortalBlock(minLocation.getBlock())) minLocation.add(-1, 0, 0);
-        if (!customPortal.isPortalBlock(maxLocation.getBlock())) maxLocation.add(1, 0, 0);
-      }
-    } else {
-      minLocation = loc.clone();
-      maxLocation = loc.clone();
-      for (int i = 0; i < customPortal.getMaximumWidth(); i++) {
-        if (!customPortal.isPortalBlock(minLocation.getBlock())) minLocation.add(0, 0, -1);
-        if (!customPortal.isPortalBlock(maxLocation.getBlock())) maxLocation.add(0, 0, 1);
-      }
-    }
-
-    if (!customPortal.isPortalBlock(minLocation.getBlock())
-        || !customPortal.isPortalBlock(maxLocation.getBlock())) return null;
-
-    min.setX(minLocation.getX());
-    min.setZ(minLocation.getZ());
-
-    max.setX(maxLocation.getX());
-    max.setZ(maxLocation.getZ());
-
-    if (max.getY() - min.getY() > customPortal.getMaximumHeight() - 1
-        || max.getY() - min.getY() < customPortal.getMinimumHeight() - 1) return null;
-    if (!zAxis
-        && (max.getX() - min.getX() > customPortal.getMaximumWidth() - 1
-            || max.getX() - min.getX() < customPortal.getMinimumWidth() - 1)) return null;
-    if (zAxis
-        && (max.getZ() - min.getZ() > customPortal.getMaximumWidth() - 1
-            || max.getZ() - min.getZ() < customPortal.getMinimumWidth() - 1)) return null;
-
-    World world = loc.getWorld();
-    for (double y = min.getY(); y <= max.getY(); y++) {
-      for (double side = zAxis ? min.getZ() : min.getX();
-          side <= (zAxis ? max.getZ() : max.getX());
-          side++) {
-        if ((y == min.getY() || y == max.getY())
-            && ((side == (zAxis ? min.getZ() : min.getX()))
-                || (side == (zAxis ? max.getZ() : max.getX())))) continue; // skip corner check
-        Block block =
-            new Location(world, zAxis ? min.getX() : side, y, !zAxis ? min.getZ() : side)
-                .getBlock();
-        if ((y == min.getY() || y == max.getY())
-            || ((side == (zAxis ? min.getZ() : min.getX()))
-                || (side == (zAxis ? max.getZ() : max.getX())))) {
-          if (!customPortal.isPortalBlock(block)) return null;
-        } else if (!DimensionsUtils.isAir(block)) return null;
-      }
-    }
-
-    return new PortalGeometry(min, max);
+    var frame = PortalFrame.vertical(customPortal, loc, zAxis, customPortal::isPortalBlock);
+    return frame == null ? null : new PortalGeometry(frame.min(), frame.max());
   }
 
   /**
