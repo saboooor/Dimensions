@@ -11,6 +11,14 @@ export const ShapeDefaults: Record<string, ShapeConfig["params"]> = {
   custom: { expression: "", count: 10 },
 };
 
+// Playback and rendering must agree on omitted or legacy shape parameters.
+export function shapeParameter(shape: ShapeConfig, key: string): number {
+  const value = shape.params[key];
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  const fallback = ShapeDefaults[shape.type]?.[key] ?? ShapeDefaults.custom[key];
+  return typeof fallback === "number" ? fallback : 0;
+}
+
 export const ShapeParamLabels: Record<string, string> = {
   radius: "Radius",
   density: "Particle Count",

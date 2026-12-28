@@ -45,7 +45,7 @@ import Sparkles from 'lucide-icons-qwik/icons/Sparkles';
 import Pause from 'lucide-icons-qwik/icons/Pause';
 import Play from 'lucide-icons-qwik/icons/Play';
 import StepForward from 'lucide-icons-qwik/icons/StepForward';
-import { ParticlePreview } from './particlePreview';
+import { layerMoves, ParticlePreview } from './particlePreview';
 import Library from 'lucide-icons-qwik/icons/Library';
 import Plus from 'lucide-icons-qwik/icons/Plus';
 import Layers from 'lucide-icons-qwik/icons/Layers';
@@ -483,11 +483,13 @@ export default component$(() => {
       return;
     }
     const freeze = track(() => paused.value);
-    if (freeze)
+    const moving =
+      !freeze && track(() => store.particleLayers.some(layerMoves));
+    if (!moving)
       track(() =>
         JSON.stringify([store.width, previewHeight.value, store.particleLayers])
       );
-    playback.sync(freeze);
+    playback.sync(freeze, moving);
   });
 
   const exportParticles = $(() => {

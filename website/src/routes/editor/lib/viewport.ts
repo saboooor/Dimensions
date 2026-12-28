@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Utils } from "./utils";
-import { ShapeDefaults, ShapeParamRanges } from "./shapeParameters";
+import { shapeParameter, ShapeParamRanges } from "./shapeParameters";
 import { maxFrameSize } from "../frameSize";
 import { portalFaces } from "../portalFaces";
 import type { LayerData, ParticleConfig, ParticleFrame, ParticlePoint } from "./types";
@@ -540,15 +540,8 @@ export class Viewport {
   }
 
   _calcParticlePoints(layer: LayerData, pw: number, ph: number, t: number): ParticlePoint[] {
-    const { type, params } = layer.shape;
-    const defaults = ShapeDefaults[type] ?? ShapeDefaults.custom;
-    const parameter = (key: string): number => {
-      const value = params[key];
-      const fallback = defaults[key] ?? ShapeDefaults.custom[key];
-      return typeof value === "number" && Number.isFinite(value)
-        ? value
-        : typeof fallback === "number" ? fallback : 0;
-    };
+    const { type } = layer.shape;
+    const parameter = (key: string) => shapeParameter(layer.shape, key);
     // A manually typed value reaches the live preview before save validation.
     const pointCount = (key: "density" | "count") => {
       const range = ShapeParamRanges[key];

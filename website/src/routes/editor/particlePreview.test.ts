@@ -77,3 +77,65 @@ test('pausing before the first frame handles request zero and reflects edits onc
   expect(update.mock.lastCall?.[1]).toBe(0);
   preview.stop();
 });
+
+test('a stationary layer only redraws for edits and wakes immediately when motion starts', () => {
+  const { preview, view, layers, pending, tick, update } = setup();
+  layers[0] = structuredClone(Presets.definitions['Pink Ring'].layers[0]);
+  preview.sync(false);
+  for (let i = 0; i < 120; i++) tick(i * 16);
+  expect(update).toHaveBeenCalledTimes(1);
+  expect(pending.size).toBe(0);
+  preview.step();
+  expect(update).toHaveBeenCalledTimes(1);
+  layers[0].position.x = 2;
+  preview.sync(false);
+  expect(update).toHaveBeenCalledTimes(2);
+  expect(view.captureParticles()[0].points[0].x).toBeCloseTo(3.5);
+  layers[0].shape.params.speed = 1;
+  preview.sync(false);
+  tick(3000);
+  tick(3500);
+  expect(pending.size).toBe(1);
+  expect(view.captureParticles()[0].points[0].x).toBeLessThan(3.5);
+  layers[0].shape.params.speed = 0;
+  preview.sync(false);
+  expect(pending.size).toBe(0);
+  expect(view.captureParticles()[0].points[0].x).toBeCloseTo(3.5);
+  preview.stop();
+});
+
+test('only visible motion keeps playback running, including omitted shape defaults', () => {
+  const { preview, layers, pending } = setup();
+  const layer = layers[0];
+  for (const type of [
+    'ring',
+    'spiral',
+    'helix',
+    'vortex',
+    'rain',
+    'random',
+    'border',
+    'custom',
+  ]) {
+    layer.shape = { type, params: { speed: 0, offsetRange: 0 } };
+    preview.sync(false);
+    expect(pending.size).toBe(0);
+    layer.animation.float = true;
+    preview.sync(false);
+    expect(pending.size).toBe(1);
+    layer.animation.float = false;
+    layer.shape.params = {};
+    preview.sync(false);
+    expect(pending.size).toBe(
+      ['ring', 'custom', 'random'].includes(type) ? 0 : 1
+    );
+  }
+  layer.shape = { type: 'ring', params: {} };
+  layer.animation = { rotate: true, rotateSpeed: 1, float: false };
+  preview.sync(false);
+  expect(pending.size).toBe(1);
+  layer.enabled = false;
+  preview.sync(false);
+  expect(pending.size).toBe(0);
+  preview.stop();
+});
