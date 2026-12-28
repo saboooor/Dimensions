@@ -1,112 +1,54 @@
-# Qwik City App ⚡️
+# Dimensions website
 
-- [Qwik Docs](https://qwik.dev/)
-- [Discord](https://qwik.dev/chat)
-- [Qwik GitHub](https://github.com/QwikDev/qwik)
-- [@QwikDev](https://twitter.com/QwikDev)
-- [Vite](https://vitejs.dev/)
+The [portal editor](src/routes/editor/), [guides](src/routes/docs/), portal gallery and account tools run on Qwik and Cloudflare Workers. The [plugin](../README.md) builds independently with Gradle.
 
----
+## Run locally
 
-## Project Structure
+Use Vite+ (`vp`), Node.js 23.11 or newer and Bun. The [package manifest](package.json) selects Bun 1.3.14. Run these commands from the repository root.
 
-This project is using Qwik with [QwikCity](https://qwik.dev/qwikcity/overview/). QwikCity is just an extra set of tools on top of Qwik to make it easier to build a full site, including directory-based routing, layouts, and more.
-
-Inside your project, you'll see the following directory structure:
-
-```
-├── public/
-│   └── ...
-└── src/
-    ├── components/
-    │   └── ...
-    └── routes/
-        └── ...
+```sh
+cd website
+vp install --frozen-lockfile
+vp exec wrangler d1 migrations apply dimensions --local
+vp run prebuild
+vp run dev
 ```
 
-- `src/routes`: Provides the directory-based routing, which can include a hierarchy of `layout.tsx` layout files, and an `index.tsx` file as the page. Additionally, `index.ts` files are endpoints. Please see the [routing docs](https://qwik.dev/qwikcity/routing/overview/) for more info.
+Open the URL printed by the dev server. The editor works without an account. To test saving a design without connecting external services, use **Save file** and **Open file** for a local project, or run the Worker checks below.
 
-- `src/components`: Recommended directory for components.
+`prebuild` generates the editor manifests and copies block and item textures into `public/editor/Images/`. It uses the local `Minecraft-default-assets` texture tree when available and falls back to the installed Minecraft assets. Run it again after changing the source textures. The production build includes this step.
 
-- `public`: Any static assets, like images, can be placed in the public directory. Please see the [Vite public directory](https://vitejs.dev/guide/assets.html#the-public-directory) for more info.
+## Local configuration
 
-## Add Integrations and deployment
+Start with [the variable names in .env.example](.env.example). Keep local values in an ignored `.env` file and production secrets in the Worker environment. Never commit credentials.
 
-Use the `pnpm qwik add` command to add additional integrations. Some examples of integrations includes: Cloudflare, Netlify or Express Server, and the [Static Site Generator (SSG)](https://qwik.dev/qwikcity/guides/static-site-generation/).
+| Capability | Configuration |
+| --- | --- |
+| Sessions and Discord sign-in | Provide a stable `AUTH_SECRET`, `AUTH_DISCORD_ID` and `AUTH_DISCORD_SECRET`. The temporary secret used when none is configured lasts only for one Worker instance. |
+| Separate Discord linking callback | Set `DISCORD_REDIRECT_URI` to the registered `/linkDiscord/` callback for that environment. |
+| PayPal Supporter verification | Requires `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET`. Leave both unset for local development. Tests use simulated responses. For orders, the site checks [completed captures](https://developer.paypal.com/api/orders/v2/definitions/order_status/) before granting Supporter. |
+| Remote Drizzle administration | [drizzle.config.ts](drizzle.config.ts) reads `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_DATABASE_ID` and `CLOUDFLARE_D1_TOKEN`. Local Wrangler migrations and tests work without these. |
 
-```shell
-pnpm qwik add # or `pnpm qwik add`
+## Verify a change
+
+Run these commands inside `website/`.
+
+```sh
+vp check
+vp run build.types
+vp run lint
+vp run fmt.check
+vp run drizzle:check
+vp test run
+vp run build
+vp run test.worker
 ```
 
-## Development
+The database tests use Miniflare with fresh local D1 instances and the checked-in migrations. Run `test.worker` after the build. It loads the production server entry, checks guest navigation and editor controls, and verifies private portal access with two local accounts. It needs no browser, OAuth login or remote database.
 
-Development mode uses [Vite's development server](https://vitejs.dev/). The `dev` command will server-side render (SSR) the output during development.
+## Data and deployment
 
-```shell
-npm start # or `pnpm start`
-```
-
-> Note: during dev mode, Vite may request a significant number of `.js` files. This does not represent a Qwik production build.
-
-## Preview
-
-The preview command will create a production build of the client modules, a production build of `src/entry.preview.tsx`, and run a local server. The preview server is only for convenience to preview a production build locally and should not be used as a production server.
-
-```shell
-pnpm preview # or `pnpm preview`
-```
-
-## Production
-
-The production build will generate client and server modules by running both client and server build commands. The build command will use Typescript to run a type check on the source code.
-
-```shell
-pnpm build # or `pnpm build`
-```
-
-## Cloudflare Pages
-
-Cloudflare's [wrangler](https://github.com/cloudflare/wrangler) CLI can be used to preview a production build locally. To start a local server, run:
-
-```
-pnpm serve
-```
-
-Then visit [http://localhost:8787/](http://localhost:8787/)
-
-### Deployments
-
-[Cloudflare Pages](https://pages.cloudflare.com/) are deployable through their [Git provider integrations](https://developers.cloudflare.com/pages/platform/git-integration/).
-
-If you don't already have an account, then [create a Cloudflare account here](https://dash.cloudflare.com/sign-up/pages). Next go to your dashboard and follow the [Cloudflare Pages deployment guide](https://developers.cloudflare.com/pages/framework-guides/deploy-anything/).
-
-Within the projects "Settings" for "Build and deployments", the "Build command" should be `pnpm build`, and the "Build output directory" should be set to `dist`.
-
-### Function Invocation Routes
-
-Cloudflare Page's [function-invocation-routes config](https://developers.cloudflare.com/pages/platform/functions/routing/#functions-invocation-routes) can be used to include, or exclude, certain paths to be used by the worker functions. Having a `_routes.json` file gives developers more granular control over when your Function is invoked.
-This is useful to determine if a page response should be Server-Side Rendered (SSR) or if the response should use a static-site generated (SSG) `index.html` file.
-
-By default, the Cloudflare pages adaptor _does not_ include a `public/_routes.json` config, but rather it is auto-generated from the build by the Cloudflare adaptor. An example of an auto-generate `dist/_routes.json` would be:
-
-```
-{
-  "include": [
-    "/*"
-  ],
-  "exclude": [
-    "/_headers",
-    "/_redirects",
-    "/build/*",
-    "/favicon.ico",
-    "/manifest.json",
-    "/service-worker.js",
-    "/about"
-  ],
-  "version": 1
-}
-```
-
-In the above example, it's saying _all_ pages should be SSR'd. However, the root static files such as `/favicon.ico` and any static assets in `/build/*` should be excluded from the Functions, and instead treated as a static file.
-
-In most cases the generated `dist/_routes.json` file is ideal. However, if you need more granular control over each path, you can instead provide you're own `public/_routes.json` file. When the project provides its own `public/_routes.json` file, then the Cloudflare adaptor will not auto-generate the routes config and instead use the committed one within the `public` directory.
+- [wrangler.jsonc](wrangler.jsonc) names the `dimensions` Worker, its D1 binding `dimensions` and its static asset binding `ASSETS`. The Worker entry is `dist/_worker.js`.
+- Keep [drizzle/schema.ts](drizzle/schema.ts) in sync with [drizzle/migrations/](drizzle/migrations/). After schema edits, use `vp run drizzle:generate`, review the SQL and metadata, then apply and test locally. The install hook also runs schema generation and Wrangler type generation.
+- Before deploying, check which migrations are pending on the target database. The `0003_minecraft_uuid` and `0004_portal_maker` indexes speed up player and creator lookups. The local migration command affects only the local database.
+- For Cloudflare Workers Builds, connect the `dimensions` Worker to `saboooor/Dimensions` on `main`. Set the root directory to `website`, build with `bun run build` and deploy with `bun run deploy`. The deploy command publishes the Worker. For a packaging check without publishing, run `vp exec wrangler deploy --dry-run` after the build.
