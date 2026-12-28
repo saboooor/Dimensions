@@ -24,6 +24,8 @@ class StyledExitSizeTest {
     var target = new Location(world, -1.5, 64, 8.5);
     geometry.buildPortal(target, world, type);
     verify(style).setPortal(target.toBlockLocation(), world, min, new Vector(10, 64, 4), true);
+    geometry.buildEntrance(target, world, type);
+    verify(style).setPortal(target.toBlockLocation(), world, min, max, true);
     assertEquals(new Vector(10, 60, 1), min);
     assertEquals(new Vector(10, 70, 10), max);
   }

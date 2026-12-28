@@ -97,7 +97,7 @@ class PortalBlockSnapshotTest {
       for (var end : List.of(new Vector(7, 4, 0), new Vector(0, 4, 7))) {
         contents.clear();
         var geometry = PortalGeometry.nullGeometry().createGeometry(new Vector(), end);
-        var snapshot = PortalBlockSnapshot.capture(world, geometry, portal);
+        var snapshot = PortalBlockSnapshot.capture(world, geometry);
         geometry.buildPortal(new Location(world, 0, 0, 0), world, portal);
         var changes = snapshot.changes();
         assertEquals(8 * 5 + 2 * 6, changes.size());
@@ -112,12 +112,12 @@ class PortalBlockSnapshotTest {
 
   @Test
   void horizontalFootprintIncludesThePlatformAndSavesOnlyChanges() {
-    var geometry = PortalGeometry.nullGeometry().createGeometry(new Vector(), new Vector(3, 0, 3));
+    var geometry = PortalGeometry.nullGeometry().createGeometry(new Vector(), new Vector(3, 0, 5));
     geometry.getInsideMin().setY(0);
-    var snapshot = PortalBlockSnapshot.capture(world, geometry, portal);
-    assertEquals(16 + 4, blocks.size());
+    var snapshot = PortalBlockSnapshot.capture(world, geometry);
+    assertEquals(24 + 8, blocks.size());
     contents.put(new Vector(2, -1, 2), frame);
-    contents.put(new Vector(3, 0, 3), frame);
+    contents.put(new Vector(3, 0, 5), frame);
     assertEquals(2, snapshot.changes().size());
   }
 
@@ -125,13 +125,38 @@ class PortalBlockSnapshotTest {
   void refusesOutOfWorldAndTileDataBeforeAnyChanges() {
     var geometry =
         PortalGeometry.nullGeometry().createGeometry(new Vector(0, 318, 0), new Vector(3, 322, 0));
-    assertNull(PortalBlockSnapshot.capture(world, geometry, portal));
+    assertNull(PortalBlockSnapshot.capture(world, geometry));
     assertTrue(blocks.isEmpty());
     geometry = PortalGeometry.nullGeometry().createGeometry(new Vector(), new Vector(3, 4, 0));
     var tile = mock(TileState.class);
     when(block(new Vector(2, 3, 0)).getState(false)).thenReturn(tile);
-    assertNull(PortalBlockSnapshot.capture(world, geometry, portal));
+    assertNull(PortalBlockSnapshot.capture(world, geometry));
     assertTrue(contents.isEmpty());
+  }
+
+  @Test
+  void oversizedCornerDistancesCannotWrapIntoASmallerSnapshot() {
+    var factory = PortalGeometry.nullGeometry();
+    for (var end : List.of(new Vector(259, 4, 0), new Vector(0, 260, 3))) {
+      assertNull(PortalBlockSnapshot.capture(world, factory.createGeometry(new Vector(), end)));
+    }
+    assertTrue(blocks.isEmpty());
+  }
+
+  @Test
+  void fixedExitsCannotResizeTheRequestedEntranceOrItsRollback() {
+    when(portal.getFixedExitPortalWidth()).thenReturn(7);
+    when(portal.getFixedExitPortalHeight()).thenReturn(6);
+    assertRejectedBuild(false, false);
+    assertEquals(24, blocks.size());
+    assertFalse(blocks.containsKey(new Vector(4, 0, 0)));
+  }
+
+  @Test
+  void aSmallerFixedExitDoesNotLeaveAGapInTheEntrance() {
+    when(portal.getFixedExitPortalWidth()).thenReturn(2);
+    when(portal.getFixedExitPortalHeight()).thenReturn(2);
+    assertRejectedBuild(false, false);
   }
 
   @Test

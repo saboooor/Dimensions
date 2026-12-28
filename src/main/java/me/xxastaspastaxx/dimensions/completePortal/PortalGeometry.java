@@ -184,12 +184,28 @@ public class PortalGeometry {
    * @param customPortal
    */
   public void buildPortal(Location newLocation, World destinationWorld, CustomPortal customPortal) {
+    placeFrame(newLocation, destinationWorld, customPortal, getExitSpan(customPortal));
+  }
+
+  /** Place this exact entrance. Fixed exit settings apply only to the destination. */
+  public void buildEntrance(Location location, World world, CustomPortal type) {
+    if (type.getFixedExitPortalWidth() == -1 && type.getFixedExitPortalHeight() == -1) {
+      // Respect existing add-ons that customize the normal build method.
+      buildPortal(location, world, type);
+      return;
+    }
+    placeFrame(location, world, type, getMax().clone().subtract(getMin()));
+  }
+
+  /** Place the supplied block offsets using this provider's frame materials. */
+  protected void placeFrame(
+      Location newLocation, World destinationWorld, CustomPortal customPortal, Vector span) {
 
     newLocation = newLocation.getBlock().getLocation();
 
-    double maxY = (newLocation.getY() + getPortalHeight(customPortal));
+    double maxY = newLocation.getY() + span.getBlockY();
     double maxSide =
-        ((zAxis ? newLocation.getZ() : newLocation.getX()) + getPortalWidth(customPortal));
+        zAxis ? newLocation.getZ() + span.getBlockZ() : newLocation.getX() + span.getBlockX();
 
     for (double y = newLocation.getY(); y <= maxY; y++) {
       for (double side = (zAxis ? newLocation.getZ() : newLocation.getX());

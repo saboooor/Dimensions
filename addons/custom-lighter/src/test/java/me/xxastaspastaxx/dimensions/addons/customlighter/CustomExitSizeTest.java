@@ -43,5 +43,9 @@ class CustomExitSizeTest {
     assertTrue(visited.contains(new Vector(0, 64, 0)));
     verify(frame, times(14)).placeBlock(block);
     verify(block, times(6)).setType(Material.AIR);
+    visited.clear();
+    geometry.buildEntrance(new Location(world, -2.75, 60.2, 0.8), world, type);
+    assertEquals(80, visited.size());
+    assertTrue(visited.contains(new Vector(6, 67, 0)));
   }
 }

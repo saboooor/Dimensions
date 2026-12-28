@@ -220,7 +220,7 @@ public class DimensionsPortablePortals extends DimensionsAddon implements Listen
 
     PortalGeometry geom =
         PortalGeometry.getPortalGeometry(portal).createGeometry(min.toVector(), max.toVector());
-    PortalBlockSnapshot snapshot = PortalBlockSnapshot.capture(world, geom, portal);
+    PortalBlockSnapshot snapshot = PortalBlockSnapshot.capture(world, geom);
     if (snapshot == null) {
       target.sendMessage(
           "§7[§cDimensions§7] §cCannot build here. Check the world height and move any blocks with"
@@ -250,7 +250,7 @@ public class DimensionsPortablePortals extends DimensionsAddon implements Listen
     if (forceWorld != null) tempPortal.setTag("portableForceWorld", forceWorld);
 
     try {
-      geom.buildPortal(min, world, portal);
+      geom.buildEntrance(min, world, portal);
     } catch (RuntimeException failure) {
       PortalBlockSnapshot.restore(world, snapshot.changes());
       throw failure;

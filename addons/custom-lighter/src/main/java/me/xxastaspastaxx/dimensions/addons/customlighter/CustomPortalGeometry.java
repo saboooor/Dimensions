@@ -34,13 +34,14 @@ public class CustomPortalGeometry extends PortalGeometry {
   }
 
   @Override
-  public void buildPortal(Location newLocation, World destinationWorld, CustomPortal customPortal) {
+  protected void placeFrame(
+      Location newLocation, World destinationWorld, CustomPortal customPortal, Vector span) {
 
     newLocation = newLocation.toBlockLocation();
     boolean zAxis = iszAxis();
-    double maxY = newLocation.getY() + getPortalHeight(customPortal);
+    double maxY = newLocation.getY() + span.getBlockY();
     double maxSide =
-        ((zAxis ? newLocation.getZ() : newLocation.getX()) + getPortalWidth(customPortal));
+        zAxis ? newLocation.getZ() + span.getBlockZ() : newLocation.getX() + span.getBlockX();
 
     for (double y = newLocation.getY(); y <= maxY; y++) {
       for (double side = (zAxis ? newLocation.getZ() : newLocation.getX());

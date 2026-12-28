@@ -31,11 +31,9 @@ public class CustomPortalGeometry extends PortalGeometry {
   }
 
   @Override
-  public void buildPortal(Location newLocation, World destinationWorld, CustomPortal customPortal) {
+  protected void placeFrame(
+      Location newLocation, World destinationWorld, CustomPortal customPortal, Vector span) {
 
-    int width = getPortalWidth(customPortal);
-    int height = getPortalHeight(customPortal);
-    Vector span = iszAxis() ? new Vector(0, height, width) : new Vector(width, height, 0);
     frameManager.setPortal(
         newLocation.toBlockLocation(),
         destinationWorld,

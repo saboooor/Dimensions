@@ -68,10 +68,10 @@ public class HorizontalPortalGeometry extends PortalGeometry {
   }
 
   @Override
-  public void buildPortal(Location newLocation, World destinationWorld, CustomPortal customPortal) {
+  protected void placeFrame(
+      Location newLocation, World destinationWorld, CustomPortal customPortal, Vector span) {
 
     newLocation = newLocation.toBlockLocation();
-    var span = getExitSpan(customPortal);
     double maxX = newLocation.getX() + span.getBlockX();
     double maxZ = newLocation.getZ() + span.getBlockZ();
 

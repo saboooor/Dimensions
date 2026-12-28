@@ -4,12 +4,17 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import me.xxastaspastaxx.dimensions.AxisOrFace;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.events.CustomPortalUseEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.Test;
 
@@ -45,6 +50,37 @@ class HorizontalExitTest {
     assertFalse(geometry.getBoundingBox().contains(2, 64, 10));
     when(type.getFixedExitPortalWidth()).thenReturn(3);
     assertEquals(new Vector(3, 0, 3), geometry.getExitSpan(type));
+  }
+
+  @Test
+  void fixedExitWidthCannotExpandAHorizontalEntrance() {
+    var world = mock(World.class);
+    var block = mock(Block.class);
+    var material = mock(Material.class);
+    when(type.getFixedExitPortalWidth()).thenReturn(7);
+    when(type.getOutsideMaterial()).thenReturn(material);
+    when(type.getAxisOrFace()).thenReturn(mock(AxisOrFace.class));
+    when(block.getRelative(BlockFace.DOWN)).thenReturn(block);
+    when(block.getType()).thenReturn(material);
+    when(material.isSolid()).thenReturn(true);
+    var visited = new HashSet<Vector>();
+    when(world.getBlockAt(any(Location.class)))
+        .thenAnswer(
+            call -> {
+              Location point = call.getArgument(0);
+              visited.add(point.toVector());
+              return block;
+            });
+
+    var start = geometry.getMin().toLocation(world);
+    geometry.buildEntrance(start, world, type);
+    assertEquals(5 * 8, visited.size());
+    assertTrue(visited.contains(geometry.getMax()));
+    assertFalse(visited.contains(new Vector(3, 64, 3)));
+    visited.clear();
+    geometry.buildPortal(start, world, type);
+    assertEquals(8 * 8, visited.size());
+    assertTrue(visited.contains(new Vector(5, 64, 10)));
   }
 
   @Test

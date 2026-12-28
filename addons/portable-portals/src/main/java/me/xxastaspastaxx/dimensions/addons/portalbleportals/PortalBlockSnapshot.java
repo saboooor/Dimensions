@@ -4,8 +4,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import me.xxastaspastaxx.dimensions.completePortal.PortalFrame;
 import me.xxastaspastaxx.dimensions.completePortal.PortalGeometry;
-import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.block.Block;
@@ -17,7 +17,7 @@ import org.bukkit.util.Vector;
 final class PortalBlockSnapshot {
   private final Map<Block, BlockData> originals = new LinkedHashMap<>();
 
-  static PortalBlockSnapshot capture(World world, PortalGeometry geometry, CustomPortal portal) {
+  static PortalBlockSnapshot capture(World world, PortalGeometry geometry) {
     PortalBlockSnapshot snapshot = new PortalBlockSnapshot();
     Vector min = geometry.getMin();
     int x = min.getBlockX();
@@ -25,15 +25,15 @@ final class PortalBlockSnapshot {
     int z = min.getBlockZ();
     boolean flat = geometry.getInsideMin().getBlockY() == y;
     boolean alongZ = geometry.iszAxis();
-    int width =
-        flat
-            ? geometry.getPortalWidth()
-            : Math.max(geometry.getPortalWidth(), geometry.getPortalWidth(portal));
-    int height =
-        flat ? width : Math.max(geometry.getPortalHeight(), geometry.getPortalHeight(portal));
+    // Check raw corner distances before the signed byte getters can wrap.
+    Vector max = geometry.getMax();
+    int width = alongZ ? max.getBlockZ() - z : max.getBlockX() - x;
+    int height = flat ? max.getBlockZ() - z : max.getBlockY() - y;
 
     if (width < 2
         || height < 2
+        || width >= PortalFrame.MAX_SIZE
+        || height >= PortalFrame.MAX_SIZE
         || y - (flat ? 1 : 0) < world.getMinHeight()
         || y + (flat ? 0 : height) >= world.getMaxHeight()) return null;
 
