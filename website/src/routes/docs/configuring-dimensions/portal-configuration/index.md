@@ -1,71 +1,94 @@
 ---
 title: Portal configuration
 date_created: 08-08-2022
-last_updated: 08-08-2022
-description: Configuring portals
+last_updated: 12-27-2026
+description: Choose materials, frame limits, destinations and exit behavior for a portal
 ---
 
 # Portal configuration
 
-#### Enable | default: true
+Put one YAML file per portal type in `plugins/Dimensions/Portals/`. The filename `garden.yml` gives the portal ID `garden`. You can edit a copy in the [portal editor](/editor/).
 
-Set `Enable: false` and run `/dim reload` to disable this portal type.
-Existing locations, links and tags stay in the save file. Set `Enable: true`
-and reload to restore portals whose frames are still intact.
+## Example
 
-#### DisplayName | default: Unnamed
+This example uses a glowstone frame, water inside and a water bucket to ignite it. Replace `world_aether` with the name of a loaded world.
 
-The "pretty" way that the plugin talks about the portal
-
-#### Portal.Frame.Mateiral | default: COBBLESTONE
-
-The outside of the portal
-
-#### Portal.Frame.Face | default: all
-
-\['all','x','y','z','NORTH','EAST','WEST','SOUTH']
-
-#### Portal.InsideMaterial | default: NETHER_PORTAL
-
-The block that is going to fill the inside
-
-#### Portal.LighterMaterial | default: FLINT*AN&#x44;*\_\_&#x53;TEEL
-
-The item that ignites the portal
-
-#### Portal.ParticlesColor | default: 0;0;0
-
-r;g;b
-
-#### Portal.BreakEffect | default: BLOCK_GLASS_BREAK
-
-[Sounds](https://helpch.at/docs/1.9/index.html?org/bukkit/Sound.html)
-
-#### Options.AllowedWorlds | default: \[] (empty list means that all worlds are allowed)
-
-List all the allowed worlds. If you want to allow all worlds except a few, then list add the keyword 'all' and add the disabled worlds with '!' at the start of every world\
-Example:
-
-```
-AllowedWorlds:
-  - 'all'
-  - '!world_the_end'
-  - '!world_nether'
+```yaml
+configVersion: 4.0.0
+Enable: true
+DisplayName: Garden
+Portal:
+  Frame:
+    Material: GLOWSTONE
+    Face: all
+  InsideMaterial: WATER
+  LighterMaterial: WATER_BUCKET
+  MinimumWidth: 4
+  MinimumHeight: 5
+  MaximumWidth: 14
+  MaximumHeight: 15
+World:
+  Name: world_aether
+Options:
+  AllowedWorlds: [world]
+  TeleportDelay: 4
+  ExitPortal:
+    Enable: true
+    FixedWidth: -1
+    FixedHeight: -1
 ```
 
-#### Options.BuildExitPortal | default: true
+## Identity and activation
 
-Allow exit portals
+Set `Enable: false` and run [`/dim reload`](/docs/general-info/commands/#reload-portal-definitions) to disable a portal type. Existing locations, links and tags stay in the save file. Set `Enable: true` and reload to restore portals whose frames are still intact.
 
-#### Options.TeleportDelay | default: 4
+`DisplayName` is the name shown to players. Changing it keeps the ID. The plugin uses `configVersion` to migrate older settings.
 
-Delay before teleporting players
+## Frame and materials
 
-#### Options.EnableParticles | default: true
+| Key | Plugin default | Meaning |
+| --- | --- | --- |
+| `Portal.Frame.Material` | `COBBLESTONE` | Block used to build the outer frame |
+| `Portal.Frame.Face` | `all` | Orientation restriction on frame blocks |
+| `Portal.InsideMaterial` | `NETHER_PORTAL` | Block shown in the opening |
+| `Portal.LighterMaterial` | `FLINT_AND_STEEL` | Item used for ignition |
+| `Portal.MinimumWidth` / `Portal.MaximumWidth` | 3 / 14 | Allowed outer widths in blocks |
+| `Portal.MinimumHeight` / `Portal.MaximumHeight` | 4 / 15 | Allowed outer heights in blocks |
 
-Emit particles from portals
+Use `all` for a plain frame. On blocks with an axis, such as logs, use `X`, `Y` or `Z` to require a particular orientation. A directional block must support the chosen face, such as `NORTH`. The loader skips incompatible combinations and reports them in the console.
 
-#### Entities.Spawning.Delay
+Dimensions include both edges. Leave at least one block open inside the frame. The largest supported outer size is 128 blocks per side. Horizontal frames use the width limits for both sides.
+
+## Destination and timing
+
+`World.Name` names the destination world and defaults to `world`. An empty `Options.AllowedWorlds` list allows all source worlds. To exclude individual worlds, include `all` and prefix each excluded name with `!`. Quote the exclusions in YAML.
+
+```yaml
+Options:
+  AllowedWorlds:
+    - all
+    - '!world_the_end'
+    - '!world_nether'
+```
+
+`Options.TeleportDelay` is the normal wait in seconds. The default is 4. Use 0 for immediate travel. Creative and spectator players skip the delay.
+
+## Exit portals
+
+`Options.ExitPortal.Enable` defaults to `true`. Set it to `false` to prevent automatic exit construction. Older files use `Options.BuildExitPortal`. The current setting takes precedence during migration.
+
+`Options.ExitPortal.FixedWidth` and `Options.ExitPortal.FixedHeight` default to `-1` to match the incoming frame. A fixed value measures the distance between the corner blocks. Add one to get the outer size. For example, a fixed width of 3 and height of 4 create a 4 × 5 frame. Use whole numbers from 2 to 127, or `-1` for an inherited dimension.
+
+The resulting frame must fit the configured minimum and maximum sizes. Horizontal exits use a fixed width on both axes. With the default width of `-1`, a rectangular horizontal exit keeps both incoming lengths.
+
+## Appearance
+
+- `Portal.InsideSprite` accepts an optional MiniMessage sprite. `Portal.InsideSpriteOpacity` ranges from 0 to 1 and defaults to 1.
+- `Options.LightLevel` ranges from 0 to 15. Zero disables the light.
+- `Options.EnableParticles` defaults to `true`. `Portal.ParticlesColor` uses red, green and blue values from 0 to 255, such as `92;196;253`.
+- `Portal.BreakEffect` selects the break sound and defaults to `BLOCK_GLASS_BREAK`.
+
+## Entities.Spawning.Delay
 
 Use a single delay or a range. Bare numbers keep their original millisecond meaning.
 The suffixes `ms`, `s` and `t` specify milliseconds, seconds and server ticks.
