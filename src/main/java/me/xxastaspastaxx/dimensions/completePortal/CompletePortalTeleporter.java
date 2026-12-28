@@ -197,7 +197,7 @@ class CompletePortalTeleporter {
           destination != null
               ? destination.getCenter()
               : override != null ? override : portal.getDestinationLocation(null, null);
-      boolean link = override == null ? destination == preview : event.shouldLinkDestination();
+      boolean link = event.shouldLinkDestination(preview);
       target
           .getWorld()
           .getChunkAtAsync(target)

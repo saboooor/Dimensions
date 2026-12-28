@@ -26,7 +26,7 @@ public class CustomPortalUseEvent extends Event implements Cancellable {
 
   private CompletePortal destinationPortal;
   private Location destinationOverride;
-  private boolean linkDestination;
+  private Boolean linkDestination;
   private final List<Consumer<Boolean>> results;
 
   /**
@@ -95,7 +95,13 @@ public class CustomPortalUseEvent extends Event implements Cancellable {
   public void setDestinationPortal(CompletePortal destinationPortal) {
     this.destinationPortal = destinationPortal;
     destinationOverride = null;
-    linkDestination = false;
+    linkDestination = null;
+  }
+
+  /** Override automatic pairing for a portal selected by a listener, including the preview. */
+  public void setDestinationPortal(CompletePortal destinationPortal, boolean linkDestination) {
+    setDestinationPortal(destinationPortal);
+    this.linkDestination = linkDestination;
   }
 
   /**
@@ -118,7 +124,12 @@ public class CustomPortalUseEvent extends Event implements Cancellable {
 
   /** Whether an exit found at the selected point should become a persistent link. */
   public boolean shouldLinkDestination() {
-    return linkDestination;
+    return Boolean.TRUE.equals(linkDestination);
+  }
+
+  /** Use the default pairing rules unless a listener requested a specific link policy. */
+  public boolean shouldLinkDestination(CompletePortal preview) {
+    return linkDestination != null ? linkDestination : destinationPortal == preview;
   }
 
   /** Get the destination portal */

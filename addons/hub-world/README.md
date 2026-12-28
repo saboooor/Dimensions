@@ -1,23 +1,36 @@
 # Hub World Addon
 
-A hub management addon for the **Dimensions** plugin that designates a **hub world** and creates a network of portals within it, randomly routing players to one of multiple linked destination portals.
+Send players to a shared hub and let them return to the last portal they used.
+Each player has a separate return location. A failed or redirected trip leaves
+the previous location intact.
 
-## Features
-- Designates a world as a "hub" — portals inside the hub world will not re-ignite while in the hub.
-- Registers multiple destination portals as part of a hub network.
-- When a player uses a hub portal, they are sent to a **randomly selected** portal from the hub's pool.
-- Supports the `/dim addHub` command to add portals to the hub network in-game.
-- Cleans up hub portal entries when a portal in the hub network is destroyed.
+## Single hub world
 
-## Commands
-| Command | Description |
-|---|---|
-| `/dim addHub` | Adds the portal you are looking at to the hub network |
+Light one portal of this type in the named world. Other portal types can share
+the world. Travel stops if the hub or the player's return portal is unavailable.
 
-## Configuration
-Add the following to your portal's configuration file:
 ```yaml
 Addon:
-  HubWorld:
-    World: "hub"   # The name of the hub world
+  Hub:
+    World: "lobby"
 ```
+
+## Multiple hub portals
+
+Omit `Addon.Hub.World` or set it to `false` to use a list. The entries point
+inside portal frames. Choose `firstToLast` for the first available portal or
+`random` to pick from the available portals of this type.
+
+```yaml
+Addon:
+  Hub:
+    Portals:
+      Mode: firstToLast
+      List:
+        - "lobby,10,64,10"
+        - "lobby,30,64,10"
+```
+
+Use `/dim addHub` while looking at a portal to add it to the list, then run
+`/dim reload`. Breaking a hub leaves the configured coordinates available for
+rebuilding. Return locations move to another lit hub if one is available.
