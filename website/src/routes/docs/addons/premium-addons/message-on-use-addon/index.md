@@ -1,19 +1,19 @@
 ---
-title: Third party addons
+title: Message on use
 date_created: 07-23-2022
-last_updated: 07-23-2022
-description: Addons made by other developers
+last_updated: 12-28-2026
+description: Send a message to a player after a successful portal use
 ---
 
-# Message on use addon
+# Message on use
 
-## What does it do?
-
-Send a message when someone uses a portal
-
-## How is it configured?
+Install the MessageOnUse add-on and add a message to your portal file. Use `&` for color codes.
 
 ```yaml
 Addon:
-  MessageOnUse: "<message>"
+  MessageOnUse: "&aWelcome to the workshop!"
 ```
+
+Players see the message after a successful trip. Cancelled or failed trips stay silent. Command-only portals and outgoing proxy transfers send the message when the action is handed off.
+
+Set the value to `none` or remove the setting to turn it off.

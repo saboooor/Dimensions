@@ -1,6 +1,7 @@
 package me.xxastaspastaxx.dimensions;
 
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Entity;
 import org.bukkit.plugin.Plugin;
@@ -135,6 +136,12 @@ public final class DimensionsScheduler {
   // ---------------------------------------------------------------------------
   // Entity-aware — EntityScheduler
   // ---------------------------------------------------------------------------
+
+  /** Run on the entity's current region, skipping retired entities or a disabled scheduler. */
+  public static void runOnEntity(Entity entity, Plugin plugin, Runnable task) {
+    if (Bukkit.isOwnedByCurrentRegion(entity)) task.run();
+    else if (plugin.isEnabled()) runEntityDelayed(entity, plugin, task, null, 1);
+  }
 
   /**
    * Schedule a delayed task tied to an entity. If the entity is removed before the task fires, the
