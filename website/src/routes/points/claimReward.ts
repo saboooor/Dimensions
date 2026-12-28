@@ -3,9 +3,45 @@ import {
   type AppDatabase,
   type ClaimReward,
   claimRequests,
+  claimRewards,
   subscriptionCoupons,
   users,
 } from '../../util/db';
+
+export async function claimListedReward(
+  db: AppDatabase,
+  userId: string,
+  form: { rewardCode: string; displayedPrice?: string; input?: string }
+) {
+  const reward = await db.query.claimRewards.findFirst({
+    where: eq(claimRewards.code, form.rewardCode),
+  });
+  if (!reward)
+    return { success: false, message: 'This reward is unavailable.' };
+  // The submitted price only confirms what the buyer saw. Debit the amount
+  // from the same database row used to describe and issue the reward.
+  if (form.displayedPrice !== String(reward.price))
+    return {
+      success: false,
+      message: 'The price changed. Review the current price and try again.',
+    };
+  const input = form.input?.trim() ?? '';
+  if (reward.inputPrompt && !input)
+    return { success: false, message: 'Fill in the required reward details.' };
+  if (!(await claimReward(db, userId, reward, input)))
+    return {
+      success: false,
+      message: 'Not enough points to claim this reward.',
+    };
+  const next =
+    reward.requiresReview === 0
+      ? 'Your coupon appears in the claim history below.'
+      : 'Your request is awaiting review.';
+  return {
+    success: true,
+    message: `Claimed ${reward.name} for ${reward.price} points. ${next}`,
+  };
+}
 
 export async function claimReward(
   db: AppDatabase,

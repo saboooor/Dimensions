@@ -17,7 +17,7 @@ import {
   claimRequests,
 } from '../../util/db';
 import { Session } from '@auth/qwik';
-import { claimReward } from './claimReward';
+import { claimListedReward } from './claimReward';
 
 /**
  * Loader to fetch points data, available rewards, and user's claim history.
@@ -129,48 +129,13 @@ export const useClaimDailyAdsAction = routeAction$(async (_, requestEvent) => {
  */
 export const useClaimRewardAction = routeAction$(
   async (formData, requestEvent) => {
-    const { rewardCode, input } = formData;
     const session = requestEvent.sharedMap.get('session') as
       | Session
       | undefined;
     if (!session?.user?.id)
       return { success: false, message: 'Not logged in.' };
-    const db = getDB();
-
-    const reward = await db.query.claimRewards.findFirst({
-      where: eq(claimRewards.code, rewardCode),
-    });
-
-    if (!reward) {
-      return { success: false, message: 'Invalid reward.' };
-    }
-
-    if (reward.inputPrompt && !input) {
-      return { success: false, message: 'Required input fields are missing.' };
-    }
-
     try {
-      const claimed = await claimReward(
-        db,
-        session.user.id,
-        reward,
-        input || ''
-      );
-      if (!claimed) {
-        return {
-          success: false,
-          message: 'Not enough points to claim this reward.',
-        };
-      }
-
-      return {
-        success: true,
-        message: `Successfully claimed: ${reward.name}! ${
-          reward.requiresReview === 0
-            ? 'Your coupon has been generated below.'
-            : 'Request is pending administrator review.'
-        }`,
-      };
+      return await claimListedReward(getDB(), session.user.id, formData);
     } catch (err) {
       console.error('Claim reward error:', err);
       return {
@@ -181,6 +146,7 @@ export const useClaimRewardAction = routeAction$(
   },
   zod$({
     rewardCode: z.string().min(1),
+    displayedPrice: z.string().optional(),
     input: z.string().optional(),
   })
 );

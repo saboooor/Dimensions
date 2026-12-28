@@ -1,8 +1,13 @@
 import { sql } from 'drizzle-orm';
 import { expect } from 'vite-plus/test';
-import { claimRequests, subscriptionCoupons, users } from '../../util/db';
+import {
+  claimRequests,
+  claimRewards,
+  subscriptionCoupons,
+  users,
+} from '../../util/db';
 import { test } from '../../util/testing/database';
-import { claimReward } from './claimReward';
+import { claimListedReward, claimReward } from './claimReward';
 
 const reward = {
   id: 1,
@@ -69,4 +74,52 @@ test('a failed debit rolls back the request and coupon', async ({ db }) => {
   expect(await db.select({ points: users.points }).from(users)).toEqual([
     { points: 100 },
   ]);
+});
+
+test('missing, stale and forged prices never issue a coupon or spend points', async ({
+  db,
+}) => {
+  await db.insert(users).values({ id: 'a', points: 500 });
+  await db.insert(claimRewards).values(reward);
+  for (const displayedPrice of [undefined, '0', '50', '150', 'bad']) {
+    expect(
+      (
+        await claimListedReward(db, 'a', {
+          rewardCode: reward.code,
+          displayedPrice,
+        })
+      ).success
+    ).toBe(false);
+  }
+  expect(await db.select().from(claimRequests)).toEqual([]);
+  expect(await db.select().from(subscriptionCoupons)).toEqual([]);
+  expect(await db.select().from(users)).toMatchObject([{ points: 500 }]);
+  const claimed = await claimListedReward(db, 'a', {
+    rewardCode: reward.code,
+    displayedPrice: '100',
+  });
+  expect(claimed.success).toBe(true);
+  expect(claimed.message).toContain('100 points');
+  expect(await db.select().from(users)).toMatchObject([{ points: 400 }]);
+});
+
+test('a required reward prompt must contain more than whitespace', async ({
+  db,
+}) => {
+  await db.insert(users).values({ id: 'a', points: 200 });
+  await db
+    .insert(claimRewards)
+    .values({ ...reward, inputPrompt: 'Server', requiresReview: 1 });
+  const form = { rewardCode: reward.code, displayedPrice: '100' };
+  expect(
+    (await claimListedReward(db, 'a', { ...form, input: '  ' })).success
+  ).toBe(false);
+  expect(
+    (await claimListedReward(db, 'a', { ...form, input: '  example.net  ' }))
+      .success
+  ).toBe(true);
+  expect(await db.select().from(claimRequests)).toMatchObject([
+    { input: 'example.net' },
+  ]);
+  expect(await db.select().from(users)).toMatchObject([{ points: 100 }]);
 });

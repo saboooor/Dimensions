@@ -1,11 +1,13 @@
 import { component$ } from '@qwik.dev/core';
-import { Form, type ActionStore } from '@qwik.dev/router';
+import { Form } from '@qwik.dev/router';
+import type { ClaimReward } from '../../../util/db';
+import type { useClaimRewardAction } from '../index';
 import ShoppingBag from 'lucide-icons-qwik/icons/ShoppingBag';
 
 interface RewardsCatalogProps {
-  rewards: any[];
+  rewards: ClaimReward[];
   userPoints: number;
-  claimRewardSig: ActionStore<any, any, true>;
+  claimRewardSig: ReturnType<typeof useClaimRewardAction>;
 }
 
 export const RewardsCatalog = component$<RewardsCatalogProps>(
@@ -19,6 +21,7 @@ export const RewardsCatalog = component$<RewardsCatalogProps>(
 
         {claimRewardSig.value && (
           <div
+            role="status"
             class={`rounded-lg border p-4 text-sm ${
               claimRewardSig.value.success
                 ? 'border-emerald-900/50 bg-emerald-950/40 text-emerald-400'
@@ -30,9 +33,9 @@ export const RewardsCatalog = component$<RewardsCatalogProps>(
         )}
 
         <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
-          {rewards.map((reward, idx) => (
+          {rewards.map((reward) => (
             <div
-              key={idx}
+              key={reward.id}
               class="flex flex-col justify-between gap-4 rounded-2xl border border-gray-900 bg-gray-900/30 p-6 shadow-md"
             >
               <div class="flex flex-col gap-1">
@@ -54,12 +57,18 @@ export const RewardsCatalog = component$<RewardsCatalogProps>(
 
               <Form action={claimRewardSig} class="flex flex-col gap-3">
                 <input type="hidden" name="rewardCode" value={reward.code} />
+                <input
+                  type="hidden"
+                  name="displayedPrice"
+                  value={reward.price}
+                />
 
                 {reward.inputPrompt && (
                   <input
                     type="text"
                     name="input"
                     required
+                    aria-label={reward.inputPrompt}
                     placeholder={reward.inputPrompt}
                     class="block w-full rounded-lg border border-gray-800 bg-gray-950 px-3 py-1.5 text-xs text-gray-200 placeholder-gray-600 transition-all focus:border-gray-500 focus:ring-2 focus:ring-gray-500/25 focus:outline-none"
                   />
@@ -72,7 +81,9 @@ export const RewardsCatalog = component$<RewardsCatalogProps>(
                   }
                   class="w-full rounded-lg bg-gray-600 py-2 text-xs font-semibold text-white transition-colors hover:bg-gray-500 disabled:bg-gray-800 disabled:text-gray-500"
                 >
-                  Claim Reward
+                  {userPoints < reward.price
+                    ? `Need ${(reward.price - userPoints).toLocaleString()} more points`
+                    : `Claim for ${reward.price.toLocaleString()} points`}
                 </button>
               </Form>
             </div>
