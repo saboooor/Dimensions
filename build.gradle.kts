@@ -201,10 +201,29 @@ val collectDemoAddons = tasks.register<Copy>("collectDemoAddons") {
     duplicatesStrategy = DuplicatesStrategy.FAIL
 }
 
+val bundleZip = tasks.register<Zip>("bundleZip") {
+    group = "build"
+    description = "Packages the plugin and optional extensions separately for server installation"
+    archiveClassifier.set("bundle")
+    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    isReproducibleFileOrder = true
+    isPreserveFileTimestamps = false
+    from("bundle/INSTALL.md")
+    from(tasks.jar.flatMap { it.archiveFile }) { into("server/plugins") }
+}
+
 // A module's build/libs may also contain sources, previous versions or unrelated local JARs.
 subprojects.forEach { addon ->
     addon.pluginManager.withPlugin("java") {
         val binary = addon.tasks.named<Jar>("jar").flatMap { it.archiveFile }
+        val directory = when (addon.name) {
+            "dimensions-bungee" -> "proxy/bungeecord"
+            "dimensions-velocity" -> "proxy/velocity"
+            "example-addon" -> "examples"
+            else -> "optional/Addons"
+        }
+        bundleZip.configure { from(binary) { into(directory) } }
         collectAddons.configure { from(binary) }
         if (addon.name in demoAddonProjects) {
             collectDemoAddons.configure { from(binary) }
@@ -213,6 +232,6 @@ subprojects.forEach { addon ->
 }
 
 tasks.assemble {
-    dependsOn(collectAddons, collectDemoAddons)
+    dependsOn(collectAddons, collectDemoAddons, bundleZip)
 }
 
