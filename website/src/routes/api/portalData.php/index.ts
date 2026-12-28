@@ -1,14 +1,28 @@
 import { preparePortalDownload } from '~/util/portalSettings';
+import { parsePortalId } from '~/util/portalId';
 import { type RequestHandler } from '@qwik.dev/router';
 import type { Session } from '@auth/qwik';
 import { getDB } from '~/util/db';
-import { listDownloads } from './catalog';
+import { listDownloads, listSummaries } from './catalog';
 
 export const onGet: RequestHandler = async (requestEvent) => {
-  const rawUuid = requestEvent.url.searchParams.get('all') || '';
+  const params = requestEvent.url.searchParams;
+  const rawUuid = params.get('all') || '';
   const session = requestEvent.sharedMap.get('session') as Session | undefined;
-  const portalsList = await listDownloads(getDB(), rawUuid, session?.user?.id);
+  const viewerId = session?.user?.id;
+  requestEvent.headers.set('Cache-Control', 'private, no-store');
 
+  // Older plugins expect every entry to include YAML when neither option is set.
+  const selected = parsePortalId(params.get('download'));
+  if (selected === null) {
+    requestEvent.json(400, {});
+    return;
+  }
+  const db = getDB();
+  const rows =
+    !selected && params.get('summary') === '1'
+      ? await listSummaries(db, rawUuid, viewerId)
+      : await listDownloads(db, rawUuid, viewerId, selected || undefined);
   const responseMap: Record<
     string,
     {
@@ -16,12 +30,21 @@ export const onGet: RequestHandler = async (requestEvent) => {
       creator: string;
       likes: number;
       block: string;
-      yml: string;
+      yml?: string;
     }
   > = {};
 
-  for (const portal of portalsList) {
-    const download = preparePortalDownload(portal.data);
+  for (const portal of rows) {
+    const download =
+      'data' in portal
+        ? preparePortalDownload(portal.data)
+        : {
+            block:
+              typeof portal.block === 'string' &&
+              /^(?:minecraft:)?[a-z0-9_.-]{1,128}$/i.test(portal.block)
+                ? portal.block
+                : 'STONE',
+          };
     if (!download) continue;
     responseMap[portal.id] = {
       file: portal.portalID,
@@ -31,7 +54,6 @@ export const onGet: RequestHandler = async (requestEvent) => {
     };
   }
 
-  requestEvent.headers.set('Cache-Control', 'private, no-store');
   requestEvent.headers.set('Content-Type', 'application/json');
   requestEvent.send(200, JSON.stringify(responseMap));
 };

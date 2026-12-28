@@ -6,11 +6,7 @@ import { type AppDatabase, userPortals, users } from '../../util/db';
 
 export { parseProject, type PortalProject } from './projectSchema';
 
-export function parsePortalId(raw: string | null) {
-  if (raw === null) return 0;
-  const id = Number(raw);
-  return /^\d+$/.test(raw) && Number.isSafeInteger(id) && id > 0 ? id : null;
-}
+export { parsePortalId } from '../../util/portalId';
 
 export async function loadPortal(db: AppDatabase, id: number, viewer?: string) {
   const row = await db
