@@ -1,19 +1,23 @@
 # Custom Worlds Addon
 
-A world generation addon for the **Dimensions** plugin that automatically creates and registers a **custom world** when a portal is registered, using a configurable world generator.
-
-## Features
-- Creates a Bukkit world for a portal's destination on startup/portal registration.
-- Supports multiple built-in world generator types (e.g., void, default, etc.).
-- Configurable world environment (NORMAL, NETHER, THE_END).
-- Supports a custom seed for reproducible world generation.
+Create a destination world when Dimensions registers a portal. The add-on uses the portal's destination world name. If the world is already loaded, the add-on reuses it and leaves its generator unchanged.
 
 ## Configuration
-Add the following to your portal's configuration file:
+
+Add this section to the portal configuration.
+
 ```yaml
 Addon:
   WorldGenerator:
-    Name: "VOID"          # Generator type (e.g., VOID, DEFAULT)
-    Environment: "NORMAL" # World environment: NORMAL, NETHER, THE_END
-    Seed: 12345           # Optional seed (random if omitted)
+    Name: "VOID"
+    Environment: "NORMAL"
+    Seed: 12345
+    SpawnPlatform: true
 ```
+
+- `DEFAULT` generates the add-on's terrain, including hills, caves and ores.
+- `VOID` leaves new chunks empty and disables structure generation. The world spawn is centered at X 8.5 and Z 8.5, normally at Y 64. In short worlds the generator adjusts the height to leave room for the player.
+- `SpawnPlatform` is optional and applies only to `VOID`. Set it to `true` to generate a 3×3 bedrock floor under the world spawn. **The default is false.** An empty world has no floor at spawn. Provide a landing area before sending players there. The pad only generates with a new origin chunk and does not follow individual portal exits.
+- `Environment` accepts `NORMAL`, `NETHER` and `THE_END`. It defaults to `NORMAL`. Omit `Seed` to let the server choose the seed for a new world.
+
+Use a new destination world name when trying a generator. Changing the settings does not replace existing chunks.

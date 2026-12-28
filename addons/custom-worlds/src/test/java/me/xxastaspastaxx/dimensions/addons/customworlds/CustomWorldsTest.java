@@ -51,6 +51,33 @@ class CustomWorldsTest {
   }
 
   @Test
+  @SuppressWarnings("deprecation")
+  void voidWorldOptionsAreLocalToTheMatchingPortal() {
+    when(portal.getWorldName()).thenReturn("empty", "lobby");
+    config.set("Addon.WorldGenerator.Name", " vOiD ");
+    config.set("Addon.WorldGenerator.Environment", "the_end");
+    config.set("Addon.WorldGenerator.Seed", -531L);
+    try (var bukkit = mockStatic(Bukkit.class)) {
+      bukkit.when(Bukkit::getUnsafe).thenReturn(mock(UnsafeValues.class));
+      bukkit.when(() -> Bukkit.createWorld(any(WorldCreator.class))).thenReturn(mock(World.class));
+      addon.registerPortal(config, portal);
+      config.set("Addon.WorldGenerator.SpawnPlatform", true);
+      addon.registerPortal(config, portal);
+      var creator = ArgumentCaptor.forClass(WorldCreator.class);
+      bukkit.verify(() -> Bukkit.createWorld(creator.capture()), times(2));
+      var empty = creator.getAllValues().getFirst();
+      var lobby = creator.getAllValues().getLast();
+      assertSame(WorldGenerator.VOID, empty.generator());
+      assertNotSame(empty.generator(), lobby.generator());
+      assertEquals(World.Environment.THE_END, lobby.environment());
+      assertEquals(-531L, lobby.seed());
+      assertFalse(empty.generateStructures());
+      assertFalse(lobby.generateStructures());
+      assertSame(empty.generator(), WorldGenerator.valueOf("void"));
+    }
+  }
+
+  @Test
   void anUnknownGeneratorCannotAccidentallyCreateVanillaTerrain() {
     when(portal.getWorldName()).thenReturn("another");
     config.set("Addon.WorldGenerator.Name", "unknown");

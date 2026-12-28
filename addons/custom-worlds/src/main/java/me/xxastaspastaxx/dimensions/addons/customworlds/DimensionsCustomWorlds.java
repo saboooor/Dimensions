@@ -4,6 +4,7 @@ import java.util.Locale;
 import java.util.logging.Level;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPriority;
+import me.xxastaspastaxx.dimensions.addons.customworlds.generators.VoidWorldGenerator;
 import me.xxastaspastaxx.dimensions.addons.customworlds.generators.WorldGenerator;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import org.bukkit.Bukkit;
@@ -40,6 +41,11 @@ public class DimensionsCustomWorlds extends DimensionsAddon implements Listener 
           new WorldCreator(world)
               .generator(generator)
               .environment(Environment.valueOf(environment.trim().toUpperCase(Locale.ROOT)));
+      if (generator == WorldGenerator.VOID) {
+        creator.generateStructures(false);
+        if (portalConfig.getBoolean("Addon.WorldGenerator.SpawnPlatform", false))
+          creator.generator(new VoidWorldGenerator(true));
+      }
       if (portalConfig.isSet("Addon.WorldGenerator.Seed"))
         creator.seed(portalConfig.getLong("Addon.WorldGenerator.Seed"));
       if (Bukkit.createWorld(creator) == null)
