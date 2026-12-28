@@ -159,12 +159,17 @@ class DimensionsAddonManagerTest {
     doThrow(new IllegalStateException("cleanup")).when(bad).onDisable();
     manager.enableAddons();
     assertEquals(List.of(good), manager.getAddons());
+    var beforeUnload = manager.getActiveAddons();
+    assertEquals(List.of(good), beforeUnload);
     assertEquals(0, events.getRegisteredListeners().length);
     verify(good).onEnable(plugin);
     verify(bad).onDisable();
     manager.unloadAll();
+    assertTrue(manager.getActiveAddons().isEmpty());
+    assertEquals(List.of(good), beforeUnload);
     verify(good).onDisable();
     manager.enableAddons();
+    assertEquals(List.of(good), manager.getActiveAddons());
     verify(good, times(2)).onEnable(plugin);
     manager.onDisable();
     verify(good, times(2)).onDisable();

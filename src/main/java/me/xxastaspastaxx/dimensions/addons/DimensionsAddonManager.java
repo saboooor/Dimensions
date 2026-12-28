@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
@@ -25,7 +26,8 @@ public class DimensionsAddonManager {
 
   private final Dimensions pl;
   private final ArrayList<DimensionsAddon> loadedAddons = new ArrayList<>();
-  private final Map<DimensionsAddon, Registrations> active = new IdentityHashMap<>();
+  private final Map<DimensionsAddon, Registrations> active =
+      Collections.synchronizedMap(new IdentityHashMap<>());
 
   /**
    * Constructor of the Addon manager. Creates the directory containing the addons and loads all the
@@ -152,9 +154,9 @@ public class DimensionsAddonManager {
       }
       var installed = Registrations.capture(pl);
       installed.exclude(previous);
-      active.put(addon, installed);
-      if (!enabled) {
-        disable(addon);
+      if (enabled) active.put(addon, installed);
+      else {
+        disable(addon, installed);
         iter.remove();
       }
     }
@@ -182,6 +184,13 @@ public class DimensionsAddonManager {
     return loadedAddons;
   }
 
+  /** Snapshot of successfully enabled providers. Discovered providers may be inactive on reload. */
+  public List<DimensionsAddon> getActiveAddons() {
+    synchronized (active) {
+      return List.copyOf(active.keySet());
+    }
+  }
+
   /** Disable all the addons */
   public void onDisable() {
     unloadAll();
@@ -200,7 +209,10 @@ public class DimensionsAddonManager {
   }
 
   private boolean disable(DimensionsAddon addon) {
-    Registrations registrations = active.remove(addon);
+    return disable(addon, active.remove(addon));
+  }
+
+  private boolean disable(DimensionsAddon addon, Registrations registrations) {
     if (registrations == null) return false;
     try {
       addon.onDisable();

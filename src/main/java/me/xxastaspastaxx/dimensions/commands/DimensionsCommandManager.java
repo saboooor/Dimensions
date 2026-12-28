@@ -59,11 +59,7 @@ public class DimensionsCommandManager implements CommandExecutor, TabCompleter {
             "List all admin commands with their permissions",
             "",
             true));
-    // tempCommands.add(new AddonCommand("addons", "", new String[0], "Open the addon manager gui",
-    // "", true));
-    // tempCommands.add(new ReloadCommand("reload", "", new String[0], "Reload the plugin", "",
-    // true));
-    // tempCommands.add(new TestCommand("test", "", new String[] {"t"}, "test", "", true));
+    commands.add(new ActiveAddonsCommand());
 
     commands.add(
         new ClearCommand(

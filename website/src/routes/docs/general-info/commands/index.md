@@ -19,6 +19,16 @@ Search command names, aliases, or descriptions. The permission lists also match 
 
 Each page shows up to five matches. Press Tab after a filter to see the available pages.
 
+## Check active add-ons
+
+Use `/dim addons [filter] [page]` in game or from the console with `dimensions.command.addons`. Results show each enabled add-on's name, target Dimensions version, priority and description. The version is the plugin compatibility target declared by the add-on.
+
+- `/dim addons` lists active add-ons alphabetically, five per page.
+- `/dim addons portal 2` shows the second page of matches for “portal”.
+- `/dim addons 4.0.0` filters by target Dimensions version.
+
+The filter also matches descriptions and priorities. Press Tab to complete an add-on name or a page number. If an expected add-on is missing, check the server log for loading or dependency errors.
+
 ## Preview portal removal
 
 Administrators with `dimensions.command.clear` can count matching built portals before clearing them.
