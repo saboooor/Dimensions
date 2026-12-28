@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Utils } from "./utils";
+import { ShapeDefaults, ShapeParamRanges } from "./shapeParameters";
 import { portalFaces } from "../portalFaces";
 import type { LayerData, ParticleConfig, ParticleFrame, ParticlePoint } from "./types";
 
@@ -452,24 +453,37 @@ export class Viewport {
 
   _calcParticlePoints(layer: LayerData, pw: number, ph: number, t: number): ParticlePoint[] {
     const { type, params } = layer.shape;
-    const rotateOffset = layer.animation.rotate ? t * (layer.animation.rotateSpeed || 1.0) : 0;
+    const defaults = ShapeDefaults[type] ?? ShapeDefaults.custom;
+    const parameter = (key: string): number => {
+      const value = params[key];
+      const fallback = defaults[key] ?? ShapeDefaults.custom[key];
+      return typeof value === "number" && Number.isFinite(value)
+        ? value
+        : typeof fallback === "number" ? fallback : 0;
+    };
+    // A manually typed value reaches the live preview before save validation.
+    const pointCount = (key: "density" | "count") => {
+      const range = ShapeParamRanges[key];
+      return Utils.clamp(Math.round(parameter(key)), range.min, range.max);
+    };
+    const rotateOffset = layer.animation.rotate ? t * layer.animation.rotateSpeed : 0;
 
-    let pts: ParticlePoint[] = [];
+    const pts: ParticlePoint[] = [];
 
     if (type === "ring") {
-      const count = Math.round(params.density || 20);
-      const radius = params.radius || 1.5;
-      const speed = params.speed || 0;
+      const count = pointCount("density");
+      const radius = parameter("radius");
+      const speed = parameter("speed");
       const ao = t * speed + rotateOffset;
       for (let i = 0; i < count; i++) {
         const angle = (i / count) * Math.PI * 2 + ao;
         pts.push({ x: radius * Math.cos(angle), y: radius * Math.sin(angle), z: 0 });
       }
     } else if (type === "spiral") {
-      const count = Math.round(params.density || 30);
-      const maxR = params.radius || 1.2;
-      const turns = params.turns || 2;
-      const speed = params.speed || 1.0;
+      const count = pointCount("density");
+      const maxR = parameter("radius");
+      const turns = parameter("turns");
+      const speed = parameter("speed");
       const ao = t * speed * Math.PI * 2 + rotateOffset;
       for (let i = 0; i < count; i++) {
         const frac = i / count;
@@ -477,10 +491,10 @@ export class Viewport {
         pts.push({ x: frac * maxR * Math.cos(angle), y: frac * maxR * Math.sin(angle), z: 0 });
       }
     } else if (type === "helix") {
-      const count = Math.round(params.density || 20);
-      const radius = params.radius || 1.0;
-      const turns = params.turns || 3;
-      const speed = params.speed || 1.0;
+      const count = pointCount("density");
+      const radius = parameter("radius");
+      const turns = parameter("turns");
+      const speed = parameter("speed");
       const height = Math.max(ph - 2, 2);
       const ao = t * speed * Math.PI * 2 + rotateOffset;
       for (let i = 0; i < count; i++) {
@@ -490,10 +504,10 @@ export class Viewport {
         pts.push({ x: radius * Math.cos(angle), y, z: radius * Math.sin(angle) });
       }
     } else if (type === "vortex") {
-      const count = Math.round(params.density || 30);
-      const maxR = params.maxRadius || 1.5;
-      const twist = params.twistFactor || 3;
-      const speed = params.speed || 1.0;
+      const count = pointCount("density");
+      const maxR = parameter("maxRadius");
+      const twist = parameter("twistFactor");
+      const speed = parameter("speed");
       for (let i = 0; i < count; i++) {
         const frac = (i / count + t * speed * 0.2) % 1.0;
         const r = (1 - frac) * maxR;
@@ -501,9 +515,9 @@ export class Viewport {
         pts.push({ x: r * Math.cos(angle), y: (frac - 0.5) * 2.0, z: r * Math.sin(angle) });
       }
     } else if (type === "rain") {
-      const count = Math.round(params.density || 15);
-      const spread = params.spread || 1.5;
-      const speed = params.speed || 1.0;
+      const count = pointCount("density");
+      const spread = parameter("spread");
+      const speed = parameter("speed");
       const height = Math.max(ph - 2, 2);
       for (let i = 0; i < count; i++) {
         const seedX = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
@@ -514,7 +528,7 @@ export class Viewport {
         pts.push({ x, y, z: 0 });
       }
     } else if (type === "border") {
-      const range = params.offsetRange || 0.05;
+      const range = parameter("offsetRange");
       const halfW = pw * 0.5;
       const halfH = ph * 0.5;
       const perimeter = (pw + ph) * 2;
@@ -543,9 +557,9 @@ export class Viewport {
         });
       }
     } else if (type === "random") {
-      const count = Math.round(params.count || 12);
-      const spread = params.spread || 1.0;
-      const seed = params.seed || 42;
+      const count = pointCount("count");
+      const spread = parameter("spread");
+      const seed = parameter("seed");
       for (let i = 0; i < count; i++) {
         const s1 = Math.sin((i + seed) * 12.9898) * 43758.5453;
         const s2 = Math.sin((i + seed) * 78.233) * 43758.5453;
@@ -557,7 +571,7 @@ export class Viewport {
         });
       }
     } else {
-      const count = Math.round(params.count || 10);
+      const count = pointCount("count");
       for (let i = 0; i < count; i++) {
         pts.push({ x: (i / count - 0.5) * 2, y: 0, z: 0 });
       }

@@ -1,6 +1,4 @@
 import type { PresetDefinition } from "./types";
-import { PresetIconComponents, ShapeIconComponents } from "./shapes";
-import Circle from "lucide-icons-qwik/icons/Circle";
 
 export const Presets = {
   definitions: {

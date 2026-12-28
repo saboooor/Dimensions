@@ -78,13 +78,6 @@ function normalize(value: unknown, message: string) {
     throw new ProjectFileError(message);
   const seen = new Set<string>();
   const particleLayers = project.particleLayers.map((layer, index) => {
-    if (
-      Object.hasOwn(Object.prototype, layer.shape.type) ||
-      Object.keys(layer.shape.params).some((key) =>
-        Object.hasOwn(Object.prototype, key)
-      )
-    )
-      throw new ProjectFileError(message);
     let id = layer.id || 'layer-' + index;
     while (seen.has(id)) id += '-' + index;
     seen.add(id);

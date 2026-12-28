@@ -69,6 +69,16 @@ export function validateProject(value: unknown) {
       )
         return null;
     }
+    // Shape and parameter names are used as keys in the UI's lookup tables.
+    for (const { shape } of project.particleLayers ?? []) {
+      if (
+        Object.hasOwn(Object.prototype, shape.type) ||
+        Object.keys(shape.params).some((key) =>
+          Object.hasOwn(Object.prototype, key)
+        )
+      )
+        return null;
+    }
     return project;
   } catch {
     return null;

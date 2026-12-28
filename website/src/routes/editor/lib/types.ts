@@ -23,7 +23,7 @@ export interface ParticleFrame {
 
 export interface ShapeConfig {
   type: string;
-  params: Record<string, any>;
+  params: Record<string, number | string>;
 }
 
 export interface PositionConfig {

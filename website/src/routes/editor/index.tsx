@@ -288,7 +288,7 @@ export default component$(() => {
       options: a.options,
     })),
     particleLayers: layers.map<LayerData>((layer, index) => ({
-      ...(JSON.parse(JSON.stringify(layer)) as LayerData),
+      ...Utils.deepClone(layer),
       id: layer.id || `layer-${index}`,
     })),
     selectedParticleLayerId: layers.length ? layers[0].id || 'layer-0' : null,
@@ -470,9 +470,8 @@ export default component$(() => {
 
   const addParticleLayer = $((type: string) => {
     const count = store.particleLayers.length + 1;
-    const defaults = ShapeDefaults[type]
-      ? JSON.parse(JSON.stringify(ShapeDefaults[type]))
-      : {};
+    if (!Object.hasOwn(ShapeDefaults, type)) return;
+    const defaults = { ...ShapeDefaults[type] };
     const newLayer: LayerData = {
       id: Utils.generateId(),
       name: Utils.capitalize(type) + ' ' + count,

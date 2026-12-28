@@ -7,6 +7,7 @@ import {
 } from 'three';
 import type { LayerData } from './lib/types';
 import { Viewport } from './lib/viewport';
+import { validateProject } from './projectSchema';
 
 function ring(): LayerData {
   return {
@@ -81,4 +82,50 @@ test('changing density or disabling layers disposes only retired resources', () 
   view.clearParticles();
   expect(keptMaterial).toHaveBeenCalledTimes(1);
   expect(view.particleGroup.children).toHaveLength(0);
+});
+
+test('zero speed stays still and zero border offset produces exact edges', () => {
+  const view = new Viewport();
+  const layer = ring();
+  layer.animation.rotateSpeed = 0;
+  for (const type of ['ring', 'spiral', 'helix', 'vortex', 'rain']) {
+    layer.shape = { type, params: { speed: 0 } };
+    expect(view._calcParticlePoints(layer, 4, 5, 1)).toEqual(
+      view._calcParticlePoints(layer, 4, 5, 0)
+    );
+  }
+  layer.shape = { type: 'border', params: { offsetRange: 0 } };
+  const points = view._calcParticlePoints(layer, 4, 5, 1);
+  expect(points).toHaveLength(45);
+  for (const { x, y, z } of points) {
+    expect(Math.abs(x) === 2 || Math.abs(y) === 2.5).toBe(true);
+    expect(z).toBe(0);
+  }
+});
+
+test('live particle counts are bounded even before a design is saved', () => {
+  const view = new Viewport();
+  const layer = ring();
+  for (const type of [
+    'ring',
+    'spiral',
+    'helix',
+    'vortex',
+    'rain',
+    'random',
+    'custom',
+  ]) {
+    layer.shape = { type, params: { density: 120, count: 120 } };
+    expect(view._calcParticlePoints(layer, 4, 5, 0)).toHaveLength(100);
+  }
+});
+
+test('account saves and local projects reject inherited shape and control names', () => {
+  const layer = ring();
+  const design = { data: {}, particleLayers: [layer] };
+  expect(validateProject(design)).not.toBeNull();
+  layer.shape.type = 'constructor';
+  expect(validateProject(design)).toBeNull();
+  layer.shape = { type: 'ring', params: { toString: 2 } };
+  expect(validateProject(design)).toBeNull();
 });
