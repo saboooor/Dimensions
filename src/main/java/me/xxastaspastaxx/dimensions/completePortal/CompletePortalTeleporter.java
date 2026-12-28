@@ -196,6 +196,11 @@ class CompletePortalTeleporter {
           destination != null
               ? destination.getCenter()
               : override != null ? override : portal.getDestinationLocation(null, null);
+      // A saved link can outlive a border change. Do not load an excluded exit.
+      if (destination != null && !target.getWorld().getWorldBorder().isInside(target)) {
+        attempt.finish(false);
+        return;
+      }
       boolean link = event.shouldLinkDestination(preview);
       target
           .getWorld()
@@ -263,11 +268,17 @@ class CompletePortalTeleporter {
           attempt.finish(false);
           return;
         }
+        arrival = exit.getCenter();
+        arrival.setY(exit.getPortalGeometry().getInsideMin().getY());
+        // The border may have moved during chunk loading or the search may have found a
+        // different portal. Check the actual landing before linking or transforming.
+        if (!arrival.getWorld().getWorldBorder().isInside(arrival)) {
+          attempt.finish(false);
+          return;
+        }
         if (link) PortalLinks.connect(portal, exit);
         // Result listeners must see the final portal even when it was built after dispatch.
         if (destination == null) event.setDestinationPortal(exit);
-        arrival = exit.getCenter();
-        arrival.setY(exit.getPortalGeometry().getInsideMin().getY());
       }
       if (transformation != null) {
         boolean transformed = transform(attempt, exit, arrival, transformation);
@@ -439,24 +450,16 @@ class CompletePortalTeleporter {
             : newLocation.multiply(getWorldRatio(portal, destinationWorld));
     WorldBorder border = destinationWorld.getWorldBorder();
     if (!border.isInside(newLocation)) {
-
-      double borderX = border.getCenter().getX();
-      double borderZ = border.getCenter().getZ();
-      double borderSize =
-          (border.getSize() / 2)
-              - (portal.getPortalGeometry().getPortalWidth(portal.customPortal) * 2);
-
-      if (newLocation.getX() > borderX) {
-        newLocation.setX(Math.min(newLocation.getX(), borderX + borderSize));
-      } else {
-        newLocation.setX(Math.max(newLocation.getX(), borderX - borderSize));
-      }
-
-      if (newLocation.getZ() > borderZ) {
-        newLocation.setZ(Math.min(newLocation.getZ(), borderZ + borderSize));
-      } else {
-        newLocation.setZ(Math.max(newLocation.getZ(), borderZ - borderSize));
-      }
+      Location center = border.getCenter();
+      double margin =
+          2.0 * Math.max(1, portal.getPortalGeometry().getPortalWidth(portal.customPortal));
+      // A small world may have no room for the usual margin. Start the search at its center
+      // and let the existing footprint check reject frames that cannot fit.
+      double radius = Math.max(0.0, border.getSize() / 2 - margin);
+      newLocation.setX(
+          Math.clamp(newLocation.getX(), center.getX() - radius, center.getX() + radius));
+      newLocation.setZ(
+          Math.clamp(newLocation.getZ(), center.getZ() - radius, center.getZ() + radius));
     }
 
     if (fixed) return newLocation;

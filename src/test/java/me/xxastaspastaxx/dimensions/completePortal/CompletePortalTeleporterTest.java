@@ -3,6 +3,7 @@ package me.xxastaspastaxx.dimensions.completePortal;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -52,6 +53,7 @@ import org.mockito.MockedStatic;
 
 class CompletePortalTeleporterTest {
   private final World world = mock(World.class);
+  private final WorldBorder border = mock(WorldBorder.class);
   private final Entity entity = mock(Entity.class);
   private final CustomPortal type = mock(CustomPortal.class);
   private final CompletePortal origin = portalAt(0);
@@ -111,6 +113,8 @@ class CompletePortalTeleporterTest {
     when(entity.getLocation()).thenReturn(origin.getCenter());
     when(entity.isValid()).thenReturn(true);
     when(entity.teleportAsync(any(Location.class))).thenReturn(result);
+    when(world.getWorldBorder()).thenReturn(border);
+    when(border.isInside(any())).thenReturn(true);
     when(world.getChunkAtAsync(any(Location.class))).thenReturn(loading);
     origin.setLinkedPortal(exit);
     origin.handleEntity(entity);
@@ -247,6 +251,28 @@ class CompletePortalTeleporterTest {
     scheduler.verify(() -> DimensionsScheduler.cancel(task));
     loading.complete(mock(Chunk.class));
     verify(entity, never()).teleportAsync(any(Location.class));
+    assertEquals(List.of(false), outcomes);
+  }
+
+  @Test
+  void aBorderThatShrinksWhileLoadingInvalidatesTheExitWithoutBreakingItsLink() {
+    when(border.isInside(any())).thenReturn(false);
+    loading.complete(mock(Chunk.class));
+    verify(entity, never()).teleportAsync(any(Location.class));
+    assertFalse(origin.hasInHold(entity));
+    assertFalse(exit.hasInHold(entity));
+    assertSame(exit, origin.getLinkedPortal());
+    assertEquals(List.of(false), outcomes);
+  }
+
+  @Test
+  void anAlreadyExcludedExitDoesNotStartASecondChunkLoad() {
+    when(border.isInside(any())).thenReturn(false);
+    origin.removeFromHold(entity);
+    origin.handleEntity(entity);
+    countdown.run();
+    verify(world).getChunkAtAsync(any(Location.class));
+    assertFalse(origin.hasInHold(entity));
     assertEquals(List.of(false), outcomes);
   }
 
@@ -501,10 +527,7 @@ class CompletePortalTeleporterTest {
   @Test
   void aPointOverrideLoadsAndLandsAtTheSameSpotWithoutTouchingTheOriginalLink() {
     var target = new Location(world, 80.5, 59, -40.5);
-    var border = mock(WorldBorder.class);
-    when(world.getWorldBorder()).thenReturn(border);
     when(world.getMaxHeight()).thenReturn(320);
-    when(border.isInside(any())).thenReturn(true);
     var feet = mock(Block.class);
     var floor = mock(Block.class);
     var solid = mock(Material.class);
@@ -544,9 +567,6 @@ class CompletePortalTeleporterTest {
     when(manager.getNearestPortal(
             any(), eq(origin), anyDouble(), anyBoolean(), anyBoolean(), any()))
         .thenReturn(exit);
-    var border = mock(WorldBorder.class);
-    when(world.getWorldBorder()).thenReturn(border);
-    when(border.isInside(any())).thenReturn(true);
     when(type.getWorld()).thenReturn(world);
     origin.unlinkPortal();
     try (var settings = mockStatic(DimensionsSettings.class)) {

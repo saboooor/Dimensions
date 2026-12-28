@@ -148,6 +148,33 @@ class ExitPlacementTest {
   }
 
   @Test
+  void smallBordersCannotInvertTheExitMarginOrMoveTheSearchPastTheOppositeEdge() {
+    when(border.getCenter()).thenReturn(new Location(world, -12, 0, 21));
+    when(border.getSize()).thenReturn(4.0);
+    when(border.isInside(any()))
+        .thenAnswer(
+            call -> {
+              Location point = call.getArgument(0);
+              return Math.abs(point.getX() + 12) < 2 && Math.abs(point.getZ() - 21) < 2;
+            });
+    origin.setDestinationOverride(null, new Vector(150, 70, -350));
+    assertEquals(new Location(world, -12, 70, 21), origin.getDestinationLocation(null, world));
+    assertNoBuild();
+  }
+
+  @Test
+  void clampingHonorsOffsetBordersAndPreservesFixedHeightAndInBoundsTargets() {
+    when(border.getCenter()).thenReturn(new Location(world, -12, 0, 21));
+    when(border.getSize()).thenReturn(100.0);
+    when(border.isInside(any())).thenReturn(false);
+    origin.setDestinationOverride(null, new Vector(-999, 72, 999));
+    assertEquals(new Location(world, -56, 72, 65), origin.getDestinationLocation(null, world));
+    when(border.isInside(any())).thenReturn(true);
+    origin.setDestinationOverride(null, new Vector(-61, 60, 70));
+    assertEquals(new Location(world, -61, 60, 70), origin.getDestinationLocation(null, world));
+  }
+
+  @Test
   void worldBorderMustContainTheFarEndOfTheFrame() {
     when(border.isInside(any())).thenAnswer(call -> call.<Location>getArgument(0).getX() < 2);
     assertNoBuild();
