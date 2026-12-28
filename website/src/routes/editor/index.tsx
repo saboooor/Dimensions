@@ -48,7 +48,8 @@ import Check from 'lucide-icons-qwik/icons/Check';
 import { createHistory, snapshot, record, step, shortcut } from './history';
 import FileText from 'lucide-icons-qwik/icons/FileText';
 
-import { ColorPicker, Label, NumberInput, Toggle } from '@luminescent/ui-qwik';
+import { EditorNumber } from './EditorNumber';
+import { ColorPicker, Label, Toggle } from '@luminescent/ui-qwik';
 import { getDB, userPortals } from '~/util/db';
 import {
   buildProject,
@@ -898,26 +899,24 @@ export default component$(() => {
                     {openItems.value.includes('size') && (
                       <div class="grid grid-cols-2 gap-4 p-2">
                         <Label for="portalWidth" label="Width">
-                          <NumberInput
-                            input
+                          <EditorNumber
                             id="portalWidth"
                             min={2}
                             max={20}
                             value={store.width}
-                            onInput$={(e, el) => {
-                              store.width = parseInt(el.value, 10) || 4;
+                            onValue$={(value) => {
+                              store.width = value;
                             }}
                           />
                         </Label>
                         <Label for="portalHeight" label="Height">
-                          <NumberInput
-                            input
+                          <EditorNumber
                             id="portalHeight"
                             min={3}
                             max={20}
                             value={store.height}
-                            onInput$={(e, el) => {
-                              store.height = parseInt(el.value, 10) || 5;
+                            onValue$={(value) => {
+                              store.height = value;
                             }}
                           />
                         </Label>
@@ -1053,16 +1052,14 @@ export default component$(() => {
                         />
                       </Label>
                       <Label for="particleSize" label="Size">
-                        <NumberInput
-                          input
+                        <EditorNumber
                           id="particleSize"
                           min={0.1}
                           max={5.0}
                           step={0.1}
                           value={selectedParticleLayer.particle?.size || 1.0}
-                          onInput$={(e, el) => {
-                            selectedParticleLayer.particle.size =
-                              parseFloat(el.value) || 1;
+                          onValue$={(value) => {
+                            selectedParticleLayer.particle.size = value;
                           }}
                         />
                       </Label>
@@ -1089,16 +1086,15 @@ export default component$(() => {
                                   for={`param-${key}`}
                                   label={label}
                                 >
-                                  <NumberInput
-                                    input
+                                  <EditorNumber
                                     id={`param-${key}`}
                                     min={range.min}
                                     max={range.max}
                                     step={range.step}
                                     value={val}
-                                    onInput$={(e, el) => {
+                                    onValue$={(value) => {
                                       selectedParticleLayer.shape.params[key] =
-                                        parseFloat(el.value) || 0;
+                                        value;
                                     }}
                                   />
                                 </Label>
@@ -1122,14 +1118,13 @@ export default component$(() => {
                       Minecraft’s appearance.
                     </p>
                     <Label for="particleFreq" label="Burst interval (ticks)">
-                      <NumberInput
-                        input
+                      <EditorNumber
                         id="particleFreq"
                         min={1}
                         max={40}
                         value={store.particleFreq}
-                        onInput$={(e, el) => {
-                          store.particleFreq = parseInt(el.value, 10) || 20;
+                        onValue$={(value) => {
+                          store.particleFreq = value;
                         }}
                       />
                     </Label>
@@ -1204,15 +1199,13 @@ export default component$(() => {
                       />
                     </Label>
                     <Label for="teleportDelay" label="Teleport Delay (s)">
-                      <NumberInput
-                        input
+                      <EditorNumber
                         id="teleportDelay"
                         min={0}
                         max={30}
                         value={store.teleportDelay}
-                        onInput$={(e, el) => {
-                          store.teleportDelay =
-                            el.value === '' ? 4 : Number(el.value);
+                        onValue$={(value) => {
+                          store.teleportDelay = value;
                         }}
                       />
                     </Label>
