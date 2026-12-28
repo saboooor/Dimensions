@@ -1,5 +1,5 @@
 import { component$ } from '@qwik.dev/core';
-import { routeAction$, routeLoader$, Form, zod$, z } from '@qwik.dev/router';
+import { routeAction$, routeLoader$, Form, zod$ } from '@qwik.dev/router';
 import ShieldCheck from 'lucide-icons-qwik/icons/ShieldCheck';
 import Ticket from 'lucide-icons-qwik/icons/Ticket';
 import CheckCircle2 from 'lucide-icons-qwik/icons/CheckCircle2';
@@ -7,6 +7,7 @@ import AlertTriangle from 'lucide-icons-qwik/icons/AlertTriangle';
 import { Toggle } from '@luminescent/ui-qwik';
 import { getDB, subscriptionCoupons } from '../../util/db';
 import { getSessionAdmin } from '../../util/auth';
+import { couponForm } from './coupon';
 
 /**
  * Loader to enforce administrative access only.
@@ -31,10 +32,10 @@ export const useGenerateCouponAction = routeAction$(
     const { prefix, isSubscription, reward, maxUses, expireDate } = formData;
     const db = getDB();
 
-    // Generate a secure unique coupon code (matches the core original algorithm base-36 format)
-    const randomPart = Math.random()
-      .toString(36)
-      .substring(2, 10)
+    const randomPart = crypto
+      .randomUUID()
+      .replaceAll('-', '')
+      .slice(0, 12)
       .toUpperCase();
     const couponCode = `${prefix}${randomPart}`;
 
@@ -63,16 +64,7 @@ export const useGenerateCouponAction = routeAction$(
       };
     }
   },
-  zod$({
-    prefix: z
-      .string()
-      .min(1, 'Prefix is required')
-      .max(10, 'Prefix is too long'),
-    isSubscription: z.boolean().default(false),
-    reward: z.string().min(1, 'Reward (value/period) is required'),
-    maxUses: z.coerce.number().default(-1),
-    expireDate: z.string().default('0000-00-00'),
-  })
+  zod$(couponForm)
 );
 
 export default component$(() => {
