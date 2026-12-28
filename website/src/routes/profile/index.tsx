@@ -5,6 +5,7 @@ import { getDB, users } from '../../util/db';
 import { Session } from '@auth/qwik';
 import { ProfileView } from '~/components/ProfileView';
 import { savePreferences } from '../../util/cosmetics';
+import { changeUsername } from './username';
 import { ownProfile } from './publicProfile';
 
 /**
@@ -119,22 +120,15 @@ export const useChangeUsernameAction = routeAction$(
       | undefined;
     const userId = session?.user?.id;
     if (!userId) return { success: false, message: 'Not authenticated.' };
-    const db = getDB();
-
-    const existing = await db.query.users.findFirst({
-      where: eq(users.username, newUsername),
-    });
-
-    if (existing && existing.id !== userId) {
-      return { success: false, message: 'Username is already taken.' };
-    }
 
     try {
-      await db
-        .update(users)
-        .set({ username: newUsername })
-        .where(eq(users.id, userId));
-      return { success: true, message: 'Username updated successfully.' };
+      return (await changeUsername(getDB(), userId, newUsername))
+        ? { success: true, message: 'Username updated successfully.' }
+        : {
+            success: false,
+            message:
+              'Username unavailable. Choose another name or refresh your profile.',
+          };
     } catch (err) {
       console.error(err);
       return { success: false, message: 'Failed to update username.' };
@@ -143,8 +137,9 @@ export const useChangeUsernameAction = routeAction$(
   zod$({
     newUsername: z
       .string()
-      .min(3)
-      .max(32)
+      .trim()
+      .min(3, 'Enter at least 3 characters.')
+      .max(32, 'Enter no more than 32 characters.')
       .regex(
         /^[a-zA-Z0-9_]+$/,
         'Username can only contain letters, numbers, and underscores'

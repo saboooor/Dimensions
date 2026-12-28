@@ -18,8 +18,9 @@ export const SettingsTab = component$<SettingsTabProps>(
             <IdCard class="h-4 w-4 text-gray-500" />
             <span>Change Username</span>
           </h3>
-          {changeUsernameAction.value && (
+          {changeUsernameAction.value?.message && (
             <div
+              role="status"
               class={`rounded-lg border p-3 text-xs ${
                 changeUsernameAction.value.success
                   ? 'border-emerald-900/50 bg-emerald-950/40 text-emerald-400'
@@ -39,18 +40,33 @@ export const SettingsTab = component$<SettingsTabProps>(
                 type="text"
                 name="newUsername"
                 required
+                minLength={3}
+                maxLength={32}
+                pattern="[a-zA-Z0-9_]+"
+                aria-invalid={
+                  !!changeUsernameAction.value?.fieldErrors?.newUsername
+                }
+                aria-describedby="username-hint username-error"
                 placeholder={currentUsername || ''}
                 class="lum-input w-full"
               />
             </Label>
-            <p class="text-[10px] text-gray-500">
+            <p
+              id="username-error"
+              role="alert"
+              class="text-xs text-red-400 empty:hidden"
+            >
+              {changeUsernameAction.value?.fieldErrors?.newUsername?.[0]}
+            </p>
+            <p id="username-hint" class="text-[10px] text-gray-500">
               3–32 characters, letters, numbers and underscores only.
             </p>
             <button
               type="submit"
+              disabled={changeUsernameAction.isRunning}
               class="lum-btn cursor-pointer font-bold text-white"
             >
-              Update Username
+              {changeUsernameAction.isRunning ? 'Saving…' : 'Update Username'}
             </button>
           </Form>
         </div>
