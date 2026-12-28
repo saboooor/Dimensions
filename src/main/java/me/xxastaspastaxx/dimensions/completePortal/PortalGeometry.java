@@ -85,16 +85,9 @@ public class PortalGeometry {
     return portalWidth;
   }
 
-  /**
-   * Get the height of the portal including fixed height for exit portal
-   *
-   * @param customPortal the customPortal to get the fixed height
-   */
+  /** Horizontal corner offset, including any fixed exit width. */
   public byte getPortalWidth(CustomPortal customPortal) {
-    return (byte)
-        (customPortal.getFixedExitPortalWidth() == -1
-            ? portalWidth
-            : customPortal.getFixedExitPortalWidth());
+    return PortalFrame.exitOffset(customPortal.getFixedExitPortalWidth(), portalWidth);
   }
 
   /** Get the height of the portal */
@@ -102,16 +95,9 @@ public class PortalGeometry {
     return portalHeight;
   }
 
-  /**
-   * Get the height of the portal including fixed height for exit portal
-   *
-   * @param customPortal the customPortal to get the fixed height
-   */
+  /** Vertical corner offset, including any fixed exit height. */
   public byte getPortalHeight(CustomPortal customPortal) {
-    return (byte)
-        (customPortal.getFixedExitPortalHeight() == -1
-            ? portalHeight
-            : customPortal.getFixedExitPortalHeight());
+    return PortalFrame.exitOffset(customPortal.getFixedExitPortalHeight(), portalHeight);
   }
 
   /**

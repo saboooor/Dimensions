@@ -251,8 +251,8 @@ public class CustomPortalLoader {
       if (allowedWorlds.size() == 0) allowedWorlds.add("all");
 
       boolean buildExitPortal = portalConfig.getBoolean("Options.ExitPortal.Enable", true);
-      int fixedExitPortalWidth = portalConfig.getInt("Options.ExitPortal.FixedWidth", -1);
-      int fixedExitPortalHeight = portalConfig.getInt("Options.ExitPortal.FixedHeight", -1);
+      int fixedExitPortalWidth = portalConfig.fixedExitOffset("Options.ExitPortal.FixedWidth");
+      int fixedExitPortalHeight = portalConfig.fixedExitOffset("Options.ExitPortal.FixedHeight");
 
       int teleportDelay = portalConfig.getInt("Options.TeleportDelay", 4);
       boolean enableParticles = portalConfig.getBoolean("Options.EnableParticles", true);

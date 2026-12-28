@@ -8,6 +8,7 @@ import java.util.Set;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsUtils;
 import me.xxastaspastaxx.dimensions.commands.DimensionsCommand;
+import me.xxastaspastaxx.dimensions.completePortal.PortalFrame;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -131,13 +132,13 @@ public class SpawnPortalCommand extends DimensionsCommand {
               options.getOrDefault("width", "4"),
               "-width",
               Math.max(3, portal.getMinimumWidth()),
-              Math.min(128, portal.getMaximumWidth()));
+              Math.min(PortalFrame.MAX_SIZE, portal.getMaximumWidth()));
       height =
           number(
               options.getOrDefault("height", "5"),
               "-height",
               Math.max(3, portal.getMinimumHeight()),
-              Math.min(128, portal.getMaximumHeight()));
+              Math.min(PortalFrame.MAX_SIZE, portal.getMaximumHeight()));
       String access = options.getOrDefault("public", "true");
       if (!access.equalsIgnoreCase("true") && !access.equalsIgnoreCase("false"))
         throw new IllegalArgumentException("-public must be true or false");

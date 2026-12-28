@@ -20,6 +20,21 @@ class PortalConfigurationTest {
   @TempDir Path directory;
 
   @Test
+  void fixedOffsetsAreCheckedBeforeNarrowingLargeYamlNumbers() throws Exception {
+    var config = new PortalConfiguration(Files.createFile(directory.resolve("sizes.yml")));
+    String path = "Options.ExitPortal.FixedWidth";
+    assertEquals(-1, config.fixedExitOffset(path));
+    for (int valid : new int[] {-1, 2, 127}) {
+      config.set(path, valid);
+      assertEquals(valid, config.fixedExitOffset(path));
+    }
+    for (Number invalid : List.of(-2, 0, 1, 3.5, 128, 259, 4294967299L, Double.NaN)) {
+      config.set(path, invalid);
+      assertThrows(IllegalArgumentException.class, () -> config.fixedExitOffset(path));
+    }
+  }
+
+  @Test
   void resolvesLegacyIdsBeforeRegistrationInEitherDirectoryOrder() throws Exception {
     var original = Files.createFile(directory.resolve("gate.yaml")).toFile();
     var duplicate = Files.createFile(directory.resolve("gate.yaml.yml")).toFile();

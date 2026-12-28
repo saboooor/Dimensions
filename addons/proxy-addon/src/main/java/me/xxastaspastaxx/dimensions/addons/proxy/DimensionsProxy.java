@@ -15,6 +15,7 @@ import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPriority;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
+import me.xxastaspastaxx.dimensions.completePortal.PortalFrame;
 import me.xxastaspastaxx.dimensions.completePortal.PortalGeometry;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause;
@@ -270,13 +271,7 @@ public class DimensionsProxy extends DimensionsAddon implements PluginMessageLis
   }
 
   static boolean validFrame(CustomPortal type, Vector min, Vector max) {
-    Vector span = max.clone().subtract(min);
-    double x = span.getX(), y = span.getY(), z = span.getZ();
-    int width = type.getMaximumWidth();
-    if (y == 0) return x >= 2 && z >= 2 && x < width && z < width;
-    return y >= 2
-        && y < type.getMaximumHeight()
-        && ((x == 0 && z >= 2 && z < width) || (z == 0 && x >= 2 && x < width));
+    return PortalFrame.fits(type, max.clone().subtract(min));
   }
 
   @Override

@@ -52,6 +52,26 @@ class PortalFrameTest {
   }
 
   @Test
+  void horizontalAirSearchStopsAtTheLastRepresentableEdge() {
+    var point = frame(true, false);
+    when(type.getMaximumWidth()).thenReturn(Integer.MAX_VALUE);
+    doAnswer(
+            call -> {
+              int z = call.getArgument(2);
+              assertTrue(
+                  Math.abs(z - point.getBlockZ()) <= 126, "read past the largest possible frame");
+              return air;
+            })
+        .when(world)
+        .getBlockAt(anyInt(), anyInt(), anyInt());
+    assertNull(PortalFrame.horizontal(type, point));
+    verify(world, times(127)).getBlockAt(anyInt(), anyInt(), anyInt());
+    when(type.getMaximumWidth()).thenReturn(Integer.MIN_VALUE);
+    assertNull(PortalFrame.horizontal(type, point));
+    verify(world, atMost(128)).getBlockAt(anyInt(), anyInt(), anyInt());
+  }
+
+  @Test
   void validFrameReadsEveryNonCornerOnceRegardlessOfMaximumSize() {
     var point = frame(false, false);
     var detected = PortalGeometry.nullGeometry().getPortal(type, point, false);

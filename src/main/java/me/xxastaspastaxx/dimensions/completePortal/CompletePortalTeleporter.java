@@ -564,7 +564,7 @@ class CompletePortalTeleporter {
     boolean horizontal = height == 0;
     boolean zAxis = sizeX == 0;
     int width = zAxis ? sizeZ : sizeX;
-    if (width < 2 || (horizontal ? sizeZ < 2 || sizeX < 2 : height < 2)) return null;
+    if (!PortalFrame.fits(portal.customPortal, span)) return null;
     Location supported = null;
     Location floating = null;
     Location checkLocation;

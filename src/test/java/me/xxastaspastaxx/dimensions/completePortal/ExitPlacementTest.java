@@ -63,6 +63,8 @@ class ExitPlacementTest {
             });
     when(world.getBlockAt(anyInt(), anyInt(), anyInt()))
         .thenAnswer(call -> block(call.getArgument(0), call.getArgument(1), call.getArgument(2)));
+    when(type.getMaximumWidth()).thenReturn(14);
+    when(type.getMaximumHeight()).thenReturn(15);
     when(geometry.getCenter()).thenReturn(new Vector(200, 65, 200));
     when(geometry.getPortalWidth(type)).thenReturn((byte) 3);
     when(geometry.getPortalHeight(type)).thenReturn((byte) 4);
@@ -100,6 +102,31 @@ class ExitPlacementTest {
   private void assertNoBuild() {
     assertNull(origin.getDestinationPortal(true, null, world));
     verify(geometry, never()).buildPortal(any(), any(), any());
+  }
+
+  @Test
+  void skipsConstructionWhenTheGeneratedFrameCannotPassDetection() {
+    when(type.getMinimumWidth()).thenReturn(5);
+    assertNoBuild();
+    when(type.getMinimumWidth()).thenReturn(3);
+    when(type.getMaximumHeight()).thenReturn(4);
+    assertNoBuild();
+    doReturn(new Vector(4, 0, 14)).when(geometry).getExitSpan(type);
+    assertNoBuild();
+    verify(world, never()).getBlockAt(anyInt(), anyInt(), anyInt());
+  }
+
+  @Test
+  void oversizedExitOffsetsNeverWrapIntoSmallFrames() {
+    var real = new PortalGeometry(new Vector(0, 0, 0), new Vector(3, 4, 0));
+    when(type.getFixedExitPortalWidth()).thenReturn(259);
+    when(type.getFixedExitPortalHeight()).thenReturn(260);
+    assertTrue(real.getPortalWidth(type) < 0);
+    assertTrue(real.getPortalHeight(type) < 0);
+    when(type.getFixedExitPortalWidth()).thenReturn(-1);
+    when(type.getFixedExitPortalHeight()).thenReturn(127);
+    assertEquals(3, real.getPortalWidth(type));
+    assertEquals(127, real.getPortalHeight(type));
   }
 
   @Test

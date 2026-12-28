@@ -103,6 +103,15 @@ public final class PortalConfiguration extends YamlConfiguration {
     return modified;
   }
 
+  int fixedExitOffset(String path) {
+    if (!(get(path) instanceof Number number)) return -1;
+    double offset = number.doubleValue();
+    if (offset == -1) return -1;
+    if (offset != Math.rint(offset) || offset < 2 || offset > Byte.MAX_VALUE)
+      throw new IllegalArgumentException(path + " must be -1 or a whole number from 2 to 127");
+    return (int) offset;
+  }
+
   void saveMigration() throws IOException {
     write(saveToString());
   }

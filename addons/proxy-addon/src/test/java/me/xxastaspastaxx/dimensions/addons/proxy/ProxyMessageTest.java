@@ -31,6 +31,22 @@ class ProxyMessageTest {
   }
 
   @Test
+  void remoteFramesMustFitBothTheConfiguredLimitsAndTheGeometryFormat() {
+    var min = new Vector();
+    when(type.getMinimumWidth()).thenReturn(5);
+    when(type.getMinimumHeight()).thenReturn(6);
+    when(type.getMaximumWidth()).thenReturn(999);
+    when(type.getMaximumHeight()).thenReturn(999);
+    assertFalse(DimensionsProxy.validFrame(type, min, new Vector(3, 6, 0)));
+    assertFalse(DimensionsProxy.validFrame(type, min, new Vector(0, 4, 6)));
+    assertFalse(DimensionsProxy.validFrame(type, min, new Vector(5, 0, 3)));
+    assertFalse(DimensionsProxy.validFrame(type, min, new Vector(0, 128, 8)));
+    assertFalse(DimensionsProxy.validFrame(type, min, new Vector(128, 0, 6)));
+    assertTrue(DimensionsProxy.validFrame(type, min, new Vector(4, 5, 0)));
+    assertTrue(DimensionsProxy.validFrame(type, min, new Vector(127, 0, 127)));
+  }
+
+  @Test
   void acceptsBothVerticalAxesAndRectangularHorizontalFramesOnlyWithinBounds() {
     var min = new Vector(-3, 60, 4);
     when(type.getMaximumWidth()).thenReturn(8);

@@ -10,6 +10,32 @@ import org.bukkit.util.Vector;
 
 /** Bounds of a validated frame. The caller supplies the frame material or style predicate. */
 public record PortalFrame(Vector min, Vector max) {
+  // Geometry exposes the distance between the two outer corners as a signed byte.
+  public static final int MAX_SIZE = Byte.MAX_VALUE + 1;
+
+  static byte exitOffset(int fixed, byte original) {
+    if (fixed == -1) return original;
+    // A custom provider can supply values outside the range supported by the geometry.
+    return fixed >= 2 && fixed < MAX_SIZE ? (byte) fixed : -1;
+  }
+
+  /** Check the proposed block offsets against the same outer sizes used to find a frame. */
+  public static boolean fits(CustomPortal type, Vector span) {
+    double x = span.getX(), y = span.getY(), z = span.getZ();
+    int min = type.getMinimumWidth(), max = type.getMaximumWidth();
+    if (y == 0) return sideFits(x, min, max) && sideFits(z, min, max);
+    return (x == 0 || z == 0)
+        && sideFits(x == 0 ? z : x, min, max)
+        && sideFits(y, type.getMinimumHeight(), type.getMaximumHeight());
+  }
+
+  private static boolean sideFits(double offset, int minimum, int maximum) {
+    return offset == Math.rint(offset)
+        && offset >= 2
+        && offset + 1 >= minimum
+        && offset < Math.min(MAX_SIZE, maximum);
+  }
+
   public static PortalFrame vertical(
       CustomPortal type, Location point, boolean alongZ, Predicate<Block> frame) {
     return new Scan(point, alongZ, false, frame).find(type);
@@ -61,8 +87,9 @@ public record PortalFrame(Vector min, Vector max) {
     PortalFrame find(CustomPortal type) {
       Block center = block(0, 0);
       if (center == null || !DimensionsUtils.isAir(center) || frame.test(center)) return null;
-      int width = type.getMaximumWidth();
-      int height = flat ? width : type.getMaximumHeight();
+      int width = Math.min(MAX_SIZE, type.getMaximumWidth());
+      int height = flat ? width : Math.min(MAX_SIZE, type.getMaximumHeight());
+      if (width < 3 || height < 3) return null;
       // Count both frame blocks in the limit. The first edge limits the opposite search.
       int down = edge(0, -1, height - 2);
       if (down < 0) return null;
