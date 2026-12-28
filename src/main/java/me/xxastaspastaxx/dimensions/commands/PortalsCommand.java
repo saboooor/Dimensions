@@ -11,7 +11,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Objects;
+import java.util.Map;
+import java.util.logging.Level;
+import java.util.regex.Pattern;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
@@ -318,28 +320,33 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
       if (index >= page.portals.size()) return;
       CachedPortal cached = page.portals.get(index);
       if (shift) {
-        try {
-          if (cached.download(p)) {
-            p.sendMessage(
-                DimensionsSettings.getPrefix()
-                    .append(
-                        Component.text(
-                            "The portal has been succesfully downloaded, please use ",
-                            NamedTextColor.GREEN))
-                    .append(
-                        Component.text("/dim reload", NamedTextColor.GREEN)
-                            .decorate(TextDecoration.UNDERLINED))
-                    .append(Component.text(" to apply changes.", NamedTextColor.GREEN)));
-          }
-        } catch (IOException e1) {
-          p.sendMessage(
-              DimensionsSettings.getPrefix()
-                  .append(
-                      Component.text(
-                          "There was an issue while trying to download the file.",
-                          NamedTextColor.RED)));
-          e1.printStackTrace();
-        }
+        catalog.download(
+            p,
+            cached,
+            entry -> {
+              if (!stillViewing(p, menu) || !p.hasPermission("dimensions.forceupdatebrowser"))
+                return;
+              try {
+                if (entry.download(p)) {
+                  p.sendMessage(
+                      DimensionsSettings.getPrefix()
+                          .append(
+                              Component.text(
+                                  "Downloaded "
+                                      + entry.getFile()
+                                      + ".yml. Review its settings before running /dim reload.",
+                                  NamedTextColor.GREEN)));
+                }
+              } catch (IOException error) {
+                p.sendMessage(
+                    DimensionsSettings.getPrefix()
+                        .append(
+                            Component.text("Could not save the portal file.", NamedTextColor.RED)));
+                Dimensions.getInstance()
+                    .getLogger()
+                    .log(Level.WARNING, "Cannot save downloaded portal", error);
+              }
+            });
       } else {
         String link = cached.getLink();
         p.sendMessage(
@@ -354,7 +361,7 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
 
   @EventHandler(priority = EventPriority.MONITOR)
   public void onClose(InventoryCloseEvent e) {
-    if (e.getInventory().getHolder(false) instanceof MainMenu)
+    if (e.getInventory().getHolder(false) instanceof Menu)
       catalog.cancel(e.getPlayer().getUniqueId());
   }
 
@@ -366,12 +373,13 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
 
 final class CachedPortal {
 
-  private String id;
-  private String file;
-  private String creator;
-  private int likes;
-  private String block;
-  private String yml;
+  private static final Pattern ID = Pattern.compile("[1-9][0-9]{0,15}");
+  private final String id;
+  private final String file;
+  private final String creator;
+  private final int likes;
+  private final String block;
+  private final String yml;
 
   private CachedPortal(
       String id, String file, String creator, int likes, String block, String yml) {
@@ -381,6 +389,14 @@ final class CachedPortal {
     this.likes = likes;
     this.block = block;
     this.yml = yml;
+  }
+
+  String id() {
+    return id;
+  }
+
+  boolean hasContents() {
+    return yml != null;
   }
 
   public String getFile() {
@@ -455,12 +471,23 @@ final class CachedPortal {
   }
 
   public static CachedPortal create(String id, HashMap<String, Object> map) {
+    return fromRow(id, map);
+  }
+
+  static CachedPortal fromRow(String id, Object row) {
+    if (!ID.matcher(id).matches()
+        || !(row instanceof Map<?, ?> map)
+        || !(map.get("file") instanceof String name)
+        || name.isBlank()) return null;
+    String yaml = map.get("yml") instanceof String text && !text.isBlank() ? text : null;
+    if (yaml == null && (map.containsKey("yml") || !(map.get("block") instanceof String)))
+      return null;
     return new CachedPortal(
         id,
-        Objects.requireNonNull((String) map.get("file")),
-        Objects.toString(map.get("creator"), "Unknown"),
+        name,
+        map.get("creator") instanceof String creator ? creator : "Unknown",
         map.get("likes") instanceof Number likes ? likes.intValue() : 0,
-        Objects.toString(map.get("block"), "STONE"),
-        Objects.requireNonNull((String) map.get("yml")));
+        map.get("block") instanceof String material ? material : "STONE",
+        yaml);
   }
 }

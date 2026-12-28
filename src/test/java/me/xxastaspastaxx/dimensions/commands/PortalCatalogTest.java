@@ -1,6 +1,7 @@
 package me.xxastaspastaxx.dimensions.commands;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -18,6 +19,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Logger;
 import me.xxastaspastaxx.dimensions.Dimensions;
@@ -106,10 +108,86 @@ class PortalCatalogTest {
     requests.verify(
         () ->
             PortalsCommand.readStringFromURL(
-                "https://dimensions.luminescent.dev/api/portalData.php/?all="
+                "https://dimensions.luminescent.dev/api/portalData.php/?summary=1&all="
                     + first.getUniqueId().toString().replace("-", "")));
     viewers.remove().run();
     assertEquals(List.of("https://dimensions.luminescent.dev/editor/?portal=7"), shown);
+  }
+
+  @Test
+  void aBrokenCatalogEntryDoesNotHideOtherIcons() {
+    requests
+        .when(() -> PortalsCommand.readStringFromURL(anyString()))
+        .thenReturn(
+            """
+            {
+              "1":null,
+              "2":false,
+              "3":{"file":"good","block":"GOLD_BLOCK"},
+              "4":{"file":42},
+              "invalid":{"file":"unsafe","block":"STONE"}
+            }
+            """);
+    catalog.show(first, false, rows -> rows.forEach(entry -> shown.add(entry.getFile())));
+    workers.remove().run();
+    viewers.remove().run();
+    assertEquals(List.of("good"), shown);
+  }
+
+  @Test
+  void browseOnlyFetchesYamlForTheSelectedIconOnAWorker() {
+    requests
+        .when(() -> PortalsCommand.readStringFromURL(anyString()))
+        .thenReturn(
+            """
+            {"7":{"file":"gate","creator":"Alice","block":"GOLD_BLOCK"}}
+            """,
+            """
+            {"7":{"file":"gate","creator":"Alice","block":"GOLD_BLOCK","yml":"Enable: false"}}
+            """);
+    var entries = new ArrayList<CachedPortal>();
+    catalog.show(first, false, entries::addAll);
+    workers.remove().run();
+    viewers.remove().run();
+    var icon = entries.removeFirst();
+    assertFalse(icon.hasContents());
+    catalog.download(first, icon, entries::add);
+    catalog.download(first, icon, entries::add);
+    assertEquals(1, workers.size());
+    workers.remove().run();
+    requests.verify(
+        () ->
+            PortalsCommand.readStringFromURL(
+                "https://dimensions.luminescent.dev/api/portalData.php/?download=7&all="
+                    + first.getUniqueId().toString().replace("-", "")));
+    assertTrue(entries.isEmpty());
+    viewers.remove().run();
+    assertTrue(entries.getFirst().hasContents());
+    assertEquals("gate", entries.getFirst().getFile());
+    // Full legacy responses already have everything required for a download.
+    catalog.download(first, entries.getFirst(), entry -> shown.add(entry.getFile()));
+    assertTrue(workers.isEmpty());
+    assertEquals(List.of("gate"), shown);
+  }
+
+  @Test
+  void missingRenamedMismatchedAndCancelledDownloadsCannotWriteFiles() {
+    var icon = CachedPortal.fromRow("7", Map.of("file", "gate", "block", "STONE"));
+    requests
+        .when(() -> PortalsCommand.readStringFromURL(anyString()))
+        .thenReturn(
+            "{}",
+            "{\"7\":{\"file\":\"other\",\"yml\":\"test\"}}",
+            "{\"8\":{\"file\":\"gate\",\"yml\":\"test\"}}",
+            "{\"7\":{\"file\":\"gate\",\"block\":\"STONE\"}}",
+            "{\"7\":{\"file\":\"gate\",\"yml\":\"test\"}}");
+    for (int i = 0; i < 5; i++) {
+      catalog.download(first, icon, entry -> shown.add(entry.getFile()));
+      workers.remove().run();
+      if (i == 4) catalog.cancel(first.getUniqueId());
+      viewers.remove().run();
+    }
+    assertTrue(shown.isEmpty());
   }
 
   @Test

@@ -4,7 +4,6 @@ import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
@@ -44,17 +43,67 @@ final class PortalCatalog {
       return;
     }
 
+    request(
+        player,
+        "summary=1",
+        "Fetching portals...",
+        snapshot -> {
+          if (snapshot == null) {
+            player.sendMessage(
+                Component.text(
+                    previous == null
+                        ? "Could not fetch portals. Please try again."
+                        : "Could not refresh portals. Showing your last results."));
+            if (previous != null) display.accept(previous.portals());
+            return;
+          }
+          cache.put(id, snapshot);
+          display.accept(snapshot.portals());
+        });
+  }
+
+  void download(Player player, CachedPortal selected, Consumer<CachedPortal> save) {
+    // Older websites ignore the summary flag and already include the YAML.
+    if (selected.hasContents()) {
+      save.accept(selected);
+      return;
+    }
+
+    request(
+        player,
+        "download=" + selected.id(),
+        "Fetching portal configuration...",
+        snapshot -> {
+          if (snapshot != null) {
+            for (CachedPortal entry : snapshot.portals()) {
+              if (entry.hasContents()
+                  && selected.id().equals(entry.id())
+                  && selected.getFile().equals(entry.getFile())) {
+                save.accept(entry);
+                return;
+              }
+            }
+            cache.remove(player.getUniqueId());
+          }
+          player.sendMessage(
+              Component.text("Could not download that portal. Refresh the list and try again."));
+        });
+  }
+
+  private void request(Player player, String query, String status, Consumer<Snapshot> ready) {
+    UUID id = player.getUniqueId();
     Object request = new Object();
     if (pending.putIfAbsent(id, request) != null) return;
     Dimensions plugin = Dimensions.getInstance();
     DimensionsCommandManager commands = Dimensions.getCommandManager();
-    player.sendMessage(Component.text("Fetching portals..."));
+    player.sendMessage(Component.text(status));
     Runnable discard = () -> pending.remove(id, request);
     try {
       DimensionsScheduler.runAsync(
           plugin,
           () -> {
-            Snapshot snapshot = fetch(plugin, id);
+            if (pending.get(id) != request) return;
+            Snapshot snapshot = fetch(plugin, id, query);
             if (pending.get(id) != request) return;
             try {
               var task =
@@ -65,17 +114,7 @@ final class PortalCatalog {
                         if (!pending.remove(id, request)
                             || !player.isOnline()
                             || commands != Dimensions.getCommandManager()) return;
-                        if (snapshot == null) {
-                          player.sendMessage(
-                              Component.text(
-                                  previous == null
-                                      ? "Could not fetch portals. Please try again."
-                                      : "Could not refresh portals. Showing your last results."));
-                          if (previous != null) display.accept(previous.portals());
-                          return;
-                        }
-                        cache.put(id, snapshot);
-                        display.accept(snapshot.portals());
+                        ready.accept(snapshot);
                       },
                       discard,
                       1);
@@ -92,19 +131,25 @@ final class PortalCatalog {
     }
   }
 
-  private Snapshot fetch(Dimensions plugin, UUID id) {
+  private Snapshot fetch(Dimensions plugin, UUID id, String query) {
     try {
       String json =
           PortalsCommand.readStringFromURL(
               Dimensions.WEBSITE_URL
-                  + "/api/portalData.php/?all="
+                  + "/api/portalData.php/?"
+                  + query
+                  + "&all="
                   + id.toString().replace("-", ""));
-      LinkedHashMap<String, HashMap<String, Object>> data =
-          GSON.fromJson(
-              json, new TypeToken<LinkedHashMap<String, HashMap<String, Object>>>() {}.getType());
+      LinkedHashMap<String, Object> data =
+          GSON.fromJson(json, new TypeToken<LinkedHashMap<String, Object>>() {}.getType());
       if (data == null) throw new IOException("Empty catalog response");
       List<CachedPortal> portals = new ArrayList<>();
-      data.forEach((key, row) -> portals.add(CachedPortal.create(key, row)));
+      data.forEach(
+          (key, row) -> {
+            CachedPortal entry = CachedPortal.fromRow(key, row);
+            if (entry != null) portals.add(entry);
+          });
+      if (!data.isEmpty() && portals.isEmpty()) throw new IOException("No valid portal entries");
       return new Snapshot(List.copyOf(portals), System.nanoTime());
     } catch (IOException | RuntimeException e) {
       plugin.getLogger().log(Level.WARNING, "Could not fetch the portal catalog", e);
