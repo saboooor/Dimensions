@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Utils } from "./utils";
+import { portalFaces } from "../portalFaces";
 import type { LayerData, ParticlePoint } from "./types";
 
 import blocksRegistry from "~/lib/blocks.json";
@@ -252,8 +253,8 @@ export class Viewport {
 
   setPortal(frame: string, inside: string, pw: number, ph: number): void {
     if (this.events.signal.aborted) return;
-    const width = pw > 0 ? pw : 4;
-    const height = ph > 0 ? ph : 5;
+    const width = Number.isSafeInteger(pw) && pw > 0 && pw <= 128 ? pw : 4;
+    const height = Number.isSafeInteger(ph) && ph > 0 && ph <= 128 ? ph : 5;
     const frameMat = frame.toLowerCase();
     const insideMat = inside.toLowerCase();
     if (this.portalGroup?.children.length && this.portalWidth === width &&
@@ -270,10 +271,11 @@ export class Viewport {
   private clearPortal(): void {
     this.animatedTextures = [];
     if (!this.portalGroup) return;
-    // The blocks share a box geometry and the same few materials on many faces.
+    // Release instance buffers independently from the shared plane geometry.
     const geometries = new Set<THREE.BufferGeometry>();
     const materials = new Set<THREE.Material>();
     for (const child of this.portalGroup.children as THREE.Mesh[]) {
+      if (child instanceof THREE.InstancedMesh) child.dispose();
       geometries.add(child.geometry);
       if (Array.isArray(child.material)) {
         child.material.forEach((material) => materials.add(material));
@@ -292,7 +294,6 @@ export class Viewport {
 
     const pw = this.portalWidth;
     const ph = this.portalHeight;
-    const boxGeo = new THREE.BoxGeometry(1, 1, 1);
 
     const frameTex = this._getTexture(this.frameMat, "blocks");
     const insideTex = this._getTexture(this.insideMat, "blocks");
@@ -314,51 +315,7 @@ export class Viewport {
       alphaTest: 0.05,
     });
 
-    const invisibleMaterial = new THREE.MeshBasicMaterial({
-      visible: false,
-    });
-
-    const isFrameBlock = (x: number, y: number) =>
-      x === 0 || x === pw - 1 || y === 0 || y === ph - 1;
-
-    for (let x = 0; x < pw; x++) {
-      for (let y = 0; y < ph; y++) {
-        const isFrame = isFrameBlock(x, y);
-
-        let materials: THREE.Material[];
-
-        if (isFrame) {
-          // Cull internal faces between adjacent frame blocks
-          const hasFrameRight = x + 1 < pw && isFrameBlock(x + 1, y);
-          const hasFrameLeft = x - 1 >= 0 && isFrameBlock(x - 1, y);
-          const hasFrameTop = y + 1 < ph && isFrameBlock(x, y + 1);
-          const hasFrameBottom = y - 1 >= 0 && isFrameBlock(x, y - 1);
-
-          materials = [
-            hasFrameRight ? invisibleMaterial : frameMaterial, // +X
-            hasFrameLeft ? invisibleMaterial : frameMaterial, // -X
-            hasFrameTop ? invisibleMaterial : frameMaterial, // +Y
-            hasFrameBottom ? invisibleMaterial : frameMaterial, // -Y
-            frameMaterial, // +Z (Front)
-            frameMaterial, // -Z (Back)
-          ];
-        } else {
-          // Inside portal block: cull all 4 internal side faces, only render Front (+Z) & Back (-Z)
-          materials = [
-            invisibleMaterial, // +X
-            invisibleMaterial, // -X
-            invisibleMaterial, // +Y
-            invisibleMaterial, // -Y
-            insideMaterial, // +Z (Front)
-            insideMaterial, // -Z (Back)
-          ];
-        }
-
-        const mesh = new THREE.Mesh(boxGeo, materials);
-        mesh.position.set(x - pw / 2 + 0.5, y - ph / 2 + 0.5, 0);
-        this.portalGroup.add(mesh);
-      }
-    }
+    this.portalGroup.add(...portalFaces(pw, ph, frameMaterial, insideMaterial));
   }
 
   resize(): void {

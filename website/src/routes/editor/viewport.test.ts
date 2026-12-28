@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vite-plus/test';
-import type { Mesh, Material } from 'three';
+import type { InstancedMesh, Material } from 'three';
 import { Viewport } from './lib/viewport';
 
 vi.mock('three', async (importOriginal) => ({
@@ -61,17 +61,18 @@ test('one rebuild per design change reuses the camera, textures and animation lo
   view.setMaterials('obsidian', 'nether_portal');
   view.setDimensions(4, 5);
   view.start();
-  expect(view.portalGroup.children).toHaveLength(20);
+  expect(view.portalGroup.children).toHaveLength(2);
+  expect((view.portalGroup.children[1] as InstancedMesh).count).toBe(12);
   expect(build).toHaveBeenCalledTimes(1);
-  const block = view.portalGroup.children[0] as Mesh;
+  const block = view.portalGroup.children[0] as InstancedMesh;
+  const disposeInstances = vi.spyOn(block, 'dispose');
   const disposeGeometry = vi.spyOn(block.geometry, 'dispose');
-  const disposeMaterial = vi.spyOn(
-    (block.material as Material[])[4],
-    'dispose'
-  );
+  const disposeMaterial = vi.spyOn(block.material as Material, 'dispose');
   view.setPortal('obsidian', 'nether_portal', 7, 6);
   view.start();
-  expect(view.portalGroup.children).toHaveLength(42);
+  expect(view.portalGroup.children).toHaveLength(2);
+  expect((view.portalGroup.children[1] as InstancedMesh).count).toBe(40);
+  expect(disposeInstances).toHaveBeenCalledTimes(1);
   expect(build).toHaveBeenCalledTimes(2);
   expect(disposeGeometry).toHaveBeenCalledTimes(1);
   expect(disposeMaterial).toHaveBeenCalledTimes(1);
