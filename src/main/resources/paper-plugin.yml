@@ -7,39 +7,43 @@ description: Allow players to easily build portals to another world
 folia-supported: true
 dependencies:
   server:
+    # Paper expresses load order from the dependency's perspective.
     packetevents:
-      load: AFTER
+      load: BEFORE
       required: true
+    PlaceholderAPI:
+      load: BEFORE
+      required: false
     BetterPortals:
-      load: AFTER
+      load: BEFORE
       required: false
     Vault:
-      load: AFTER
+      load: BEFORE
       required: false
     WorldEdit:
-      load: AFTER
+      load: BEFORE
       required: false
     WorldGuard:
-      load: AFTER
+      load: BEFORE
       required: false
     BentoBox:
-      load: AFTER
+      load: BEFORE
       required: false
     IridiumSkyblock:
-      load: AFTER
+      load: BEFORE
       required: false
     SuperiorSkyblock2:
-      load: AFTER
+      load: BEFORE
       required: false
     Oraxen:
-      load: AFTER
+      load: BEFORE
       required: false
     ItemsAdder:
-      load: AFTER
+      load: BEFORE
       required: false
     CustomItems:
-      load: AFTER
+      load: BEFORE
       required: false
     ModelEngine:
-      load: AFTER
+      load: BEFORE
       required: false
