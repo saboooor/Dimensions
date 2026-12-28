@@ -113,9 +113,7 @@ it will run for every i, aka 3 times
 
 So if you used the command "play", instead of printing text, it would spawn particles instead.
 
-If the for loop has not been set correctly and becomes an infinite loop, the server will crash.
-
-Be careful when setting up the middle part of the for loop.
+Use the same counter for initialization and update. Give each loop a numeric comparison and a step that moves the counter toward its limit. A stalled counter stops the loop, and invalid comparisons skip it. A script can nest up to 16 loops. Each run has a shared limit of 65,536 steps across commands and loop checks. If a run reaches that limit, check the server log and correct the loop before reloading.
 
 After you have created your pack, you can add it to a portal in its config like that:
 

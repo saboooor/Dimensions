@@ -16,6 +16,8 @@ configurations.testImplementation {
 }
 
 tasks.test {
+    inputs.files(rootProject.fileTree("bundle/addons/Particles") { include("*.yml") })
+    mustRunAfter(":collectAddons")
     useJUnitPlatform()
 }
 

@@ -6,6 +6,7 @@ import java.util.ConcurrentModificationException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsDebbuger;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
@@ -22,37 +23,51 @@ public class ParticlePack {
   private HashMap<CompletePortal, ArrayList<ParticleSaved>> ready =
       new HashMap<CompletePortal, ArrayList<ParticleSaved>>();
 
-  ArrayList<String> play = new ArrayList<String>();
-  HashMap<String, ArrayList<String>> fors = new HashMap<String, ArrayList<String>>();
-
+  private final HashMap<String, ParticleScript> scripts = new HashMap<>();
+  private final AtomicBoolean reportedLimit = new AtomicBoolean();
   final ConcurrentHashMap<String, Double> vars = new ConcurrentHashMap<>();
-
-  YamlConfiguration config;
+  private final String name;
 
   public ParticlePack(String file) {
-    config =
+    this(
+        file,
         YamlConfiguration.loadConfiguration(
-            new File("./plugins/Dimensions/ParticlePacks/" + file + ".yml"));
-
-    for (String st : config.getStringList("start")) {
-      if (st.startsWith("debug")) {
-        DimensionsDebbuger.HIGH.print(replaceVars(st.replaceFirst("debug ", ""), null));
-      } else if (st.contains("=")) {
-        String[] var = st.split(" = ");
-        if (var[0].startsWith("global.")) {
-          vars.put(var[0].replaceFirst("global.", ""), eval(var[1], null));
-        } else {
-          vars.put(var[0], eval(var[1], null));
-        }
-      }
-    }
-    if (!vars.containsKey("frequency")) vars.put("frequency", 20d);
-
+            new File("./plugins/Dimensions/ParticlePacks/" + file + ".yml")));
     registered.put(file, this);
   }
 
-  public double eval(final String st, HashMap<String, Double> tempVars) {
+  ParticlePack(String name, YamlConfiguration config) {
+    this.name = name;
+    for (String line : config.getStringList("start")) assign(line.trim(), null);
+    double frequency = vars.getOrDefault("frequency", 20d);
+    if (frequency < 1 || frequency > Integer.MAX_VALUE) frequency = 20;
+    vars.put("frequency", frequency);
+    for (String section : config.getKeys(false)) {
+      var block = config.getConfigurationSection(section);
+      if (block == null) continue;
+      var script = new ParticleScript(block);
+      if (!script.isEmpty()) scripts.put(section, script);
+    }
+  }
 
+  private void assign(String line, HashMap<String, Double> locals) {
+    if (line.startsWith("debug ")) {
+      DimensionsDebbuger.HIGH.print(replaceVars(line.substring(6), locals));
+      return;
+    }
+    int split = line.indexOf('=');
+    if (split < 1) return;
+    String key = line.substring(0, split).trim();
+    boolean global = key.startsWith("global.");
+    if (global) key = key.substring(7);
+    if (key.isBlank()) return;
+    double value = eval(line.substring(split + 1), locals);
+    if (value == Double.MAX_VALUE) return;
+    if (global || locals == null) vars.put(key, value);
+    else locals.put(key, value);
+  }
+
+  public double eval(final String st, HashMap<String, Double> tempVars) {
     return new ParticleExpression(st, tempVars, vars).evaluate();
   }
 
@@ -74,7 +89,7 @@ public class ParticlePack {
   }
 
   public void runPortal(CompletePortal complete, Location loc) {
-    if (config.contains("portal"))
+    if (scripts.containsKey("portal"))
       DimensionsScheduler.runAsync(
           Dimensions.getInstance(),
           new Runnable() {
@@ -85,7 +100,7 @@ public class ParticlePack {
   }
 
   public void runTile(CompletePortal complete, Location loc) {
-    if (config.contains("tile"))
+    if (scripts.containsKey("tile"))
       DimensionsScheduler.runAsync(
           Dimensions.getInstance(),
           new Runnable() {
@@ -96,9 +111,9 @@ public class ParticlePack {
   }
 
   public void run(String parent, CompletePortal complete, Location loc) {
-    if (ready.get(complete) == null) return;
-
-    HashMap<String, Double> tempVars = new HashMap<String, Double>();
+    ParticleScript script = scripts.get(parent);
+    if (script == null || ready.get(complete) == null) return;
+    HashMap<String, Double> tempVars = new HashMap<>();
 
     tempVars.put("locX", loc.getX());
     tempVars.put("locY", loc.getY());
@@ -106,63 +121,23 @@ public class ParticlePack {
     tempVars.put("portalHeight", (double) complete.getPortalGeometry().getPortalHeight());
     tempVars.put("portalWidth", (double) complete.getPortalGeometry().getPortalWidth());
 
-    for (String st : config.getStringList(parent + ".play")) {
-
-      playLine(complete, st, loc, tempVars);
-    }
-
-    playLoop(complete, loc, parent + ".for", tempVars);
-  }
-
-  private void playLine(
-      CompletePortal complete, String st, Location loc, HashMap<String, Double> tempVars) {
-    if (ready.get(complete) == null) return;
-    if (st.startsWith("debug")) {
-      DimensionsDebbuger.HIGH.print(replaceVars(st.replaceFirst("debug ", ""), tempVars));
-    } else if (st.startsWith("play")) {
-      playParticle(complete, loc, st, tempVars);
-    } else if (st.contains("=")) {
-      String[] var = st.split(" = ");
-      if (var[0].startsWith("global.")) {
-        vars.put(var[0].replaceFirst("global.", ""), eval(var[1], tempVars));
-      } else {
-        tempVars.put(var[0], eval(var[1], tempVars));
-      }
-    }
-  }
-
-  private void playLoop(
-      CompletePortal complete, Location loc, String loop, HashMap<String, Double> tempVars) {
-    if (ready.get(complete) == null) return;
-
-    List<String> list = config.getStringList(loop);
-    if (!list.isEmpty()) {
-      for (String st : list) {
-        playLine(complete, st, loc, tempVars);
-      }
-    } else {
-      if (config.getConfigurationSection(loop) == null) return;
-
-      for (String key : config.getConfigurationSection(loop).getKeys(false)) {
-
-        if (key.contains(";")) {
-          String[] sp = key.split(";");
-          String[] a = sp[0].split("=");
-          String[] b = sp[2].split("=");
-          tempVars.put(a[0], eval(a[1], tempVars));
-
-          while (equals(sp[1], tempVars)) {
-            for (String key2 : config.getConfigurationSection(loop + "." + key).getKeys(false)) {
-              playLoop(complete, loc, loop + "." + key + "." + key2, tempVars);
-              playLoop(complete, loc, loop + "." + key, tempVars);
-            }
-
-            tempVars.put(b[0], eval(b[1], tempVars));
-          }
-
-          tempVars.remove(a[0]);
-        }
-      }
+    if (!script.run(
+            this,
+            tempVars,
+            () -> ready.containsKey(complete),
+            line -> {
+              if (line.startsWith("play ")) playParticle(complete, loc, line, tempVars);
+              else assign(line, tempVars);
+            })
+        && reportedLimit.compareAndSet(false, true)) {
+      Dimensions.getInstance()
+          .getLogger()
+          .warning(
+              "Stopped particle pack "
+                  + name
+                  + " after "
+                  + ParticleScript.MAX_STEPS
+                  + " steps. Check its loop conditions.");
     }
   }
 
@@ -210,40 +185,6 @@ public class ParticlePack {
                   null,
                   loc.getWorld()));
     }
-  }
-
-  private boolean equals(String cond, HashMap<String, Double> tempVars) {
-    if (cond.equals("true")) return true;
-
-    if (cond.contains("==")) {
-      String[] spl = cond.split("==");
-
-      if (eval(spl[0], tempVars) == eval(spl[1], tempVars)
-          && eval(spl[0], tempVars) != Double.MAX_VALUE) return true;
-      if (spl[0].equals(spl[1])) return true;
-    } else if (cond.contains("!=")) {
-      String[] spl = cond.split("!=");
-
-      if (eval(spl[0], tempVars) != eval(spl[1], tempVars)
-          && eval(spl[0], tempVars) != Double.MAX_VALUE) return true;
-      if (!spl[0].equals(spl[1])) return true;
-    } else if (cond.contains("<=")) {
-      String[] spl = cond.split("<=");
-
-      if (eval(spl[0], tempVars) <= eval(spl[1], tempVars)) return true;
-    } else if (cond.contains("<")) {
-      String[] spl = cond.split("<");
-      if (eval(spl[0], tempVars) < eval(spl[1], tempVars)) return true;
-    } else if (cond.contains(">=")) {
-      String[] spl = cond.split(">=");
-
-      if (eval(spl[0], tempVars) >= eval(spl[1], tempVars)) return true;
-    } else if (cond.contains(">")) {
-      String[] spl = cond.split(">");
-
-      if (eval(spl[0], tempVars) > eval(spl[1], tempVars)) return true;
-    }
-    return false;
   }
 
   public static ParticlePack get(String s) {
