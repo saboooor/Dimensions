@@ -5,6 +5,7 @@ import { getDB, users } from '../../util/db';
 import { Session } from '@auth/qwik';
 import { ProfileView } from '~/components/ProfileView';
 import { savePreferences } from '../../util/cosmetics';
+import { avatarError } from './avatar';
 import { changeUsername } from './username';
 import { ownProfile } from './publicProfile';
 
@@ -23,58 +24,45 @@ export const useProfileLoader = routeLoader$(async (requestEvent) => {
   return { ...profile, isSelf: true };
 });
 
-/**
- * Action to update profile avatar image as Base64.
- */
+async function setAvatar(userId: string | undefined, image: string | null) {
+  if (!userId) return { success: false, message: 'Not authenticated.' };
+  if (image !== null) {
+    const error = avatarError(image);
+    if (error) return { success: false, message: error };
+  }
+  try {
+    const [updated] = await getDB()
+      .update(users)
+      .set({ profileImage: image ?? '' })
+      .where(eq(users.id, userId))
+      .returning({ id: users.id });
+    if (!updated)
+      return { success: false, message: 'Account no longer available.' };
+    return {
+      success: true,
+      message: image ? 'Profile image updated.' : 'Profile image removed.',
+    };
+  } catch {
+    return {
+      success: false,
+      message: 'Could not save your profile image. Please try again.',
+    };
+  }
+}
+
 export const useUpdateAvatarAction = routeAction$(
-  async (formData, requestEvent) => {
-    const { avatarData } = formData;
+  async ({ avatarData }, requestEvent) => {
     const session = requestEvent.sharedMap.get('session') as
       | Session
       | undefined;
-    const userId = session?.user?.id;
-    if (!userId) return { success: false, message: 'Not authenticated.' };
-    const db = getDB();
-
-    if (!avatarData.startsWith('data:image/')) {
-      return { success: false, message: 'Invalid image format.' };
-    }
-
-    try {
-      await db
-        .update(users)
-        .set({ profileImage: avatarData })
-        .where(eq(users.id, userId));
-      return { success: true, message: 'Successfully updated profile image.' };
-    } catch (err) {
-      console.error(err);
-      return { success: false, message: 'Failed to update profile image.' };
-    }
+    return setAvatar(session?.user?.id, avatarData);
   },
-  zod$({
-    avatarData: z.string().min(1),
-  })
+  zod$({ avatarData: z.string() })
 );
 
-/**
- * Action to remove custom avatar (reverts to guest fallback).
- */
 export const useRemoveAvatarAction = routeAction$(async (_, requestEvent) => {
   const session = requestEvent.sharedMap.get('session') as Session | undefined;
-  const userId = session?.user?.id;
-  if (!userId) return { success: false, message: 'Not authenticated.' };
-  const db = getDB();
-
-  try {
-    await db
-      .update(users)
-      .set({ profileImage: '' })
-      .where(eq(users.id, userId));
-    return { success: true, message: 'Successfully removed profile image.' };
-  } catch (err) {
-    console.error(err);
-    return { success: false, message: 'Failed to remove profile image.' };
-  }
+  return setAvatar(session?.user?.id, null);
 });
 
 export const useUpdateCosmeticsAction = routeAction$(
