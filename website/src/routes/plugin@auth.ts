@@ -1,7 +1,8 @@
 import { QwikAuth$ } from '@auth/qwik';
 import { DrizzleAdapter } from '@auth/drizzle-adapter';
-import Discord from '@auth/qwik/providers/discord';
+import Discord, { type DiscordProfile } from '@auth/qwik/providers/discord';
 import { getDB } from '~/util/db';
+import { discordAvatar } from '~/util/discordAvatar';
 
 import {
   users,
@@ -26,26 +27,13 @@ export const { onRequest, useSession, useSignIn, useSignOut } = QwikAuth$(
     return {
       providers: [
         Discord({
-          profile(profile: Record<string, any>) {
-            let imageUrl: string;
-            if (!profile.avatar) {
-              const defaultAvatarNumber =
-                profile.discriminator === '0'
-                  ? Number(BigInt(String(profile.id)) >> BigInt(22)) % 6
-                  : parseInt(String(profile.discriminator || '0'), 10) % 5;
-              imageUrl = `https://cdn.discordapp.com/embed/avatars/${defaultAvatarNumber}.png`;
-            } else {
-              const format = String(profile.avatar).startsWith('a_')
-                ? 'gif'
-                : 'png';
-              imageUrl = `https://cdn.discordapp.com/avatars/${profile.id}/${profile.avatar}.${format}`;
-            }
+          profile(profile: DiscordProfile) {
             return {
-              id: String(profile.id),
-              name: String(profile.global_name ?? profile.username ?? ''),
-              username: String(profile.username ?? ''),
-              email: String(profile.email ?? ''),
-              image: imageUrl,
+              id: profile.id,
+              name: profile.global_name ?? profile.username,
+              username: profile.username,
+              email: profile.email,
+              image: discordAvatar(profile),
             };
           },
         }),
@@ -61,25 +49,20 @@ export const { onRequest, useSession, useSignIn, useSignOut } = QwikAuth$(
       secret,
       callbacks: {
         async signIn({ user, account, profile }) {
-          if (account?.provider === 'discord' && profile) {
-            try {
-              const p = profile as Record<string, any>;
-              if (p.avatar && user.id) {
-                const avatarHash = String(p.avatar);
-                const format = avatarHash.startsWith('a_') ? 'gif' : 'png';
-                const newImageUrl = `https://cdn.discordapp.com/avatars/${p.id}/${avatarHash}.${format}`;
-                user.image = newImageUrl;
-
+          if (account?.provider === 'discord' && profile && user.id) {
+            const image = discordAvatar(profile);
+            if (image && image !== user.image) {
+              try {
                 await db
                   .update(users)
-                  .set({ image: newImageUrl })
+                  .set({ image })
                   .where(eq(users.id, user.id));
+                user.image = image;
+              } catch {
+                console.error(
+                  'Failed to refresh Discord profile picture on sign in.'
+                );
               }
-            } catch (error) {
-              console.error(
-                'Failed to refresh Discord profile picture on sign in:',
-                error
-              );
             }
           }
           return true;
