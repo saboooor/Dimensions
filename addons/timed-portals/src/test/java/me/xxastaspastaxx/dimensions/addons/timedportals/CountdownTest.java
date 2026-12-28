@@ -68,6 +68,20 @@ class CountdownTest {
   }
 
   @Test
+  void quotedDelaysAndLongTickDurationsNeverExpireEarly() {
+    var config = new YamlConfiguration();
+    config.set("Addon.TimedPortals.DestroyAfter", "50000000");
+    addon.registerPortal(config, type);
+    addon.postPortalIgnite(ignite);
+    config.set("Addon.TimedPortals.DestroyAfterMillis", "101");
+    addon.registerPortal(config, type);
+    addon.postPortalIgnite(ignite);
+    assertEquals(List.of(50000000L, 3L), timers.stream().map(Timer::ticks).toList());
+    config.set("Addon.TimedPortals.DestroyAfterMillis", 2.5);
+    assertThrows(IllegalArgumentException.class, () -> addon.registerPortal(config, type));
+  }
+
+  @Test
   void portablePortalWithEmptyOrMalformedEffectsStillExpires() {
     DimensionsAddon.setOption(portal, "timedPortalsDestroyAfter", 24);
     DimensionsAddon.setOption(portal, "timedPortalsAction", "Close");

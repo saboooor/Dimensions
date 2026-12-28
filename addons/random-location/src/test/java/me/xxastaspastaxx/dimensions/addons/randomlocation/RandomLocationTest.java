@@ -5,6 +5,7 @@ import static org.mockito.Mockito.*;
 
 import java.util.ArrayList;
 import me.xxastaspastaxx.dimensions.DimensionsUtils;
+import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.events.CustomPortalUseEvent;
@@ -27,6 +28,15 @@ class RandomLocationTest {
     var event = new CustomPortalUseEvent(origin, null, linked, new ArrayList<>());
     addon.onPortalUse(event);
     return event;
+  }
+
+  @Test
+  void quotedRangesWorkAndHugeOnesCannotWrapAround() {
+    config.set("Addon.RandomLocation.Range", "500");
+    addon.registerPortal(config, type);
+    assertEquals(500, DimensionsAddon.getOption(type, "randomTPRange"));
+    config.set("Addon.RandomLocation.Range", 4294967297L);
+    assertThrows(IllegalArgumentException.class, () -> addon.registerPortal(config, type));
   }
 
   @Test

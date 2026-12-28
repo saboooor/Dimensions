@@ -148,9 +148,13 @@ public final class PortalConfiguration extends YamlConfiguration {
     return modified;
   }
 
-  /** Bukkit narrows large numbers and ignores quoted integers. Check before converting. */
   int integer(String path, int fallback) {
-    Object raw = get(path);
+    return integer(this, path, fallback);
+  }
+
+  /** Bukkit narrows large numbers and ignores quoted integers. Check before converting. */
+  public static int integer(YamlConfiguration config, String path, int fallback) {
+    Object raw = config.get(path);
     if (raw == null) return fallback;
     if (raw instanceof Number n && n.doubleValue() == n.intValue()) return n.intValue();
     if (raw instanceof String text) {

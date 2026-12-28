@@ -12,6 +12,7 @@ import me.xxastaspastaxx.dimensions.addons.PortalExpiry;
 import me.xxastaspastaxx.dimensions.addons.particles.ParticlePack;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
+import me.xxastaspastaxx.dimensions.customportal.PortalConfiguration;
 import me.xxastaspastaxx.dimensions.events.CustomPortalBreakEvent;
 import me.xxastaspastaxx.dimensions.events.CustomPortalIgniteEvent;
 import org.bukkit.Bukkit;
@@ -93,7 +94,7 @@ public class DimensionsTimedPortals extends DimensionsAddon implements Listener 
   }
 
   private static long ticks(long millis) {
-    return Math.max(1, millis / 50);
+    return Math.max(1, Math.ceilDiv(millis, 50L));
   }
 
   private synchronized boolean isCurrent(CompletePortal portal, List<ScheduledTask> countdown) {
@@ -129,16 +130,15 @@ public class DimensionsTimedPortals extends DimensionsAddon implements Listener 
   @Override
   public void registerPortal(YamlConfiguration portalConfig, CustomPortal portal) {
 
-    int millis =
+    long millis =
         portalConfig.contains("Addon.TimedPortals.DestroyAfterMillis")
-            ? portalConfig.getInt("Addon.TimedPortals.DestroyAfterMillis")
-            : Math.clamp(
-                portalConfig.getInt("Addon.TimedPortals.DestroyAfter", 0) * 50L,
-                0,
-                Integer.MAX_VALUE);
+            ? PortalConfiguration.integer(portalConfig, "Addon.TimedPortals.DestroyAfterMillis", 0)
+            : PortalConfiguration.integer(portalConfig, "Addon.TimedPortals.DestroyAfter", 0) * 50L;
     if (millis <= 0) return;
 
-    setOption(portal, "timedPortalsDestroyAfter", millis);
+    // Keep the existing Integer option for ordinary delays without truncating long tick counts.
+    if (millis <= Integer.MAX_VALUE) setOption(portal, "timedPortalsDestroyAfter", (int) millis);
+    else setOption(portal, "timedPortalsDestroyAfter", millis);
     setOption(
         portal, "timedPortalsAction", portalConfig.getString("Addon.TimedPortals.Action", "Close"));
     setOption(

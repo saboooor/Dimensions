@@ -9,6 +9,7 @@ import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPriority;
 import me.xxastaspastaxx.dimensions.addons.PortalExpiry;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
+import me.xxastaspastaxx.dimensions.customportal.PortalConfiguration;
 import me.xxastaspastaxx.dimensions.events.CustomPortalUseEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -97,7 +98,7 @@ public class DimensionsLimitedUses extends DimensionsAddon implements Listener {
   @Override
   public void registerPortal(YamlConfiguration portalConfig, CustomPortal portal) {
 
-    int uses = portalConfig.getInt("Addon.LimitedUses.MaxUses", 0);
+    int uses = PortalConfiguration.integer(portalConfig, "Addon.LimitedUses.MaxUses", 0);
     if (uses == 0) return;
 
     setOption(portal, "limitedUses", uses);

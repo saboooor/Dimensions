@@ -53,7 +53,7 @@ public class DimensionsRandomLocation extends DimensionsAddon implements Listene
   @Override
   public void registerPortal(YamlConfiguration portalConfig, CustomPortal portal) {
 
-    int range = portalConfig.getInt("Addon.RandomLocation.Range", 0);
+    int range = PortalConfiguration.integer(portalConfig, "Addon.RandomLocation.Range", 0);
     if (range <= 0) return;
     setOption(portal, "randomTPRange", range);
     String linkKey =

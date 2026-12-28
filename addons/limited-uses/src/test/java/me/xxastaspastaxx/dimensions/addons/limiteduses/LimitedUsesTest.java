@@ -13,10 +13,24 @@ import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
 import me.xxastaspastaxx.dimensions.events.CustomPortalUseEvent;
 import org.bukkit.World;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Entity;
 import org.junit.jupiter.api.Test;
 
 class LimitedUsesTest {
+  @Test
+  void quotedLimitsDoNotBecomeUnlimitedOrRoundDown() {
+    var addon = new DimensionsLimitedUses();
+    var type = mock(CustomPortal.class);
+    var config = new YamlConfiguration();
+    config.set("Addon.LimitedUses.Action", "Close");
+    config.set("Addon.LimitedUses.MaxUses", "3");
+    addon.registerPortal(config, type);
+    assertEquals(3, DimensionsAddon.getOption(type, "limitedUses"));
+    config.set("Addon.LimitedUses.MaxUses", 1.5);
+    assertThrows(IllegalArgumentException.class, () -> addon.registerPortal(config, type));
+  }
+
   @Test
   void lastUseIsReservedUntilCompletionAndReleasedOnFailure() {
     var addon = new DimensionsLimitedUses();
