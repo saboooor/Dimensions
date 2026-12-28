@@ -21,26 +21,34 @@ final class ParticleScript {
     void run(Execution execution);
   }
 
-  private static final class Execution {
-    final ParticlePack pack;
-    final HashMap<String, Double> locals;
+  static final class Budget {
     final BooleanSupplier active;
-    final Consumer<String> command;
     int remaining = MAX_STEPS;
 
-    Execution(
-        ParticlePack pack,
-        HashMap<String, Double> locals,
-        BooleanSupplier active,
-        Consumer<String> command) {
-      this.pack = pack;
-      this.locals = locals;
+    Budget(BooleanSupplier active) {
       this.active = active;
-      this.command = command;
     }
 
     boolean next() {
       return remaining-- > 0 && active.getAsBoolean() && !Thread.currentThread().isInterrupted();
+    }
+  }
+
+  private static final class Execution {
+    final ParticlePack pack;
+    final HashMap<String, Double> locals;
+    final Budget budget;
+    final Consumer<String> command;
+
+    Execution(
+        ParticlePack pack,
+        HashMap<String, Double> locals,
+        Budget budget,
+        Consumer<String> command) {
+      this.pack = pack;
+      this.locals = locals;
+      this.budget = budget;
+      this.command = command;
     }
 
     double eval(String value) {
@@ -49,7 +57,7 @@ final class ParticleScript {
 
     void run(List<Step> steps) {
       for (Step step : steps) {
-        if (!next()) return;
+        if (!budget.next()) return;
         step.run(this);
       }
     }
@@ -72,9 +80,16 @@ final class ParticleScript {
       HashMap<String, Double> variables,
       BooleanSupplier active,
       Consumer<String> command) {
-    var execution = new Execution(pack, variables, active, command);
-    execution.run(steps);
-    return execution.remaining >= 0;
+    return run(pack, variables, new Budget(active), command);
+  }
+
+  boolean run(
+      ParticlePack pack,
+      HashMap<String, Double> variables,
+      Budget budget,
+      Consumer<String> command) {
+    new Execution(pack, variables, budget, command).run(steps);
+    return budget.remaining >= 0;
   }
 
   private static void lines(List<Step> steps, List<String> commands) {
@@ -146,7 +161,7 @@ final class ParticleScript {
       if (value == Double.MAX_VALUE) return;
       Double previous = e.locals.put(name, value);
       try {
-        while (e.next() && matches(e)) {
+        while (e.budget.next() && matches(e)) {
           e.run(body);
           double next = e.eval(update);
           if (next == Double.MAX_VALUE || value == next) break;

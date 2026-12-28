@@ -2,7 +2,6 @@ package me.xxastaspastaxx.dimensions.addons.particles;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.ConcurrentModificationException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
@@ -13,13 +12,46 @@ import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.completePortal.PortalEntity;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 public class ParticlePack {
 
-  private static HashMap<String, ParticlePack> registered = new HashMap<String, ParticlePack>();
-  private HashMap<CompletePortal, ArrayList<ParticleSaved>> ready =
-      new HashMap<CompletePortal, ArrayList<ParticleSaved>>();
+  private static final ConcurrentHashMap<String, ParticlePack> registered =
+      new ConcurrentHashMap<>();
+  private final ConcurrentHashMap<CompletePortal, Frame> frames = new ConcurrentHashMap<>();
+
+  // Identity distinguishes a removed portal's work from a new ignition of the same object.
+  private static final class Frame {
+    volatile List<ParticleSaved> particles;
+
+    private List<ParticleSaved> pending;
+
+    synchronized void publish(List<ParticleSaved> batch) {
+      if (pending != null) {
+        batch.addAll(pending);
+        pending = null;
+      }
+      particles = List.copyOf(batch);
+    }
+
+    synchronized void append(List<ParticleSaved> additions) {
+      if (particles == null) {
+        if (pending == null) pending = new ArrayList<>();
+        pending.addAll(additions);
+      } else if (!additions.isEmpty()) {
+        var merged = new ArrayList<>(particles);
+        merged.addAll(additions);
+        particles = List.copyOf(merged);
+      }
+    }
+  }
+
+  private record Origin(World world, double x, double y, double z) {
+    Origin(Location location) {
+      this(location.getWorld(), location.getX(), location.getY(), location.getZ());
+    }
+  }
 
   private final HashMap<String, ParticleScript> scripts = new HashMap<>();
   private final AtomicBoolean reportedInvalid = new AtomicBoolean();
@@ -74,119 +106,159 @@ public class ParticlePack {
     return new ParticleExpression(str, tempVars, vars).substitute();
   }
 
-  public static ArrayList<ParticlePack> load(List<String> stringList) {
-    ArrayList<ParticlePack> res = new ArrayList<ParticlePack>();
-    for (String s : stringList) {
-      if (registered.containsKey(s)) {
-        res.add(registered.get(s));
-      } else {
-        ParticlePack pack = new ParticlePack(s);
-        res.add(pack);
-      }
-    }
-    return res;
+  public static ArrayList<ParticlePack> load(List<String> names) {
+    var result = new ArrayList<ParticlePack>();
+    for (String file : names) result.add(get(file));
+    return result;
+  }
+
+  public static synchronized ParticlePack get(String file) {
+    ParticlePack pack = registered.get(file);
+    return pack != null ? pack : new ParticlePack(file);
   }
 
   public void runPortal(CompletePortal complete, Location loc) {
-    if (scripts.containsKey("portal"))
-      DimensionsScheduler.runAsync(
-          Dimensions.getInstance(),
-          new Runnable() {
-            public void run() {
-              ParticlePack.this.run("portal", complete, loc);
-            }
-          });
+    append("portal", complete, loc, true);
   }
 
   public void runTile(CompletePortal complete, Location loc) {
-    if (scripts.containsKey("tile"))
-      DimensionsScheduler.runAsync(
-          Dimensions.getInstance(),
-          new Runnable() {
-            public void run() {
-              ParticlePack.this.run("tile", complete, loc);
-            }
-          });
+    append("tile", complete, loc, true);
   }
 
   public void run(String parent, CompletePortal complete, Location loc) {
-    ParticleScript script = scripts.get(parent);
-    if (script == null || ready.get(complete) == null) return;
-    HashMap<String, Double> tempVars = new HashMap<>();
-
-    tempVars.put("locX", loc.getX());
-    tempVars.put("locY", loc.getY());
-    tempVars.put("locZ", loc.getZ());
-    tempVars.put("portalHeight", (double) complete.getPortalGeometry().getPortalHeight());
-    tempVars.put("portalWidth", (double) complete.getPortalGeometry().getPortalWidth());
-
-    if (!script.run(
-            this,
-            tempVars,
-            () -> ready.containsKey(complete),
-            line -> {
-              if (line.startsWith("play ")) playParticle(complete, loc, line, tempVars);
-              else assign(line, tempVars);
-            })
-        && reportedLimit.compareAndSet(false, true)) {
-      Dimensions.getInstance()
-          .getLogger()
-          .warning(
-              "Stopped particle pack "
-                  + name
-                  + " after "
-                  + ParticleScript.MAX_STEPS
-                  + " steps. Check its loop conditions.");
-    }
+    append(parent, complete, loc, false);
   }
 
-  private void playParticle(
-      CompletePortal complete, Location loc, String st, HashMap<String, Double> tempVars) {
-    var particles = ready.get(complete);
-    if (particles == null) return;
-    ParticleSaved particle =
-        ParticleSaved.parse(st, loc.getWorld(), expression -> eval(expression, tempVars));
-    if (particle != null) particles.add(particle);
-    else if (reportedInvalid.compareAndSet(false, true)) {
-      Dimensions.getInstance()
-          .getLogger()
-          .warning("Ignoring invalid particle command in " + name + ": " + st);
-    }
+  private void append(String section, CompletePortal portal, Location loc, boolean async) {
+    Frame frame = frames.get(portal);
+    if (frame == null || !scripts.containsKey(section)) return;
+    var batch = new Batch(portal, frame);
+    var origin = new Origin(loc);
+    Runnable add =
+        () -> {
+          if (batch.run(section, origin)) frame.append(batch.particles);
+        };
+    if (async) DimensionsScheduler.runAsync(Dimensions.getInstance(), add);
+    else add.run();
   }
 
-  public static ParticlePack get(String s) {
-    if (registered.containsKey(s)) return registered.get(s);
-    else return new ParticlePack(s);
+  /** One worker owns the mutable list. Only an immutable snapshot reaches the region thread. */
+  private final class Batch {
+    final int width;
+    final int height;
+    final ParticleScript.Budget budget;
+    final List<ParticleSaved> particles = new ArrayList<>();
+
+    Batch(CompletePortal portal, Frame frame) {
+      var geometry = portal.getPortalGeometry();
+      width = geometry.getPortalWidth();
+      height = geometry.getPortalHeight();
+      budget = new ParticleScript.Budget(() -> frames.get(portal) == frame);
+    }
+
+    boolean run(String section, Origin origin) {
+      if (!budget.active.getAsBoolean() || Thread.currentThread().isInterrupted()) return false;
+      ParticleScript script = scripts.get(section);
+      if (script == null) return true;
+      HashMap<String, Double> locals = new HashMap<>();
+      locals.put("locX", origin.x());
+      locals.put("locY", origin.y());
+      locals.put("locZ", origin.z());
+      locals.put("portalHeight", (double) height);
+      locals.put("portalWidth", (double) width);
+
+      boolean finished =
+          script.run(
+              ParticlePack.this,
+              locals,
+              budget,
+              line -> {
+                if (!line.startsWith("play ") && !line.startsWith("play\t")) {
+                  assign(line, locals);
+                  return;
+                }
+                ParticleSaved particle =
+                    ParticleSaved.parse(
+                        line, origin.world(), expression -> eval(expression, locals));
+                if (particle != null) particles.add(particle);
+                else if (reportedInvalid.compareAndSet(false, true))
+                  Dimensions.getInstance()
+                      .getLogger()
+                      .warning("Ignoring invalid particle command in " + name + ": " + line);
+              });
+      if (!finished && reportedLimit.compareAndSet(false, true))
+        Dimensions.getInstance()
+            .getLogger()
+            .warning(
+                "Stopped particle pack "
+                    + name
+                    + " after "
+                    + ParticleScript.MAX_STEPS
+                    + " steps. Check its loop conditions.");
+      return finished && budget.active.getAsBoolean() && !Thread.currentThread().isInterrupted();
+    }
   }
 
   public void begin(CompletePortal complete) {
-    if (!complete.isActive()) return;
-
-    if (!ready.containsKey(complete)) {
-      ready.put(complete, new ArrayList<ParticleSaved>());
-      try {
-        runPortal(complete, complete.getCenter());
-
-        for (PortalEntity en : complete.getPortalEntities()) {
-          runTile(complete, en.getLocation());
-        }
-      } catch (NullPointerException e) {
-        ready.remove(complete);
-      }
+    if (scripts.isEmpty() || !complete.isActive()) return;
+    Frame current = frames.get(complete);
+    if (current != null) {
+      List<ParticleSaved> particles = current.particles;
+      if (particles != null) particles.forEach(ParticleSaved::play);
+      return;
     }
+    Frame frame = new Frame();
+    if (frames.putIfAbsent(complete, frame) != null) return;
     try {
+      var plugin = Dimensions.getInstance();
+      Location center = complete.getCenter().clone();
+      var origin = new Origin(center);
+      var batch = new Batch(complete, frame);
+      var tiles = new ArrayList<Origin>();
+      if (scripts.containsKey("tile"))
+        for (PortalEntity tile : complete.getPortalEntities())
+          tiles.add(new Origin(tile.getLocation()));
 
-      ready.get(complete).forEach(par -> par.play());
-    } catch (ConcurrentModificationException e) {
-      ready.remove(complete);
+      DimensionsScheduler.runAsync(
+          plugin,
+          () -> {
+            try {
+              boolean finished = batch.run("portal", origin);
+              for (Origin tile : tiles) {
+                if (!finished) break;
+                finished = batch.run("tile", tile);
+              }
+              if (frames.get(complete) != frame) return;
+              if (!finished) {
+                // Avoid caching or rendering a partial effect after reaching the work limit.
+                frame.publish(new ArrayList<>());
+                return;
+              }
+              DimensionsScheduler.run(
+                  plugin,
+                  center,
+                  () -> {
+                    if (frames.get(complete) != frame) return;
+                    frame.publish(batch.particles);
+                    if (complete.isActive()) frame.particles.forEach(ParticleSaved::play);
+                  });
+            } catch (RuntimeException error) {
+              frames.remove(complete, frame);
+              throw error;
+            }
+          });
+    } catch (RuntimeException error) {
+      frames.remove(complete, frame);
+      throw error;
     }
   }
 
   public void remove(CompletePortal complete) {
-    ready.remove(complete);
+    frames.remove(complete);
   }
 
-  public static void unloadAll() {
+  public static synchronized void unloadAll() {
+    registered.values().forEach(pack -> pack.frames.clear());
     registered.clear();
   }
 }
