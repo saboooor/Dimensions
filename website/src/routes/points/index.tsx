@@ -25,7 +25,7 @@ import { claimListedReward } from './claimReward';
 export const usePointsLoader = routeLoader$(async (requestEvent) => {
   const session = requestEvent.sharedMap.get('session') as Session | undefined;
   if (!session?.user?.id) {
-    throw requestEvent.redirect(302, '/login');
+    throw requestEvent.redirect(302, '/login/?next=points');
   }
 
   const db = getDB();
@@ -33,7 +33,7 @@ export const usePointsLoader = routeLoader$(async (requestEvent) => {
   const user = await pointsSummary(db, session.user.id);
 
   if (!user) {
-    throw requestEvent.redirect(302, '/logout');
+    throw requestEvent.redirect(302, '/login/?expired=1&next=points');
   }
 
   // Fetch all claimable rewards

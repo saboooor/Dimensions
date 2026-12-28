@@ -1,12 +1,12 @@
 import { component$ } from '@qwik.dev/core';
-import { Form, Link, useLocation } from '@qwik.dev/router';
+import { Link, useLocation } from '@qwik.dev/router';
 import { Dropdown, Nav as LuminescentNav } from '@luminescent/ui-qwik';
 import Grid3x3 from 'lucide-icons-qwik/icons/Grid';
 import Gem from 'lucide-icons-qwik/icons/Gem';
 import CircleHelp from 'lucide-icons-qwik/icons/CircleHelp';
 import LogOut from 'lucide-icons-qwik/icons/LogOut';
 import type { User } from '~/util/db';
-import { useSession, useSignIn, useSignOut } from '~/routes/plugin@auth';
+import { useSession } from '~/routes/plugin@auth';
 import UserIcon from 'lucide-icons-qwik/icons/User';
 import RectangleVertical from 'lucide-icons-qwik/icons/RectangleVertical';
 
@@ -16,8 +16,6 @@ export interface NavProps {
 
 export const Nav = component$<NavProps>(({ user }) => {
   const loc = useLocation();
-  const signIn = useSignIn();
-  const signOut = useSignOut();
   const session = useSession();
 
   return (
@@ -104,31 +102,29 @@ export const Nav = component$<NavProps>(({ user }) => {
               Points {user && `(${Number(user.points).toLocaleString()})`}
             </span>
           </Link>
-          <Form action={signOut}>
-            <input type="hidden" name="providerId" value="discord" />
+          <form method="post" action="/auth/signout">
             <input
               type="hidden"
-              name="options.redirectTo"
+              name="callbackUrl"
               value={loc.url.pathname + loc.url.search}
             />
             <button class="lum-btn lum-bg-transparent hover:lum-bg-nav-bg rounded-lum-1">
               <LogOut size={20} /> Logout
             </button>
-          </Form>
+          </form>
         </Dropdown>
       )}
       {!session.value && (
-        <Form action={signIn} q:slot="end">
-          <input type="hidden" name="providerId" value="discord" />
+        <form method="post" action="/auth/signin/discord" q:slot="end">
           <input
             type="hidden"
-            name="options.redirectTo"
+            name="callbackUrl"
             value={loc.url.pathname + loc.url.search}
           />
           <button class="lum-btn lum-bg-transparent hover:lum-bg-nav-bg rounded-lum-2">
             Login
           </button>
-        </Form>
+        </form>
       )}
     </LuminescentNav>
   );

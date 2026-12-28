@@ -17,7 +17,11 @@ export const useLinkMinecraftLoader = routeLoader$(async (requestEvent) => {
   const session = requestEvent.sharedMap.get('session') as Session | undefined;
   const userId = session?.user?.id;
   if (!userId) {
-    throw requestEvent.redirect(302, '/login?error=auth_required');
+    const next =
+      requestEvent.url.searchParams.get('unlink') === 'true'
+        ? 'unlink'
+        : 'minecraft';
+    throw requestEvent.redirect(302, `/login/?next=${next}`);
   }
 
   const user = await getDB()

@@ -10,7 +10,7 @@ export const onGet: RequestHandler = async (requestEvent) => {
   const userId = session?.user?.id;
 
   if (!userId) {
-    throw redirect(302, '/login?error=auth_required');
+    throw redirect(302, '/login/');
   }
 
   if (!code) {

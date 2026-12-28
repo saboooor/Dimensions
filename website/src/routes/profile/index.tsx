@@ -16,11 +16,11 @@ export const useProfileLoader = routeLoader$(async (requestEvent) => {
   const session = requestEvent.sharedMap.get('session') as Session | undefined;
   const userId = session?.user?.id;
   if (!userId) {
-    throw requestEvent.redirect(302, '/login');
+    throw requestEvent.redirect(302, '/login/');
   }
 
   const profile = await ownProfile(getDB(), userId);
-  if (!profile) throw requestEvent.redirect(302, '/login');
+  if (!profile) throw requestEvent.redirect(302, '/login/?expired=1');
   return { ...profile, isSelf: true };
 });
 
