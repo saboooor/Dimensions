@@ -368,8 +368,7 @@ public class CompletePortalManager {
   }
 
   private static void discard(CompletePortal completePortal) {
-    CompletePortal peer = completePortal.getLinkedPortal();
-    if (peer != null && peer.getLinkedPortal() == completePortal) peer.unlinkPortal();
+    PortalLinks.retire(completePortal);
     completePortal.destroy(null);
   }
 

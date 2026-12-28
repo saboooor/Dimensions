@@ -44,8 +44,8 @@ public class CompletePortal {
 
   // We store the last linked world in case the plugin needs to return the player to the world he
   // came from but for some reason the portal is broken
-  CompletePortal linkedPortal;
-  World lastLinkedWorld;
+  private volatile CompletePortal linkedPortal;
+  volatile World lastLinkedWorld;
 
   String destinationWorldName;
   Vector destinationPosition;
@@ -144,9 +144,7 @@ public class CompletePortal {
       CompletePortal linked) {
     this(customPortal, world, portalGeometry);
 
-    if (linked == null) return;
-    setLinkedPortal(linked);
-    linked.setLinkedPortal(this);
+    if (linked != null) PortalLinks.replace(this, linked);
   }
 
   /**
@@ -187,7 +185,9 @@ public class CompletePortal {
 
   /** Unlink the portal */
   public void unlinkPortal() {
-    linkedPortal = null;
+    synchronized (PortalLinks.LOCK) {
+      linkedPortal = null;
+    }
   }
 
   /**
@@ -196,8 +196,10 @@ public class CompletePortal {
    * @param complete the portal to link to
    */
   public void setLinkedPortal(CompletePortal complete) {
-    linkedPortal = complete;
-    lastLinkedWorld = complete.getWorld();
+    synchronized (PortalLinks.LOCK) {
+      if (complete != null) lastLinkedWorld = complete.getWorld();
+      linkedPortal = complete;
+    }
   }
 
   /**
@@ -295,11 +297,12 @@ public class CompletePortal {
   public void setDestinationOverride(String worldName, Vector position) {
     destinationWorldName = worldName;
     destinationPosition = position == null ? null : position.clone();
-    if (worldName != null
-        && linkedPortal != null
-        && !worldName.equalsIgnoreCase(linkedPortal.getWorld().getName())) {
-      if (linkedPortal.getLinkedPortal() == this) linkedPortal.unlinkPortal();
-      unlinkPortal();
+    synchronized (PortalLinks.LOCK) {
+      if (worldName != null
+          && linkedPortal != null
+          && !worldName.equalsIgnoreCase(linkedPortal.getWorld().getName())) {
+        PortalLinks.disconnect(this);
+      }
     }
   }
 

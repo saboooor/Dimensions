@@ -41,7 +41,7 @@ class CompletePortalTeleporter {
   static void handleEntity(CompletePortal portal, Entity en, boolean immediate) {
     if (portal.destinationWorldName != null
         ? Bukkit.getWorld(portal.destinationWorldName) == null
-        : portal.linkedPortal == null && portal.customPortal.getWorld() == null) {
+        : portal.getLinkedPortal() == null && portal.customPortal.getWorld() == null) {
       if (DimensionsSettings.enableDebugLogging) {
         List<World> worlds = Bukkit.getWorlds();
         ArrayList<String> worldNames = new ArrayList<>();
@@ -262,7 +262,7 @@ class CompletePortalTeleporter {
           attempt.finish(false);
           return;
         }
-        if (link) linkIfAvailable(portal, exit);
+        if (link) PortalLinks.connect(portal, exit);
         // Result listeners must see the final portal even when it was built after dispatch.
         if (destination == null) event.setDestinationPortal(exit);
         arrival = exit.getCenter();
@@ -455,7 +455,8 @@ class CompletePortalTeleporter {
     if (overrideWorld == null
         && portal.destinationWorldName != null
         && Bukkit.getWorld(portal.destinationWorldName) == null) return null;
-    if (portal.linkedPortal != null) return portal.linkedPortal;
+    CompletePortal linked = portal.getLinkedPortal();
+    if (linked != null) return linked;
 
     return resolveDestination(
         portal,
@@ -542,17 +543,8 @@ class CompletePortalTeleporter {
       if (destination == null) return null;
     }
 
-    if (link) linkIfAvailable(portal, destination);
+    if (link) PortalLinks.connect(portal, destination);
     return destination;
-  }
-
-  private static void linkIfAvailable(CompletePortal portal, CompletePortal destination) {
-    if (portal != destination
-        && portal.getLinkedPortal() == null
-        && destination.getLinkedPortal() == null) {
-      portal.setLinkedPortal(destination);
-      destination.setLinkedPortal(portal);
-    }
   }
 
   public static double getWorldRatio(CompletePortal portal, World destinationWorld) {

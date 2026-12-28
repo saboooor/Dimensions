@@ -133,8 +133,7 @@ public class CompletePortalLoader {
               CompletePortal restored =
                   owner.createNew(candidate, null, CustomPortalIgniteCause.LOAD_PORTAL, null);
               if (restored == null) return;
-              if (linked != null && restored.getLinkedPortal() == linked)
-                linked.setLinkedPortal(restored);
+              if (linked != null) PortalLinks.finishRestore(restored, linked);
               pending.remove(token);
             }
           } catch (RuntimeException error) {
