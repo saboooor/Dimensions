@@ -189,67 +189,20 @@ and it would result into this:
 
 ![](/files/jsTIaXiBipSu47L0W3hO)
 
-# Particles Editor
+## Particles editor
 
-The portal inside the editor cannot be rotate **yet** and all particles will seem like they are in the same Z axis. Don't worry, they are not.
+1. Open the [portal editor](/editor/) and set the portal ID and dimensions. Select **Particles**, choose a preset or add layers, then hide any layers you want to omit.
+2. Set **Burst interval (ticks)**. At 20 ticks per second, a value of 10 repeats the effect twice a second.
+3. Select **Download portal and pack (.zip)** while the preview shows the shape you want. The add-on repeats this one frame, including the positions of floating and randomized particles. Save a project file if you want to edit the animation later.
+4. Install a version of the Particles add-on that supports `playLocal`. Review the archive before copying its two folders into `plugins/Dimensions/`. Back up any files with the same names first.
+5. Restart the server and light the portal. The pack uses positions relative to the frame, so the shape turns with the portal. Dust keeps its color and size. Minecraft controls the appearance of flames and enchantments.
 
-The particles editor is a tool that simulates the particles spawning. It's supposed to make creating particle packs easier
+For a portal named `garden`, the archive contains `Portals/garden.yml` and `ParticlePacks/garden-particles.yml`. The first file includes `garden-particles` in `Addon.Particles` alongside any previous packs. You can also copy only the pack, then add its name to your existing portal configuration.
 
-![Example of the editor](/files/sUuTSUNCD0IO9jqJ4qyV)
+```yaml
+Addon:
+  Particles:
+    - garden-particles
+```
 
-We are going to create the same example from [here](#example), but this time using the particle editor.
-
-First, we have the **start** block and we instantiate any variable we want to use, which are:
-
-- amount = 50
-- radius = 4
-- increment = (2 \* 3.14) / amount
-- frequency = 20
-
-In order to add these variables to the start block, we have to click at **start** in the **Explorer** and the **Assets** window will update to show us all the available options. We click at **Variable** and then at the right part of your screen you click on **Add**.
-
-<div align="center"><img src="/files/2rXJAGIxG3JsJZWvONaU" alt=""></div>
-
-After you have pressed **Add**, **tempVariable** will be added to **start**.
-
-<div align="center"><img src="/files/P1GB9ufmaFdWASzohrcL" alt=""></div>
-
-Now click at **tempVariable1** and look at the right of your screen.
-
-![](/files/EFhQvEP690rGzUnT4VVA)
-
-Now we change the name to **amount** and the value to **50** and we click **Save**.
-
-We repeat that for all the variables we need, and we end up with:
-
-![](/files/eEU2l88D3998qcc4WktE)
-
-Now that we have set up some of the variables we will be needing, we will now head to the main body of the "pack".&#x20;
-
-For this example, we want to use a **for** loop, for the center of the portal, so we will use **portal** and not **tile**
-
-So in order to create a circle around the portal we will need these:
-
-- A for loop where **i** starts with the value **0** and the for loop runs only while **i** is less than the **amount** (that we set at **start**). And after each run of the loop, we want to increase **i** by **1**.
-- Inside the loop we need to add a runnable so we put some code to run and inside the runnable we add
-- Inside the for loop we add these variables (to create a circle)\
-  angle = i\* increment\
-  x = locX + (radius \* cos(angle))\
-  z = locZ + (radius \* sin(angle))
-- And lastly we add a particle that plays **REDSTONE** at **x locY z 3 0 0 0** and has **DustOptions(Color(0,255,0),2)**
-
-For the for loop we click at **portal->for** and then at the assets we click on **For loop** (it will add a runnable automatically) and we set it like that
-
-![](/files/Pp6o9pzuso6z0Dyz6Oyb)
-
-Then we add the variables inside the runnable and we end up with this:
-
-![](/files/CYgHLaCFf4G388IOQ4FS)
-
-Finally we add our particle which should look like this:
-
-![](/files/wbi0W6jnVtAEvwuW3SDH)
-
-And now if we click on **Run** it will show us how it will look in minecraft:
-
-![](/files/IeWbpnBYchRVWTcWjptR)
+The editor’s regular YAML download and your saved design stay unchanged.

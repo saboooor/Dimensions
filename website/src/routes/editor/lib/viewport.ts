@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Utils } from "./utils";
 import { portalFaces } from "../portalFaces";
-import type { LayerData, ParticlePoint } from "./types";
+import type { LayerData, ParticleConfig, ParticleFrame, ParticlePoint } from "./types";
 
 import blocksRegistry from "~/lib/blocks.json";
 
@@ -26,6 +26,7 @@ export class Viewport {
   renderer!: THREE.WebGLRenderer;
   portalGroup!: THREE.Group;
   particleGroup!: THREE.Group;
+  private readonly visibleParticles: ParticleConfig[] = [];
 
   textureLoader = new THREE.TextureLoader();
   textureCache: Record<string, THREE.Texture> = {};
@@ -384,7 +385,7 @@ export class Viewport {
         );
         this.particleGroup.add(cloud);
       }
-      active++;
+      this.visibleParticles[active++] = layer.particle;
 
       let positions = cloud.geometry.getAttribute("position");
       if (!positions || positions.count !== pts.length) {
@@ -417,7 +418,23 @@ export class Viewport {
     this.trimParticles(active);
   }
 
+  // Copy the exact preview, including floating and randomized points. Each cloud
+  // appears once per frame, even for presets originally marked as tile effects.
+  captureParticles(): ParticleFrame[] {
+    return this.visibleParticles.map(({ type, color, size }, index) => {
+      const cloud = this.particleGroup.children[index] as ParticleCloud;
+      const positions = cloud.geometry.getAttribute("position");
+      const points = Array.from({ length: positions.count }, (_, i) => ({
+        x: positions.getX(i),
+        y: positions.getY(i),
+        z: positions.getZ(i),
+      }));
+      return { particle: { type, color: { ...color }, size }, points };
+    });
+  }
+
   private trimParticles(keep: number): void {
+    this.visibleParticles.length = keep;
     if (!this.particleGroup) return;
     const children = this.particleGroup.children;
     while (children.length > keep) {

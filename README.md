@@ -11,6 +11,8 @@ The [Dimensions website](website/) includes the documentation and portal editor.
 
 In the editor, use **Save file** to keep a local `.dimensions.json` project with your portal settings, add-ons and particle layers. **Open file** restores a draft without signing in or updating a saved portal. Use **Undo** to restore the previous draft. Project files can be up to 1 MiB. Use **Download** for the server's YAML configuration.
 
+For the Particles add-on, open **Particles** and choose **Download portal and pack (.zip)** to repeat a snapshot of the preview. See the [installation steps](website/src/routes/docs/addons/premium-addons/particles-addon/index.md#particles-editor) for the two linked YAML files.
+
 The website builds separately from the Gradle projects. Use Bun and Node.js 23.11 or newer.
 
 ```sh

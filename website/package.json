@@ -46,6 +46,7 @@
     "@types/three": "^0.185.1",
     "drizzle-kit": "^0.31.10",
     "drizzle-orm": "^0.45.2",
+    "fflate": "0.8.3",
     "globals": "17.7.0",
     "jimp": "^1.6.1",
     "js-yaml": "^5.1.0",

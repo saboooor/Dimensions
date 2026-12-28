@@ -23,6 +23,7 @@ import Lock from 'lucide-icons-qwik/icons/Lock';
 import Download from 'lucide-icons-qwik/icons/Download';
 import FolderOpen from 'lucide-icons-qwik/icons/FolderOpen';
 import { downloadFile } from './downloadFile';
+import { particleBundle, ParticlePackError } from './particlePack';
 import { openProjectFile, projectFile, ProjectFileError } from './projectFile';
 import Clipboard from 'lucide-icons-qwik/icons/Clipboard';
 import Eye from 'lucide-icons-qwik/icons/Eye';
@@ -265,6 +266,8 @@ export default component$(() => {
   const opening = useSignal(false);
   const fileNotice = useSignal('');
   const fileError = useSignal('');
+  const packNotice = useSignal('');
+  const packError = useSignal('');
   const saveError = useSignal('');
   const layers: LayerData[] =
     project?.particleLayers ?? Presets.definitions.Fireflies.layers;
@@ -428,6 +431,25 @@ export default component$(() => {
       cancelAnimationFrame(animId);
       view.clearParticles();
     });
+  });
+
+  const exportParticles = $(() => {
+    packNotice.value = packError.value = '';
+    try {
+      const { file, count } = particleBundle(
+        store.portalID,
+        buildProject(store, project).data,
+        store.particleFreq,
+        viewport.value?.captureParticles() ?? []
+      );
+      downloadFile(file);
+      packNotice.value = `Exported ${count} points in ${file.name}. Review both files before copying them into plugins/Dimensions/.`;
+    } catch (error) {
+      packError.value =
+        error instanceof ParticlePackError
+          ? error.message
+          : 'Could not export the portal and particle pack.';
+    }
   });
 
   const addParticleLayer = $((type: string) => {
@@ -1064,20 +1086,64 @@ export default component$(() => {
                           )}
                         </div>
                       )}
-                      <Label for="particleFreq" label="Simulation Speed">
-                        <NumberInput
-                          input
-                          id="particleFreq"
-                          min={1}
-                          max={40}
-                          value={store.particleFreq}
-                          onInput$={(e, el) => {
-                            store.particleFreq = parseInt(el.value, 10) || 20;
-                          }}
-                        />
-                      </Label>
                     </div>
                   )}
+                  <section
+                    class="lum-card flex flex-col gap-3 p-4"
+                    aria-labelledby="export-particles"
+                  >
+                    <h2 id="export-particles" class="text-sm font-semibold">
+                      Particle snapshot
+                    </h2>
+                    <p class="text-xs leading-relaxed text-gray-400">
+                      The Particles add-on repeats one frame of visible points.
+                      Dust keeps its color and size. Flames and enchantments use
+                      Minecraft’s appearance.
+                    </p>
+                    <Label for="particleFreq" label="Burst interval (ticks)">
+                      <NumberInput
+                        input
+                        id="particleFreq"
+                        min={1}
+                        max={40}
+                        value={store.particleFreq}
+                        onInput$={(e, el) => {
+                          store.particleFreq = parseInt(el.value, 10) || 20;
+                        }}
+                      />
+                    </Label>
+                    <button
+                      type="button"
+                      class="lum-btn text-xs"
+                      onClick$={exportParticles}
+                      disabled={
+                        !store.particleLayers.some((layer) => layer.enabled)
+                      }
+                    >
+                      <Download size={15} /> Download portal and pack (.zip)
+                    </button>
+                    <a
+                      class="text-xs underline"
+                      href="/docs/addons/premium-addons/particles-addon/#particles-editor"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Install the pack and linked portal
+                    </a>
+                    {packNotice.value && (
+                      <p
+                        role="status"
+                        class="text-xs break-words text-emerald-300"
+                      >
+                        {packNotice.value}
+                      </p>
+                    )}
+                    {packError.value && (
+                      <p role="alert" class="text-xs text-red-400">
+                        {packError.value}
+                      </p>
+                    )}
+                  </section>
                 </div>
               )}
 

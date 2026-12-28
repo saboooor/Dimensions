@@ -16,6 +16,11 @@ export interface ParticleConfig {
   size: number;
 }
 
+export interface ParticleFrame {
+  particle: ParticleConfig;
+  points: ParticlePoint[];
+}
+
 export interface ShapeConfig {
   type: string;
   params: Record<string, any>;
