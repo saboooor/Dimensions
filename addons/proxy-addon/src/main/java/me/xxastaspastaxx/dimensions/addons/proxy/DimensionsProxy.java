@@ -1,13 +1,15 @@
 package me.xxastaspastaxx.dimensions.addons.proxy;
 
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import com.google.common.io.ByteArrayDataOutput;
 import com.google.common.io.ByteStreams;
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
-import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsDebbuger;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
@@ -38,9 +40,8 @@ import org.bukkit.util.Vector;
 public class DimensionsProxy extends DimensionsAddon implements PluginMessageListener, Listener {
 
   private Plugin pl;
-  // private String serverName; //We need this because bungee needs the server's name as configured
-  // in the bungee's config.yml
-  private HashMap<UUID, CompletePortal> queue = new HashMap<UUID, CompletePortal>();
+  private final Cache<UUID, CompletePortal> queue =
+      CacheBuilder.newBuilder().expireAfterWrite(30, TimeUnit.SECONDS).build();
 
   public DimensionsProxy() {
     super("DimensionsProxyAddon", "4.0.0", "Bungee portals", DimensionsAddonPriority.NORMAL);
@@ -58,6 +59,7 @@ public class DimensionsProxy extends DimensionsAddon implements PluginMessageLis
 
   @Override
   public void onDisable() {
+    queue.invalidateAll();
     Bukkit.getServer().getMessenger().unregisterOutgoingPluginChannel(pl, "dimensions:addons");
     Bukkit.getServer()
         .getMessenger()
@@ -66,13 +68,13 @@ public class DimensionsProxy extends DimensionsAddon implements PluginMessageLis
 
   @EventHandler
   public void onPlayerJoin(PlayerJoinEvent e) {
-    DimensionsDebbuger.DEBUG.print("joined" + e.getPlayer().getUniqueId());
-    DimensionsDebbuger.DEBUG.print("In queue: " + queue.containsKey(e.getPlayer().getUniqueId()));
-    CompletePortal portal = queue.remove(e.getPlayer().getUniqueId());
-    DimensionsDebbuger.DEBUG.print(portal);
-    if (portal != null) {
-      handleTp(e.getPlayer(), portal);
-    }
+    deliver(e.getPlayer());
+  }
+
+  private void deliver(Player player) {
+    CompletePortal portal = queue.asMap().remove(player.getUniqueId());
+    if (portal != null && Bukkit.getWorld(portal.getWorld().getName()) == portal.getWorld())
+      handleTp(player, portal);
   }
 
   @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
@@ -132,6 +134,10 @@ public class DimensionsProxy extends DimensionsAddon implements PluginMessageLis
       }
 
       CompletePortal dest = complete.getDestinationPortal(true, force, complete.getWorld());
+      if (dest == null) {
+        e.setCancelled(true);
+        return;
+      }
       if (dest.getTag("bungeeLink") == null) {
         dest.setTag("bungeeLink", bungeeTemp);
 
@@ -184,7 +190,13 @@ public class DimensionsProxy extends DimensionsAddon implements PluginMessageLis
     // destination server.
     BungeeLocation link = null;
     Object destOBJ2 = complete.getTag("bungeeLink");
-    if (destOBJ2 != null) link = BungeeLocation.parseBungeeLocation((String) destOBJ2);
+    if (destOBJ2 instanceof String encoded) {
+      try {
+        link = BungeeLocation.parseBungeeLocation(encoded);
+      } catch (IllegalArgumentException malformed) {
+        DimensionsDebbuger.DEBUG.print("Ignoring invalid saved proxy link", complete.getCenter());
+      }
+    }
 
     // Tell the bungee plugin to figure the destination server and send the player at the portal
     // position.
@@ -211,81 +223,90 @@ public class DimensionsProxy extends DimensionsAddon implements PluginMessageLis
 
   @Override
   public void onPluginMessageReceived(String channel, Player player, byte[] message) {
-    DataInputStream in = new DataInputStream(new ByteArrayInputStream(message));
-    try {
-      String action = in.readUTF();
-      if (action.equals("UsePortalSpigot")) {
-        // We just
-        UUID uuid = UUID.fromString(in.readUTF());
-        Player p = Bukkit.getPlayer(uuid);
-
-        DimensionsDebbuger.DEBUG.print("GOT MESSAGE FROM ", uuid, "through", player.getUniqueId());
-        CustomPortal portal = Dimensions.getCustomPortalManager().getCustomPortal(in.readUTF());
-        String forceStr = in.readUTF();
-        BungeeLocation force = null;
-        if (!forceStr.equals("null")) {
-          force = BungeeLocation.parseBungeeLocation(forceStr);
-        }
-
-        BungeeLocation loc = BungeeLocation.parseBungeeLocation(in.readUTF());
-
-        // Portal geometry
-        String[] spl = in.readUTF().split(",");
-        Vector min =
-            new Vector(
-                Double.parseDouble(spl[0]), Double.parseDouble(spl[1]), Double.parseDouble(spl[2]));
-
-        spl = in.readUTF().split(",");
-        Vector max =
-            new Vector(
-                Double.parseDouble(spl[0]), Double.parseDouble(spl[1]), Double.parseDouble(spl[2]));
-
-        PortalGeometry geom = PortalGeometry.getPortalGeometry(portal).createGeometry(min, max);
-        // Portal geometry
-
-        // DimensionsDebbuger.debug("Player "+player.getName()+" was sent to ["+loc+"]",
-        // DimensionsDebbuger.VERY_HIGH);
-        World tpWorld =
-            Bukkit.getWorld(
-                force == null ? ((String) getOption(portal, "bungeeTPWorld")) : force.getWorld());
-
-        CompletePortal tempCompl = new CompletePortal(portal, tpWorld, geom);
-        tempCompl.setTag("bungeeTemp", loc.toString());
-        tempCompl.setTag("bungeeForce", force);
-
-        if (p != null && p.isOnline()) {
-          handleTp(p, tempCompl);
-        } else {
-          queue.put(uuid, tempCompl);
-        }
-      } else if (action.equals("UnlinkPortal")) {
-        CustomPortal portal = Dimensions.getCustomPortalManager().getCustomPortal(in.readUTF());
-        String loc = in.readUTF();
-        for (CompletePortal compl :
-            Dimensions.getCompletePortalManager().getCompletePortals(portal)) {
-          Object obj = compl.getTag("bungeeLink");
-          if (obj != null && loc.equals((String) obj)) {
-            compl.setTag("bungeeLink", null);
-            compl.unlinkPortal();
-            DimensionsDebbuger.DEBUG.print("UNLINK:", compl.getCenter());
+    if (!"dimensions:addons".equals(channel)) return;
+    try (var in = new DataInputStream(new ByteArrayInputStream(message))) {
+      switch (in.readUTF()) {
+        case "UsePortalSpigot" -> receiveTrip(in);
+        case "UnlinkPortal" -> {
+          CustomPortal type = Dimensions.getCustomPortalManager().getCustomPortal(in.readUTF());
+          if (type == null || getOption(type, "bungeeServer") == null) return;
+          String location = in.readUTF();
+          for (CompletePortal portal :
+              Dimensions.getCompletePortalManager().getCompletePortals(type)) {
+            if (!location.equals(portal.getTag("bungeeLink"))) continue;
+            portal.setTag("bungeeLink", null);
+            if (portal.getLinkedPortal() == portal) portal.unlinkPortal();
           }
         }
-      } else if (action.equals("LinkPortal")) {
-        DimensionsDebbuger.DEBUG.print("Attemmping to link ");
-        BungeeLocation loc =
-            BungeeLocation.parseBungeeLocation(in.readUTF()); // portal being linked
-        BungeeLocation destination =
-            BungeeLocation.parseBungeeLocation(in.readUTF()); // destination
-
-        DimensionsDebbuger.DEBUG.print("Attemmping to link ", loc, destination);
-        CompletePortal complete =
-            Dimensions.getCompletePortalManager()
-                .getCompletePortal(loc.toLocation(Bukkit.getWorld(loc.getWorld())), true, true);
-        complete.setTag("bungeeLink", destination.toString());
+        case "LinkPortal" -> {
+          BungeeLocation source = BungeeLocation.parseBungeeLocation(in.readUTF());
+          BungeeLocation destination = BungeeLocation.parseBungeeLocation(in.readUTF());
+          World world = Bukkit.getWorld(source.getWorld());
+          if (world == null) return;
+          var portal =
+              Dimensions.getCompletePortalManager()
+                  .getCompletePortal(source.toLocation(world), true, true);
+          if (portal != null && getOption(portal, "bungeeServer") != null) {
+            portal.setTag("bungeeLink", destination.toString());
+            if (portal.getLinkedPortal() == null) portal.setLinkedPortal(portal);
+          }
+        }
       }
-    } catch (IOException e) {
-      e.printStackTrace();
+    } catch (IOException | IllegalArgumentException malformed) {
+      DimensionsDebbuger.DEBUG.print(
+          "Ignoring invalid proxy portal message", malformed.getMessage());
     }
+  }
+
+  private void receiveTrip(DataInputStream in) throws IOException {
+    UUID id = UUID.fromString(in.readUTF());
+    CustomPortal type = Dimensions.getCustomPortalManager().getCustomPortal(in.readUTF());
+    if (type == null || !type.isEnabled() || getOption(type, "bungeeServer") == null) return;
+    String override = in.readUTF();
+    BungeeLocation force =
+        "null".equals(override) ? null : BungeeLocation.parseBungeeLocation(override);
+    BungeeLocation source = BungeeLocation.parseBungeeLocation(in.readUTF());
+    Vector min = corner(in.readUTF());
+    Vector max = corner(in.readUTF());
+    if (!validFrame(type, min, max)) return;
+    String worldName = force == null ? (String) getOption(type, "bungeeTPWorld") : force.getWorld();
+    if (worldName == null) return;
+    World world = Bukkit.getWorld(worldName);
+    if (world == null) return;
+    PortalGeometry geometry = PortalGeometry.getPortalGeometry(type).createGeometry(min, max);
+    var arrival = new CompletePortal(type, world, geometry);
+    arrival.setTag("bungeeTemp", source.toString());
+    arrival.setTag("bungeeForce", force);
+
+    // Publish first, then recheck the player. Either the join event or this call wins removal.
+    queue.put(id, arrival);
+    Player player = Bukkit.getPlayer(id);
+    if (player != null && player.isOnline()) deliver(player);
+  }
+
+  private static Vector corner(String value) {
+    String[] parts = value.split(",", -1);
+    if (parts.length != 3) throw new IllegalArgumentException("Invalid portal corner");
+    Vector result =
+        new Vector(
+            Double.parseDouble(parts[0]),
+            Double.parseDouble(parts[1]),
+            Double.parseDouble(parts[2]));
+    if (result.getX() != result.getBlockX()
+        || result.getY() != result.getBlockY()
+        || result.getZ() != result.getBlockZ())
+      throw new IllegalArgumentException("Expected block coordinates");
+    return result;
+  }
+
+  static boolean validFrame(CustomPortal type, Vector min, Vector max) {
+    Vector span = max.clone().subtract(min);
+    double x = span.getX(), y = span.getY(), z = span.getZ();
+    int width = type.getMaximumWidth();
+    if (y == 0) return x >= 2 && z >= 2 && x < width && z < width;
+    return y >= 2
+        && y < type.getMaximumHeight()
+        && ((x == 0 && z >= 2 && z < width) || (z == 0 && x >= 2 && x < width));
   }
 
   private void handleTp(Player player, CompletePortal portal) {

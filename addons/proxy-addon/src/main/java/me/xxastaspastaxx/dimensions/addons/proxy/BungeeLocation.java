@@ -34,7 +34,9 @@ public class BungeeLocation {
 
   public static BungeeLocation parseBungeeLocation(String str) {
 
-    String[] spl = str.split(", ");
+    String[] spl = str.split(", ", -1);
+    if (spl.length != 5 || spl[0].isBlank() || spl[1].isBlank())
+      throw new IllegalArgumentException("Invalid portal location");
 
     String server = spl[0];
     String world = spl[1];
@@ -42,6 +44,8 @@ public class BungeeLocation {
     double y = Double.parseDouble(spl[3]);
     double z = Double.parseDouble(spl[4]);
 
+    if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z))
+      throw new IllegalArgumentException("Invalid portal coordinates");
     return new BungeeLocation(server, world, x, y, z);
   }
 
