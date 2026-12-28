@@ -1,8 +1,8 @@
 package me.xxastaspastaxx.dimensions.customportal;
 
+import io.github.retrooper.packetevents.util.SpigotConversionUtil;
 import java.io.File;
 import java.io.IOException;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -35,64 +35,6 @@ public class CustomPortalLoader {
   public static final String DIRECTORY_PATH = "./plugins/Dimensions/Portals";
   public static final File PORTALS_DIRECTORY = new File(DIRECTORY_PATH);
   public static final String CONFIG_VERSION = "4.0.0";
-
-  private static Class<?> craftBlockDataClass;
-  private static Method getStateMethod;
-  private static Class<?> blockClass;
-  private static Method getCombinedIdMethod;
-
-  static {
-    try {
-      try {
-        craftBlockDataClass = Class.forName("org.bukkit.craftbukkit.block.data.CraftBlockData");
-      } catch (ClassNotFoundException e) {
-        String version =
-            org.bukkit.Bukkit.getServer().getClass().getPackage().getName().split("\\.")[3];
-        craftBlockDataClass =
-            Class.forName("org.bukkit.craftbukkit." + version + ".block.data.CraftBlockData");
-      }
-      getStateMethod = craftBlockDataClass.getMethod("getState");
-
-      try {
-        blockClass = Class.forName("net.minecraft.world.level.block.Block");
-      } catch (ClassNotFoundException e) {
-        try {
-          blockClass = Class.forName("net.minecraft.world.item.Block");
-        } catch (ClassNotFoundException e2) {
-          String version =
-              org.bukkit.Bukkit.getServer().getClass().getPackage().getName().split("\\.")[3];
-          blockClass = Class.forName("net.minecraft.server." + version + ".Block");
-        }
-      }
-
-      Class<?> blockStateClass;
-      try {
-        blockStateClass = Class.forName("net.minecraft.world.level.block.state.BlockState");
-      } catch (ClassNotFoundException e) {
-        try {
-          blockStateClass = Class.forName("net.minecraft.world.level.block.state.IBlockData");
-        } catch (ClassNotFoundException e2) {
-          try {
-            String version =
-                org.bukkit.Bukkit.getServer().getClass().getPackage().getName().split("\\.")[3];
-            blockStateClass = Class.forName("net.minecraft.server." + version + ".IBlockData");
-          } catch (ClassNotFoundException e3) {
-            blockStateClass = getStateMethod.getReturnType();
-          }
-        }
-      }
-
-      for (String methodName : new String[] {"getCombinedId", "i", "j", "m"}) {
-        try {
-          getCombinedIdMethod = blockClass.getMethod(methodName, blockStateClass);
-          break;
-        } catch (NoSuchMethodException ignored) {
-        }
-      }
-    } catch (Exception e) {
-      e.printStackTrace();
-    }
-  }
 
   /** Counts describe portal definitions, independently of asynchronous location restores. */
   public record LoadReport(
@@ -201,10 +143,6 @@ public class CustomPortalLoader {
           (float)
               portalConfig.getDouble(
                   "Portal.InsideSpriteOpacity", portalConfig.getDouble("Portal.Opacity", 1.0));
-
-      //			BlockData[] insideBlockData = new BlockData[] {getInsideBlockData(false,
-      // tempBlockData),getInsideBlockData(true, tempBlockData)};
-      //			int[] combinedId = createCombinedID(insideBlockData, insideMaterial);
 
       String lighterMaterialString =
           portalConfig.getString("Portal.LighterMaterial", "FLINT_AND_STEEL");
@@ -337,30 +275,21 @@ public class CustomPortalLoader {
     }
   }
 
-  /**
-   * Creates combinedID for the block data inside the portal
-   *
-   * @param insideBlockData
-   * @param insideMaterial
-   * @return
-   */
+  /** Resolve the two falling-block packet IDs using the current server's block registry. */
   public static int[] createCombinedID(BlockData[] insideBlockData, Material insideMaterial) {
-    int combinedId[] = new int[2];
-    if (insideMaterial.isSolid()
-        || insideMaterial == Material.NETHER_PORTAL
-        || insideMaterial == Material.END_GATEWAY) {
-      if (getStateMethod != null && getCombinedIdMethod != null)
-        try {
-          Object nmsBlockData = getStateMethod.invoke(insideBlockData[0]);
-          combinedId[0] = (int) getCombinedIdMethod.invoke(null, nmsBlockData);
-
-          nmsBlockData = getStateMethod.invoke(insideBlockData[1]);
-          combinedId[1] = (int) getCombinedIdMethod.invoke(null, nmsBlockData);
-        } catch (Exception e1) {
-          e1.printStackTrace();
-        }
+    int[] ids = new int[2];
+    if (insideMaterial != Material.NETHER_PORTAL
+        && insideMaterial != Material.END_GATEWAY
+        && !insideMaterial.isSolid()) return ids;
+    for (int i = 0; i < ids.length; i++) {
+      ids[i] = SpigotConversionUtil.fromBukkitBlockData(insideBlockData[i]).getGlobalId();
+      // PacketEvents maps unknown states to air. The loader can report the faulty
+      // definition instead of sending an invisible falling block to every player.
+      if (ids[i] <= 0)
+        throw new IllegalArgumentException(
+            "No PacketEvents mapping for portal block " + insideBlockData[i].getAsString(false));
     }
-    return combinedId;
+    return ids;
   }
 
   /**

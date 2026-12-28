@@ -366,12 +366,13 @@ public class CustomPortal {
    * @param blockData
    */
   public void setInsideBlockData(BlockData blockData) {
-    insideBlockData =
+    BlockData[] next =
         new BlockData[] {
           CustomPortalLoader.getInsideBlockData(false, blockData.clone()),
           CustomPortalLoader.getInsideBlockData(true, blockData.clone())
         };
-    combinedID = CustomPortalLoader.createCombinedID(insideBlockData, blockData.getMaterial());
+    combinedID = CustomPortalLoader.createCombinedID(next, blockData.getMaterial());
+    insideBlockData = next;
   }
 
   /** Get the next entity type to spawn from the list */
