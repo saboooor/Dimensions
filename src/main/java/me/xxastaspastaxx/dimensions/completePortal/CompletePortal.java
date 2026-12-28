@@ -371,15 +371,16 @@ public class CompletePortal {
               }
             }
 
+            DimensionsScheduler.cancel(entitiesTask);
+            entitiesTask = null;
             if (customPortal.canSpawnEntities()) {
-              DimensionsScheduler.cancel(entitiesTask);
               Location center = getCenter();
               entitiesTask =
                   DimensionsScheduler.runAtFixedRate(
                       Dimensions.getInstance(),
                       center,
                       () -> {
-                        if (!isActive()) return;
+                        if (brokenPortal || !isActive()) return;
 
                         EntityType type = customPortal.getNextSpawn();
                         if (type == null) return;
@@ -388,7 +389,12 @@ public class CompletePortal {
                         spawnLoc.setY(portalGeometry.getInsideMin().getY());
 
                         Entity en = world.spawnEntity(spawnLoc, type);
-                        if (customPortal.isEnableEntitiesTeleport()) pushToHold(en);
+                        // A spawn listener can cancel the spawn or remove the portal.
+                        if (!brokenPortal
+                            && customPortal.isEnableEntitiesTeleport()
+                            && en.isValid()) {
+                          pushToHold(en);
+                        }
                       },
                       customPortal.getSpawnDelay(),
                       customPortal.getSpawnDelay());
@@ -409,6 +415,7 @@ public class CompletePortal {
             }
 
             DimensionsScheduler.cancel(ambientSoundTask);
+            ambientSoundTask = null;
             Object ambientSoundOpt =
                 me.xxastaspastaxx.dimensions.addons.DimensionsAddon.getOption(
                     customPortal, "ambientSound");
@@ -430,7 +437,7 @@ public class CompletePortal {
                         Dimensions.getInstance(),
                         center,
                         () -> {
-                          if (!isActive()) return;
+                          if (brokenPortal || !isActive()) return;
                           DimensionsUtils.playPortalSound(
                               center,
                               ambientSoundOpt,
@@ -443,9 +450,10 @@ public class CompletePortal {
               }
             }
 
+            DimensionsScheduler.cancel(particlesTask);
+            particlesTask = null;
             if (getTag("hidePortalInside") != null) return;
 
-            DimensionsScheduler.cancel(particlesTask);
             if (customPortal.isEnableParticles()) {
               Location center = getCenter();
               particlesTask =
@@ -453,7 +461,8 @@ public class CompletePortal {
                       Dimensions.getInstance(),
                       center,
                       () -> {
-                        if (customParticlesActive
+                        if (brokenPortal
+                            || customParticlesActive
                             || !isActive()
                             || getTag("hidePortalParticles") != null) return;
                         for (PortalEntity en : spawnedEntities) {

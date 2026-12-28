@@ -23,6 +23,8 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.AfterEach;
@@ -129,19 +131,76 @@ class PortalRedrawTest {
                 eq(DimensionsSettings.updateEveryTick)));
   }
 
-  @Test
-  void aCustomPackAndAHiddenViewSuppressDefaultParticlesIndependently() {
-    when(type.isEnableParticles()).thenReturn(true);
+  private ScheduledTask captureRepeatingTask(long period) {
+    var task = mock(ScheduledTask.class);
     scheduler
         .when(
             () ->
                 DimensionsScheduler.runAtFixedRate(
-                    isNull(), any(Location.class), any(Runnable.class), eq(20L), eq(20L)))
+                    isNull(), any(Location.class), any(Runnable.class), eq(period), eq(period)))
         .thenAnswer(
             call -> {
               redraws.add(call.getArgument(2));
-              return mock(ScheduledTask.class);
+              return task;
             });
+    return task;
+  }
+
+  @Test
+  void retiringAnEntranceStopsEffectsBeforeTheRegionCanTearItDown() {
+    when(type.canSpawnEntities()).thenReturn(true);
+    when(type.getSpawnDelay()).thenReturn(30);
+    when(type.isEnableParticles()).thenReturn(true);
+    captureRepeatingTask(30);
+    captureRepeatingTask(80);
+    captureRepeatingTask(20);
+    portal.fill(null);
+    assertEquals(3, redraws.size());
+    PortalLinks.retire(portal);
+    redraws.forEach(Runnable::run);
+    verify(type, never()).getNextSpawn();
+    verify(first, never()).emitParticles(any());
+    utils.verifyNoInteractions();
+  }
+
+  @Test
+  void refillingWithoutSpawnsOrAnInteriorRetiresBothTasks() {
+    when(type.canSpawnEntities()).thenReturn(true);
+    when(type.getSpawnDelay()).thenReturn(30);
+    when(type.isEnableParticles()).thenReturn(true);
+    var spawns = captureRepeatingTask(30);
+    var particles = captureRepeatingTask(20);
+    portal.fill(null);
+    when(type.canSpawnEntities()).thenReturn(false);
+    portal.setTag("hidePortalInside", true);
+    portal.fill(null);
+    scheduler.verify(() -> DimensionsScheduler.cancel(spawns));
+    scheduler.verify(() -> DimensionsScheduler.cancel(particles));
+    assertEquals(2, redraws.size());
+  }
+
+  @Test
+  void cancelledEntitySpawnsDoNotReserveAnArrival() {
+    when(type.canSpawnEntities()).thenReturn(true);
+    when(type.getSpawnDelay()).thenReturn(30);
+    when(type.getNextSpawn()).thenReturn(EntityType.COW);
+    when(type.isEnableEntitiesTeleport()).thenReturn(true);
+    var cancelled = mock(Entity.class);
+    var spawned = mock(Entity.class);
+    when(spawned.isValid()).thenReturn(true);
+    when(world.spawnEntity(any(Location.class), eq(EntityType.COW))).thenReturn(cancelled, spawned);
+    captureRepeatingTask(30);
+    portal.fill(null);
+    redraws.getFirst().run();
+    assertEquals(0, portal.hold.size());
+    redraws.getFirst().run();
+    assertEquals(java.util.Set.of(spawned), portal.hold.keySet());
+  }
+
+  @Test
+  void aCustomPackAndAHiddenViewSuppressDefaultParticlesIndependently() {
+    when(type.isEnableParticles()).thenReturn(true);
+    captureRepeatingTask(20);
     portal.fill(null);
     assertEquals(1, redraws.size());
     portal.setCustomParticlesActive(true);
