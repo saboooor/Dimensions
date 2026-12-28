@@ -84,7 +84,12 @@ import {
   PresetIconComponents,
 } from '~/routes/editor/lib/shapes';
 import { Presets } from '~/routes/editor/lib/presets';
-import { duplicateLayer, instantiateLayer } from './layers';
+import {
+  duplicateLayer,
+  instantiateLayer,
+  particleTypes,
+  serverParticleType,
+} from './layers';
 import { Utils } from '~/routes/editor/lib/utils';
 import type { LayerData } from '~/routes/editor/lib/types';
 
@@ -633,6 +638,9 @@ export default component$(() => {
   const selectedParticleLayer = store.particleLayers.find(
     (l) => l.id === store.selectedParticleLayerId
   );
+  const particleType =
+    selectedParticleLayer &&
+    serverParticleType(selectedParticleLayer.particle.type);
 
   return (
     <section
@@ -1190,6 +1198,40 @@ export default component$(() => {
                       <div class="border-b border-gray-800/60 pb-2 text-[11px] font-bold tracking-wider text-gray-400 uppercase">
                         {selectedParticleLayer.name}
                       </div>
+                      <ButtonContainer
+                        role="group"
+                        aria-label="Particle type"
+                        class="[&>button]:lum-btn-p-1! flex-wrap text-xs"
+                      >
+                        {particleTypes.map((type) => (
+                          <button
+                            key={type}
+                            type="button"
+                            class={{
+                              'lum-grad-bg-blue!': particleType === type,
+                            }}
+                            aria-pressed={particleType === type}
+                            onClick$={() =>
+                              (selectedParticleLayer.particle.type = type)
+                            }
+                          >
+                            {Utils.capitalize(type.toLowerCase())}
+                          </button>
+                        ))}
+                      </ButtonContainer>
+                      {!particleType ? (
+                        <p class="text-xs text-amber-300" role="alert">
+                          Choose a supported particle type to include this layer
+                          in a pack.
+                        </p>
+                      ) : (
+                        particleType !== 'DUST' && (
+                          <p class="text-xs text-gray-400">
+                            Color and size affect the preview only. Minecraft
+                            controls this effect in game.
+                          </p>
+                        )
+                      )}
                       <Label for="particleColor" label="Color">
                         <ColorPicker
                           id="particleColor"

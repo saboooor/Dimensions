@@ -1,7 +1,7 @@
 ---
 title: Particles addon
 date_created: 07-23-2022
-last_updated: 07-23-2022
+last_updated: 12-28-2026
 description: Create particles that are being "emitted" by the portal
 ---
 
@@ -190,6 +190,8 @@ and it would result into this:
 ![](/files/jsTIaXiBipSu47L0W3hO)
 
 ## Particles editor
+
+Open the [Particles tab](/editor/?tab=particles) and select a layer. Choose **Dust**, **Flame** or **Enchant** without replacing the shape. Dust exports its color and size. For Flame and Enchant the color and size are preview guides. Switching back to Dust restores your settings.
 
 1. Open the [portal editor](/editor/) and set the portal ID and dimensions. Select **Particles**, choose a preset or add layers, then hide any layers you want to omit.
 2. Set **Burst interval (ticks)**. At 20 ticks per second, a value of 10 repeats the effect twice a second.

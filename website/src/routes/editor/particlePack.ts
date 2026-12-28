@@ -1,6 +1,7 @@
 import { strToU8, zipSync } from 'fflate';
 import { expandPortalSettings } from '../../util/portalSettings';
 import type { ParticleConfig, ParticleFrame } from './lib/types';
+import { serverParticleType } from './layers';
 import { YamlConverter } from './lib/yaml';
 import { validPortalName } from './project';
 
@@ -13,13 +14,11 @@ function format(value: number) {
 }
 
 function particleCommand(particle: ParticleConfig) {
-  switch (particle.type) {
+  switch (serverParticleType(particle.type)) {
     case 'FLAME':
       return { name: 'FLAME', options: '' };
     case 'ENCHANT':
-    case 'ENCHANTMENT_TABLE':
       return { name: 'ENCHANT', options: '' };
-    case 'REDSTONE':
     case 'DUST': {
       const { r, g, b } = particle.color;
       const rgb = [r, g, b];

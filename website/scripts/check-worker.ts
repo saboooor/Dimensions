@@ -57,6 +57,8 @@ await checkPage('/editor/', {
 await checkPage('/editor/?tab=particles', {
   '#export-particles': 1,
   '#particleFreq': 1,
+  '[aria-label="Particle type"] button': 3,
+  '[aria-label="Particle type"] button[aria-pressed="true"]': 1,
   '#portalWidth': 0,
   '[aria-label="Editor section"] button[aria-pressed="true"]': 1,
 });

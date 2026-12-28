@@ -2,6 +2,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { load } from 'js-yaml';
 import { Group, type Points } from 'three';
 import { expect, test } from 'vite-plus/test';
+import { particleTypes, serverParticleType } from './layers';
 import { Presets } from './lib/presets';
 import type { ParticleFrame } from './lib/types';
 import { Viewport } from './lib/viewport';
@@ -147,5 +148,28 @@ test('invalid inputs fail before generating a partial or unsafe download', () =>
     expect(() => particleBundle('gate', data, 5, [dust()])).toThrow(
       ParticlePackError
     );
+  }
+});
+
+test('each selectable particle exports its server name without losing the stored dust settings', async () => {
+  const layer = dust();
+  const original = structuredClone(layer.particle);
+  expect(serverParticleType('ENCHANTMENT_TABLE')).toBe('ENCHANT');
+  expect(serverParticleType('REDSTONE')).toBe('DUST');
+  expect(serverParticleType('unknown')).toBeUndefined();
+  for (const type of particleTypes) {
+    layer.particle.type = type;
+    const { file } = particleBundle('gate', {}, 4, [layer]);
+    const files = await unpack(file);
+    const pack = files['ParticlePacks/gate-particles.yml'] as {
+      portal: { play: string[] };
+    };
+    expect(pack.portal.play).toEqual([
+      'playLocal ' +
+        type +
+        ' 1.25 -0.666667 0 1 0 0 0' +
+        (type === 'DUST' ? ' DustOptions(Color(255,30,0),1.5)' : ''),
+    ]);
+    expect(layer.particle).toEqual({ ...original, type });
   }
 });
