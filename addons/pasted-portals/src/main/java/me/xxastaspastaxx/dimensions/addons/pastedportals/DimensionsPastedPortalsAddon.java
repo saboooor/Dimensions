@@ -22,6 +22,7 @@ import world.bentobox.bentobox.BentoBox;
 public class DimensionsPastedPortalsAddon extends DimensionsAddon implements Listener {
 
   private Plugin pl;
+  private Runnable unregisterWorldEdit;
 
   private boolean onWorldGeneration = false;
 
@@ -40,7 +41,7 @@ public class DimensionsPastedPortalsAddon extends DimensionsAddon implements Lis
     if (DimensionsSettings.getConfig().getBoolean("PastedPortals.WorldEdit", false)) {
       Plugin worldEdit = Bukkit.getPluginManager().getPlugin("WorldEdit");
       if (worldEdit != null && worldEdit instanceof WorldEditPlugin) {
-        new WorldEditPasting();
+        unregisterWorldEdit = new WorldEditPasting()::close;
       }
     }
 
@@ -64,6 +65,14 @@ public class DimensionsPastedPortalsAddon extends DimensionsAddon implements Lis
         DimensionsSettings.getConfig().getBoolean("PastedPortals.OnWorldGeneration", false);
 
     Bukkit.getServer().getPluginManager().registerEvents(this, pl);
+  }
+
+  @Override
+  public void onDisable() {
+    if (unregisterWorldEdit != null) {
+      unregisterWorldEdit.run();
+      unregisterWorldEdit = null;
+    }
   }
 
   public Plugin getPlugin() {
