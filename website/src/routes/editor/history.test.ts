@@ -125,3 +125,18 @@ test('Windows and Mac shortcuts leave native text editing intact', () => {
   ])
     expect(key(options)).toBeUndefined();
 });
+
+test('particle position and animation edits survive undo and redo', () => {
+  const store = design();
+  const history = createHistory();
+  record(history, snapshot(store));
+  const layer = store.particleLayers[0];
+  layer.position = { x: -1.5, y: 3, z: 0.25 };
+  layer.animation = { rotate: true, rotateSpeed: -2, float: true };
+  const changed = structuredClone(layer);
+  step(history, store, 'undo');
+  expect(store.particleLayers[0].position).toEqual({ x: 0, y: 0, z: 0 });
+  expect(store.particleLayers[0].animation.rotate).toBe(false);
+  step(history, store, 'redo');
+  expect(store.particleLayers[0]).toEqual(changed);
+});

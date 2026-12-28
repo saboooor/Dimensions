@@ -43,6 +43,10 @@ See the [portal configuration reference](/docs/configuring-dimensions/portal-con
 
 Open [Particles in the editor](/editor/?tab=particles) and add a preset or a layer. Hide layers you want to omit. Use **Pause preview** and **Step 1 tick** to pick a frame. The [Particles add-on guide](/docs/addons/premium-addons/particles-addon/#particles-editor) covers exporting and installing the linked pack.
 
+Select a layer to position it relative to the frame center. **Right**, **Up** and **Out** use blocks, including fractions and negative values. On floor portals, **Up** points north and **Out** points toward the sky. **Center layer** resets all three offsets.
+
+**Float** moves the particles up and down. For rings, spirals, helices and vortices, **Add rotation** applies extra rotation in radians per second. Use a negative rate to reverse it or zero to stop the extra rotation. These animation settings stay in your project. The server pack repeats the chosen frame.
+
 ## Addons
 
 Open [Addons in the editor](/editor/?tab=addons) and use **Portal orientation** to choose **Vertical**, **Horizontal** or **Both**. The last two modes require the [Horizontal Portals add-on](/docs/addons/free-addons/horizontal-portals-addon/). This choice goes into the portal YAML.

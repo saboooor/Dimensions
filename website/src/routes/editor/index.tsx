@@ -60,6 +60,7 @@ import { sourceWorldsHint } from './sourceWorlds';
 import { maxFrameSize } from './frameSize';
 import { ExitDimension } from './ExitDimension';
 import { EditorNumber } from './EditorNumber';
+import { ParticleTransform } from './ParticleTransform';
 import { ColorPicker, Label, Toggle } from '@luminescent/ui-qwik';
 import { getDB, userPortals } from '~/util/db';
 import {
@@ -1298,6 +1299,10 @@ export default component$(() => {
                           )}
                         </div>
                       )}
+                      <ParticleTransform
+                        key={selectedParticleLayer.id}
+                        layer={selectedParticleLayer}
+                      />
                     </div>
                   )}
                   <section

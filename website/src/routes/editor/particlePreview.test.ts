@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from 'vite-plus/test';
 import { Group } from 'three';
 import { Presets } from './lib/presets';
 import { Viewport } from './lib/viewport';
-import { ParticlePreview } from './particlePreview';
+import { canRotate, ParticlePreview } from './particlePreview';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -138,4 +138,33 @@ test('only visible motion keeps playback running, including omitted shape defaul
   preview.sync(false);
   expect(pending.size).toBe(0);
   preview.stop();
+});
+
+test('rotation controls are offered only on shapes that turn in the preview', () => {
+  const { view, layers } = setup();
+  const layer = layers[0];
+  layer.animation = { rotate: true, rotateSpeed: -Math.PI, float: false };
+  layer.position = { x: 0.25, y: -1, z: 2 };
+  for (const type of [
+    'ring',
+    'vortex',
+    'helix',
+    'spiral',
+    'rain',
+    'border',
+    'random',
+    'custom',
+  ]) {
+    layer.shape = { type, params: { speed: 0, offsetRange: 0 } };
+    view.updateParticles(layers, 0);
+    const start = view.captureParticles();
+    view.updateParticles(layers, 0.5);
+    const turned = view.captureParticles();
+    if (canRotate(type)) expect(turned).not.toEqual(start);
+    else expect(turned).toEqual(start);
+    if (type === 'ring') {
+      expect(start[0].points[0]).toEqual({ x: 1.75, y: -1, z: 2 });
+      expect(turned[0].points[0]).toEqual({ x: 0.25, y: -2.5, z: 2 });
+    }
+  }
 });
