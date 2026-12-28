@@ -73,6 +73,7 @@ import {
 import { loadPortal, parsePortalId, parseProject, savePortal } from './storage';
 import { Settings } from './lib/settings';
 import { Session } from '@auth/qwik';
+import { PortalPermission } from './PermissionSettings';
 import { BlockPicker } from './BlockPicker';
 import { blockFilter } from './blockPage';
 import registeredAddons from '~/lib/registered-addons.json';
@@ -398,6 +399,8 @@ export default component$(() => {
     track(() => store.portalID);
     track(() => store.portalEnabled);
     track(() => store.orientation);
+    track(() => store.permission?.node);
+    track(() => store.permission?.denyMessage);
     track(() => store.lightLevel);
     track(() => store.frameBlock);
     track(() => store.portalBlock);
@@ -1558,6 +1561,7 @@ export default component$(() => {
                       </p>
                     )}
                   </div>
+                  <PortalPermission rule={store.permission} />
                   <div class="px-1">
                     <h2 class="text-sm font-bold">Add-on checklist</h2>
                     <p class="text-xs text-gray-400">

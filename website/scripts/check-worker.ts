@@ -80,6 +80,9 @@ await checkPage('/editor/?tab=settings', {
 });
 await checkPage('/editor/?tab=addons', {
   '#portal-orientation': 1,
+  '#permission-node': 1,
+  'label[for="permission-node"]': 1,
+  'textarea#permission-deny[disabled]': 1,
   '#addon-Permissions': 1,
   '#addon-HorizontalPortals': 1,
 });

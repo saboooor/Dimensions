@@ -1,0 +1,119 @@
+import { expect, test } from 'vite-plus/test';
+import { load, YAML11_SCHEMA } from 'js-yaml';
+import { createHistory, record, snapshot, step } from './history';
+import { Settings } from './lib/settings';
+import { buildProject, initialDesign } from './project';
+import { openProjectFile, projectFile } from './projectFile';
+import { savedProject, parseProject } from './projectSchema';
+
+function draft(data: Record<string, unknown> = {}) {
+  const base = { data, addons: ['Permissions'] };
+  const store = {
+    ...initialDesign(base, 'gate'),
+    selectedParticleLayerId: null,
+    addons: [{ name: 'Permissions', enabled: true }],
+    particleLayers: [],
+    particleFreq: 20,
+  };
+  const build = () => buildProject(store, base);
+  const yaml = () =>
+    load(Settings.toYaml(build().data), { schema: YAML11_SCHEMA });
+  return { store, build, yaml };
+}
+
+test('the checklist alone adds no server requirement and edits are undoable', () => {
+  const { store, yaml, build } = draft();
+  const history = createHistory();
+  record(history, snapshot(store));
+  expect(yaml()).not.toHaveProperty('Addon');
+  store.permission!.node = '  dimensions.garden  ';
+  store.permission!.denyMessage = '&cMembers only';
+  store.orientation = 'both';
+  expect(yaml()).toMatchObject({
+    Addon: {
+      HorizontalPortal: 'both',
+      Permission: { Node: 'dimensions.garden', DenyMessage: '&cMembers only' },
+    },
+  });
+  expect(build().addons).toEqual(['Permissions']);
+  step(history, store, 'undo');
+  expect(yaml()).not.toHaveProperty('Addon');
+  step(history, store, 'redo');
+  expect(store.permission?.denyMessage).toBe('&cMembers only');
+  expect(store.permission?.node).toBe('  dimensions.garden  ');
+});
+
+test('permission edits preserve other add-ons, sibling options and the source object', () => {
+  const permission = { Node: 'dim.old', DenyMessage: 'original', Other: 9 };
+  for (const data of [
+    { Addon: { Permission: permission } },
+    { 'Addon.Permission': permission },
+    {
+      'Addon.Permission.Node': 'dim.old',
+      'Addon.Permission.DenyMessage': 'original',
+      'Addon.Permission.Other': 9,
+    },
+    {
+      Addon: {
+        'Permission.Node': 'dim.old',
+        'Permission.DenyMessage': 'original',
+        Permission: { Other: 9 },
+      },
+    },
+  ]) {
+    const original = { ...data, 'Addon.Custom.Keep': ['yes'] };
+    const before = JSON.stringify(original);
+    const { store, build, yaml } = draft(original);
+    expect(store.permission).toEqual({
+      node: 'dim.old',
+      denyMessage: 'original',
+    });
+    expect(build().data).toMatchObject(original);
+    store.permission!.node = '';
+    store.permission!.denyMessage = 'skip';
+    store.orientation = 'horizontal';
+    expect(yaml()).toMatchObject({
+      Addon: {
+        Permission: { Node: 'none', DenyMessage: 'skip', Other: 9 },
+        Custom: { Keep: ['yes'] },
+        HorizontalPortal: 'true',
+      },
+    });
+    expect(JSON.stringify(original)).toBe(before);
+    const saved = savedProject(JSON.stringify(build()), 'gate')!;
+    expect(initialDesign(parseProject(saved), 'gate').permission).toEqual({
+      node: '',
+      denyMessage: 'skip',
+    });
+    expect(savedProject(saved, 'gate')).toBe(saved);
+  }
+});
+
+test('unsupported permissions stay unchanged and never turn into an open rule', () => {
+  for (const data of [
+    { Addon: 42 },
+    { Addon: { Permission: 'custom' } },
+    { Addon: { Permission: { Node: false } } },
+    { Addon: { Permission: { Node: ' ' } } },
+    { 'Addon.Permission.DenyMessage': ['custom'] },
+    { 'Addon.Permission': {}, Addon: { Permission: { Node: 'keep' } } },
+  ]) {
+    const { store, build } = draft(data);
+    expect(store.permission).toBeNull();
+    expect(build().data).toMatchObject(data);
+  }
+});
+
+test('silent denial survives opening YAML and a local project file', async () => {
+  const { store } = draft();
+  const input =
+    'Portal:\n  Frame:\n    Material: STONE\nAddon:\n  Permission:\n    Node: "on"\n    DenyMessage: ""\n';
+  await openProjectFile(new File([input], 'shop.yml'), store, createHistory());
+  expect(store.permission).toEqual({ node: 'on', denyMessage: '' });
+  const next = draft().store;
+  await openProjectFile(projectFile(store, null), next, createHistory());
+  expect(next.permission).toEqual(store.permission);
+  expect(Settings.toNested(buildProject(next, null).data)).toMatchObject({
+    Addon: { Permission: { Node: 'on', DenyMessage: '' } },
+  });
+});

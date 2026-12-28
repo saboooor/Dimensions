@@ -9,6 +9,8 @@ description: Require a player permission to light and use a portal
 
 Place the Permissions add-on JAR in `plugins/Dimensions/Addons` and restart the server. Grant the permission node to the players or groups that may light and use this portal.
 
+In the [editor’s Addons tab](/editor/?tab=addons), enter a **Permission node** and an optional **Denial message**. Clearing the node removes the requirement. The checklist is a separate reminder to install the JAR.
+
 ```yaml
 Addon:
   Permission:
