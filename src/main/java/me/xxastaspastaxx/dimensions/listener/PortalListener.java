@@ -6,6 +6,7 @@ import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChunkData;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -17,6 +18,7 @@ import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
 import me.xxastaspastaxx.dimensions.settings.DimensionsSettings;
 import org.bukkit.Bukkit;
+import org.bukkit.ExplosionResult;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -30,6 +32,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockBurnEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockFadeEvent;
 import org.bukkit.event.block.BlockFromToEvent;
 import org.bukkit.event.block.BlockGrowEvent;
@@ -45,6 +48,7 @@ import org.bukkit.event.block.MoistureChangeEvent;
 import org.bukkit.event.block.SpongeAbsorbEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
+import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.ExplosionPrimeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.FurnaceBurnEvent;
@@ -382,18 +386,48 @@ public class PortalListener implements Listener {
     return false;
   }
 
-  @EventHandler(ignoreCancelled = true)
-  public void onExplode(ExplosionPrimeEvent e) {
-    Entity exploder = e.getEntity();
-    for (CompletePortal portal :
-        Dimensions.getCompletePortalManager()
-            .getNearestPortals(exploder.getLocation(), (int) (e.getRadius() + 2))) {
-      if (!Dimensions.getCompletePortalManager()
-          .removePortal(portal, CustomPortalDestroyCause.ENTITY, exploder)) {
-        e.setCancelled(true);
-        break;
-      }
-    }
+  /**
+   * @deprecated Priming does not tell us whether the explosion will damage a portal.
+   */
+  @Deprecated
+  public void onExplode(ExplosionPrimeEvent e) {}
+
+  @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
+  public void onEntityExplode(EntityExplodeEvent event) {
+    handleExplosion(
+        event.getExplosionResult(),
+        event.blockList(),
+        event.getEntity(),
+        CustomPortalDestroyCause.ENTITY);
+  }
+
+  @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
+  public void onBlockExplode(BlockExplodeEvent event) {
+    handleExplosion(
+        event.getExplosionResult(),
+        event.blockList(),
+        null,
+        CustomPortalDestroyCause.BLOCK_PHYSICS);
+  }
+
+  private void handleExplosion(
+      ExplosionResult result, List<Block> blocks, Entity entity, CustomPortalDestroyCause cause) {
+    if ((result != ExplosionResult.DESTROY && result != ExplosionResult.DESTROY_WITH_DECAY)
+        || blocks.isEmpty()
+        || !DimensionsSettings.listenToEvents.contains(cause.name())) return;
+
+    var manager = Dimensions.getCompletePortalManager();
+    var removed = new IdentityHashMap<CompletePortal, Boolean>();
+    // Ask break listeners once per entrance. Keep protected blocks out of this blast,
+    // while still allowing damage to unrelated terrain and other entrances.
+    blocks.removeIf(
+        block -> {
+          for (var portal : manager.getCompletePortals(block.getLocation(), true, false)) {
+            if (!removed.computeIfAbsent(portal, p -> manager.removePortal(p, cause, entity)))
+              return true;
+          }
+          return false;
+        });
   }
 
   @EventHandler(ignoreCancelled = true)

@@ -13,6 +13,7 @@ import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalManager;
 import org.bukkit.Bukkit;
+import org.bukkit.ExplosionResult;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -23,8 +24,11 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockPistonExtendEvent;
 import org.bukkit.event.block.BlockPistonRetractEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.entity.ExplosionPrimeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
@@ -116,6 +120,87 @@ class PortalListenerTest {
     when(portal.getCustomPortal()).thenReturn(type);
     when(type.isPortalBlock(frame)).thenReturn(true);
     return frame;
+  }
+
+  @SuppressWarnings("deprecation")
+  @Test
+  void primingAnExplosionCannotRemoveAnIntactPortal() throws ReflectiveOperationException {
+    var event = mock(ExplosionPrimeEvent.class);
+    when(event.getEntity()).thenReturn(player);
+    when(player.getLocation()).thenReturn(location);
+    when(manager.getNearestPortals(eq(location), anyInt()))
+        .thenReturn(new ArrayList<>(List.of(portal)));
+    listener.onExplode(event);
+    verify(manager, never()).removePortal(any(), any(), any());
+    assertNull(
+        PortalListener.class
+            .getMethod("onExplode", ExplosionPrimeEvent.class)
+            .getAnnotation(EventHandler.class));
+  }
+
+  @Test
+  void explosionHandlersSkipCancelledEventsAndRespectPriorBlockFilters()
+      throws ReflectiveOperationException {
+    for (var method :
+        List.of(
+            PortalListener.class.getMethod("onEntityExplode", EntityExplodeEvent.class),
+            PortalListener.class.getMethod("onBlockExplode", BlockExplodeEvent.class))) {
+      var handler = method.getAnnotation(EventHandler.class);
+      assertTrue(handler.ignoreCancelled());
+      assertEquals(EventPriority.HIGHEST, handler.priority());
+    }
+    var blast = mock(EntityExplodeEvent.class);
+    when(blast.getExplosionResult()).thenReturn(ExplosionResult.DESTROY);
+    when(blast.blockList()).thenReturn(List.of());
+    listener.onEntityExplode(blast);
+    verify(manager, never()).removePortal(any(), any(), any());
+  }
+
+  @Test
+  void explosionsRespectProtectionOnEveryHitWithoutCancellingOtherDamage() {
+    var first = protectedFrame();
+    var second = mock(Block.class);
+    var next = location.clone().add(0, 1, 0);
+    when(second.getLocation()).thenReturn(next);
+    when(manager.getCompletePortals(next, true, false)).thenReturn(List.of(portal));
+    var soil = mock(Block.class);
+    when(soil.getLocation()).thenReturn(location.clone().add(6, 0, 0));
+    var blocks = new ArrayList<>(List.of(first, soil, second));
+    var blast = mock(EntityExplodeEvent.class);
+    when(blast.getEntity()).thenReturn(player);
+    when(blast.getExplosionResult()).thenReturn(ExplosionResult.DESTROY_WITH_DECAY);
+    when(blast.blockList()).thenReturn(blocks);
+    listener.onEntityExplode(blast);
+    verify(manager).removePortal(portal, CustomPortalDestroyCause.ENTITY, player);
+    verify(blast, never()).setCancelled(anyBoolean());
+    assertEquals(List.of(soil), blocks);
+  }
+
+  @Test
+  void aBlockExplosionCanHitTheEdgeOfALargeFrameFarFromItsCenter() {
+    var frame = protectedFrame();
+    var blocks = new ArrayList<>(List.of(frame));
+    var blast = mock(BlockExplodeEvent.class);
+    when(blast.getExplosionResult()).thenReturn(ExplosionResult.DESTROY);
+    when(blast.blockList()).thenReturn(blocks);
+    when(manager.removePortal(portal, CustomPortalDestroyCause.BLOCK_PHYSICS, null))
+        .thenReturn(true);
+    listener.onBlockExplode(blast);
+    verify(manager).removePortal(portal, CustomPortalDestroyCause.BLOCK_PHYSICS, null);
+    verify(manager, never()).getNearestPortals(any(), anyInt());
+    assertEquals(List.of(frame), blocks);
+  }
+
+  @Test
+  void harmlessExplosionsLeavePortalsInPlaceEvenWhenTheyTriggerFrameBlocks() {
+    var blast = mock(BlockExplodeEvent.class);
+    var frame = protectedFrame();
+    when(blast.blockList()).thenReturn(List.of(frame));
+    for (var result : List.of(ExplosionResult.KEEP, ExplosionResult.TRIGGER_BLOCK)) {
+      when(blast.getExplosionResult()).thenReturn(result);
+      listener.onBlockExplode(blast);
+    }
+    verify(manager, never()).removePortal(any(), any(), any());
   }
 
   @Test
