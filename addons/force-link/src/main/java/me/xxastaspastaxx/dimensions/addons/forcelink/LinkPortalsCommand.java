@@ -71,7 +71,7 @@ public class LinkPortalsCommand extends DimensionsCommand {
       return;
     }
     if (!main.selections.remove(id, selected)
-        || !manager.getCompletePortals().contains(selected)
+        || !manager.isRegistered(selected)
         || !PortalLinks.replace(selected, target)) {
       error(sender, "A portal is no longer available. Select the first portal again.");
       return;

@@ -3,7 +3,6 @@ package me.xxastaspastaxx.dimensions.addons.forcelink;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import me.xxastaspastaxx.dimensions.Dimensions;
@@ -41,7 +40,7 @@ class ForceLinkTest {
     var block = mock(Block.class);
     when(block.getLocation()).thenReturn(target);
     when(player.getLineOfSight(null, 5)).thenReturn(List.of(block));
-    when(manager.getCompletePortals()).thenReturn(new ArrayList<>(List.of(first, second)));
+    when(manager.isRegistered(first)).thenReturn(true);
     look(first);
   }
 
@@ -70,6 +69,7 @@ class ForceLinkTest {
     var oldPartner = new CompletePortal(null, null, null);
     PortalLinks.connect(first, oldPartner);
     execute("SET");
+    verify(manager, never()).getCompletePortals();
     assertSame(second, first.getLinkedPortal());
     assertSame(first, second.getLinkedPortal());
     assertNull(oldPartner.getLinkedPortal());
@@ -80,7 +80,7 @@ class ForceLinkTest {
   void aSelectionFromAnOldManagerCannotBeLinked() {
     execute("select");
     look(second);
-    when(manager.getCompletePortals()).thenReturn(new ArrayList<>(List.of(second)));
+    when(manager.isRegistered(first)).thenReturn(false);
     execute("set");
     assertNull(first.getLinkedPortal());
     assertNull(second.getLinkedPortal());

@@ -56,6 +56,11 @@ public class CompletePortalManager {
     return new ArrayList<CompletePortal>(completePortals);
   }
 
+  /** Check membership in this manager without allocating a snapshot of every portal. */
+  public boolean isRegistered(CompletePortal portal) {
+    return index.contains(portal);
+  }
+
   /**
    * Get the complete portal that matches the location given
    *
@@ -294,7 +299,7 @@ public class CompletePortalManager {
 
     if (!canRegister(completePortal) || !registering.add(completePortal)) return null;
     try {
-      if (completePortals.contains(completePortal)) return null;
+      if (isRegistered(completePortal)) return null;
       CustomPortalIgniteEvent igniteEvent =
           new CustomPortalIgniteEvent(completePortal, cause, igniter, item);
       Bukkit.getPluginManager().callEvent(igniteEvent);
@@ -354,7 +359,7 @@ public class CompletePortalManager {
     // across event dispatch, which can itself call removePortal.
     if (!removing.add(completePortal)) return false;
     try {
-      if (!completePortals.contains(completePortal)) return false;
+      if (!isRegistered(completePortal)) return false;
       CustomPortalBreakEvent breakEvent =
           new CustomPortalBreakEvent(completePortal, cause, destroyer);
       Bukkit.getPluginManager().callEvent(breakEvent);

@@ -64,6 +64,27 @@ class PortalLookupTest {
   }
 
   @Test
+  void membershipTracksRegistrationAndRemovalAcrossFallbackTransitions() {
+    var local = portal(world, 0, 4, 0);
+    var otherPortal = portal(world, 0, 4, 0);
+    var huge = portal(other, -20_000_000, 20_000_000, 0);
+    assertFalse(manager.isRegistered(null));
+    assertFalse(manager.isRegistered(local));
+    register(local);
+    assertTrue(manager.isRegistered(local));
+    assertFalse(manager.isRegistered(otherPortal));
+    register(huge);
+    assertTrue(manager.isRegistered(huge));
+    assertTrue(manager.isRegistered(local));
+    assertFalse(manager.isRegistered(otherPortal));
+    assertTrue(manager.removePortal(huge, PLUGIN, null));
+    assertFalse(manager.isRegistered(huge));
+    assertTrue(manager.isRegistered(local));
+    assertTrue(manager.removePortal(local, PLUGIN, null));
+    assertFalse(manager.isRegistered(local));
+  }
+
+  @Test
   void queriesOnlyTestShapesInTheSameWorldAndChunk() {
     var far = portal(world, 48, 65, 0);
     var foreign = portal(other, 0, 5, 0);
@@ -123,6 +144,9 @@ class PortalLookupTest {
     doThrow(new IllegalStateException()).when(fail).fill((Player) null);
     assertThrows(IllegalStateException.class, () -> register(fail));
     assertNull(manager.getCompletePortal(new Location(world, 201, 62, 0), false, false));
+    assertFalse(manager.isRegistered(original));
+    assertTrue(manager.isRegistered(replacement));
+    assertFalse(manager.isRegistered(fail));
     assertEquals(List.of(replacement), manager.getCompletePortals());
   }
 

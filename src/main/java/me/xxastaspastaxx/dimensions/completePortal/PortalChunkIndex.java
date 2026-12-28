@@ -1,7 +1,6 @@
 package me.xxastaspastaxx.dimensions.completePortal;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -15,11 +14,15 @@ final class PortalChunkIndex {
 
   private final CopyOnWriteArrayList<CompletePortal> all;
   private final Map<Key, List<CompletePortal>> chunks = new ConcurrentHashMap<>();
-  private final Map<CompletePortal, List<Key>> coverage = new HashMap<>();
+  private final Map<CompletePortal, List<Key>> coverage = new ConcurrentHashMap<>();
   private volatile boolean scanAll;
 
   PortalChunkIndex(CopyOnWriteArrayList<CompletePortal> all) {
     this.all = all;
+  }
+
+  boolean contains(CompletePortal portal) {
+    return portal != null && (scanAll ? all.contains(portal) : coverage.containsKey(portal));
   }
 
   List<CompletePortal> at(Location point) {
