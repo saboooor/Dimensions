@@ -1,4 +1,5 @@
 import { isSection } from '../../util/portalSettings';
+import { validWorldSeed } from './addonSettings';
 import { maxFrameSize } from './frameSize';
 import { intYaml11Tag, load, YAML11_SCHEMA } from 'js-yaml';
 import {
@@ -121,11 +122,10 @@ function worldSeed(raw: unknown) {
     raw instanceof LargeInteger ? raw.source.replaceAll('_', '') : raw;
   if (
     typeof text === 'string' &&
-    /^[+-]?\d{1,19}$/.test(text.trim()) &&
+    validWorldSeed(text) &&
     (!(raw instanceof LargeInteger) || !/^[+-]?0/.test(text))
   ) {
-    const seed = BigInt(text);
-    if (BigInt.asIntN(64, seed) === seed) return text;
+    return text;
   }
   throw new ProjectFileError(
     'Use a signed 64-bit decimal integer for Addon.WorldGenerator.Seed.'

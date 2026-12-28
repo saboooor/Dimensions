@@ -83,6 +83,9 @@ await checkPage('/editor/?tab=settings', {
 });
 await checkPage('/editor/?tab=addons', {
   '#portal-orientation': 1,
+  '[role="group"][aria-labelledby="generator-title"] button': 3,
+  '[aria-labelledby="generator-title"] button[aria-pressed="true"]': 1,
+  '#generator-seed': 0,
   '#permission-node': 1,
   'label[for="permission-node"]': 1,
   'textarea#permission-deny[disabled]': 1,

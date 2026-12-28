@@ -57,6 +57,14 @@ Select a layer to position it relative to the frame center. **Right**, **Up** an
 
 Open [Addons in the editor](/editor/?tab=addons) and use **Portal orientation** to choose **Vertical**, **Horizontal** or **Both**. The last two modes require the [Horizontal Portals add-on](/docs/addons/free-addons/horizontal-portals-addon/). This choice goes into the portal YAML.
 
+### Destination generator
+
+Leave **Off** selected when your world is already loaded. To create a world with the [Custom Worlds add-on](/docs/general-info/worlds-dimensions/#create-a-destination-with-custom-worlds), enter a fresh **Target Dimension** under Settings. In Addons, choose **Terrain** for the add-on’s normal generator or **Void** for an empty world. Pick the environment and optionally enter a signed 64-bit seed as decimal digits.
+
+World generation can start as soon as the server loads the enabled portal definition. Review the world name before installing the file. **Bedrock spawn platform** places a 3 × 3 floor at spawn in a new VOID origin chunk. Prepare a safe landing where the portal will actually lead.
+
+### Add-on checklist
+
 The **Addons** tab also saves a checklist with your project. Install the corresponding server add-ons separately. Check each [add-on’s configuration](/docs/addons/what-are-addons/) for the YAML settings it reads. Existing add-on settings are preserved when you open a server portal file.
 
 Finish by [downloading the portal](/docs/portal-creator/downloading-the-file/).

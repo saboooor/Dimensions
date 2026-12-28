@@ -35,6 +35,7 @@ export function snapshot(store: EditorState): Snapshot {
       permission: store.permission,
       daylight: store.daylight,
       weather: store.weather,
+      generator: store.generator,
       messageOnUse: store.messageOnUse,
       lightLevel: store.lightLevel,
       frameBlock: store.frameBlock,

@@ -28,11 +28,13 @@ function group(data: Data, name: string) {
     const addon = { ...root };
     // Store edited leaves inside a section, so even literal text such as
     // "skip" survives the legacy top-level placeholder used by the exporter.
-    for (const key of Object.keys(changes)) {
+    const edited = { ...fields };
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === undefined) delete edited[key];
+      else edited[key] = value;
       delete updated[section + '.' + key];
       delete addon[name + '.' + key];
     }
-    const edited = { ...fields, ...changes };
     if (flat) updated[section] = edited;
     else addon[name] = edited;
     if (!flat || data.Addon !== undefined) updated.Addon = addon;
@@ -205,11 +207,92 @@ function editWeather(data: Data, current: WeatherSettings) {
   return section.update(changes);
 }
 
+export const generatorModes = ['none', 'DEFAULT', 'VOID'] as const;
+export const environments = ['NORMAL', 'NETHER', 'THE_END'] as const;
+type Generator = {
+  name: (typeof generatorModes)[number];
+  environment: (typeof environments)[number];
+  platform: boolean;
+  seed: string;
+};
+
+export type GeneratorSettings = Generator | null;
+
+export function validWorldSeed(text: string) {
+  if (!/^[+-]?\d{1,19}$/.test(text.trim())) return false;
+  const seed = BigInt(text);
+  return BigInt.asIntN(64, seed) === seed;
+}
+
+export function generatorIssue(rule: GeneratorSettings, destination: string) {
+  if (!rule || rule.name === 'none') return '';
+  if (!destination.trim())
+    return 'Enter a Target Dimension in Settings for the new world.';
+  if (rule.seed.trim() && !validWorldSeed(rule.seed))
+    return 'Use a signed 64-bit whole number for the world seed or clear the field.';
+  return '';
+}
+
+function parseGenerator(section: Group | null): GeneratorSettings {
+  if (!section) return null;
+  const name = section.read('Name') ?? 'none';
+  const environment = section.read('Environment') ?? 'NORMAL';
+  const platform = section.read('SpawnPlatform') ?? false;
+  const seed = section.read('Seed');
+  if (typeof name !== 'string' || typeof environment !== 'string') return null;
+  const mode = generatorModes.find(
+    (value) => value.toUpperCase() === name.trim().toUpperCase()
+  );
+  const env = environments.find(
+    (value) => value === environment.trim().toUpperCase()
+  );
+  const enabled =
+    typeof platform === 'string' ? platform.trim().toLowerCase() : platform;
+  if (
+    !mode ||
+    !env ||
+    (typeof enabled !== 'boolean' && enabled !== 'true' && enabled !== 'false')
+  )
+    return null;
+  if (
+    seed !== undefined &&
+    !(typeof seed === 'number' && Number.isSafeInteger(seed)) &&
+    !(typeof seed === 'string' && validWorldSeed(seed))
+  )
+    return null;
+  return {
+    name: mode,
+    environment: env,
+    platform: enabled === true || enabled === 'true',
+    seed: String(seed ?? '').trim(),
+  };
+}
+
+function editGenerator(data: Data, current: GeneratorSettings) {
+  const section = group(data, 'WorldGenerator');
+  if (!section || !current) return data;
+  const before = parseGenerator(section);
+  if (!before) return data;
+  const changes: Data = {};
+  if (current.name !== before.name) changes.Name = current.name;
+  if (current.name !== 'none') {
+    if (current.environment !== before.environment)
+      changes.Environment = current.environment;
+    if (current.name === 'VOID' && current.platform !== before.platform)
+      changes.SpawnPlatform = current.platform;
+    // Keep the full signed long as text, and remove a cleared seed so the server chooses.
+    if (current.seed.trim() !== before.seed)
+      changes.Seed = current.seed.trim() || undefined;
+  }
+  return section.update(changes);
+}
+
 export function addonFields(data: Data = {}) {
   return {
     permission: permissionSettings(data),
     daylight: parseDaylight(group(data, 'DayLightSensor')),
     weather: parseWeather(group(data, 'Weather')),
+    generator: parseGenerator(group(data, 'WorldGenerator')),
     messageOnUse: messageOnUse(data),
   };
 }
@@ -218,5 +301,6 @@ export function editAddons(data: Data, store: ReturnType<typeof addonFields>) {
   const withPermission = editPermission(data, store.permission);
   const withTime = editDaylight(withPermission, store.daylight);
   const withWeather = editWeather(withTime, store.weather);
-  return editMessage(withWeather, store.messageOnUse);
+  const withGenerator = editGenerator(withWeather, store.generator);
+  return editMessage(withGenerator, store.messageOnUse);
 }

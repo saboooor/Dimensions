@@ -1,4 +1,5 @@
 import { expect, test } from 'vite-plus/test';
+import { generatorIssue, validWorldSeed } from './addonSettings';
 import { load, YAML11_SCHEMA } from 'js-yaml';
 import { createHistory, record, snapshot, step } from './history';
 import { Settings } from './lib/settings';
@@ -284,5 +285,138 @@ test('unrecognized weather rules stay intact', () => {
     const { store, build } = draft(original);
     expect(store.weather).toBeNull();
     expect(build().data).toMatchObject(original);
+  }
+});
+
+test('creating a VOID destination is opt-in, undoable and backed up with its exact seed', async () => {
+  const { store, build, yaml } = draft();
+  expect(store.generator?.name).toBe('none');
+  expect(yaml()).not.toHaveProperty('Addon');
+  const history = createHistory();
+  record(history, snapshot(store));
+  store.targetWorld = 'sky';
+  Object.assign(store.generator!, {
+    name: 'VOID',
+    environment: 'THE_END',
+    platform: true,
+    seed: '9223372036854775807',
+  });
+  record(history, snapshot(store));
+  expect(yaml()).toMatchObject({
+    World: { Name: 'sky' },
+    Addon: {
+      WorldGenerator: {
+        Name: 'VOID',
+        Environment: 'THE_END',
+        SpawnPlatform: true,
+        Seed: '9223372036854775807',
+      },
+    },
+  });
+  expect(build().addons).toEqual(['Permissions']);
+  const copy = draft().store;
+  await openProjectFile(projectFile(store, null), copy, createHistory());
+  expect(copy.generator).toEqual(store.generator);
+  step(history, store, 'undo');
+  expect(yaml()).not.toHaveProperty('Addon');
+  step(history, store, 'redo');
+  expect(store.generator).toEqual(copy.generator);
+});
+
+test('generator edits preserve custom siblings and clearing the seed removes the old key', () => {
+  for (const source of [
+    {
+      Addon: {
+        WorldGenerator: {
+          Name: 'void',
+          Seed: '5',
+          SpawnPlatform: 'TRUE',
+          Other: 3,
+        },
+      },
+    },
+    {
+      'Addon.WorldGenerator': {
+        Name: 'void',
+        Seed: 5,
+        SpawnPlatform: true,
+        Other: 3,
+      },
+    },
+    {
+      'Addon.WorldGenerator.Name': 'void',
+      'Addon.WorldGenerator.Seed': 5,
+      'Addon.WorldGenerator.SpawnPlatform': true,
+      'Addon.WorldGenerator.Other': 3,
+    },
+  ]) {
+    const before = JSON.stringify(source);
+    const { store, build, yaml } = draft(source);
+    expect(build().data).toMatchObject(source);
+    expect(store.generator).toMatchObject({
+      name: 'VOID',
+      seed: '5',
+      platform: true,
+    });
+    store.generator!.platform = false;
+    store.generator!.seed = '';
+    store.generator!.environment = 'NETHER';
+    expect(yaml()).toMatchObject({
+      Addon: {
+        WorldGenerator: {
+          Other: 3,
+          Environment: 'NETHER',
+          SpawnPlatform: false,
+        },
+      },
+    });
+    expect(yaml()).not.toHaveProperty('Addon.WorldGenerator.Seed');
+    store.generator!.name = 'none';
+    expect(yaml()).toMatchObject({
+      Addon: { WorldGenerator: { Name: 'none', Other: 3 } },
+    });
+    expect(JSON.stringify(source)).toBe(before);
+  }
+});
+
+test('unknown generator settings stay read-only', () => {
+  for (const data of [
+    { Addon: { WorldGenerator: { Name: 'custom' } } },
+    { Addon: { WorldGenerator: { Environment: 'modded' } } },
+    { 'Addon.WorldGenerator.Seed': false },
+    { 'Addon.WorldGenerator.SpawnPlatform': 'maybe' },
+    { 'Addon.WorldGenerator': 'custom' },
+  ]) {
+    const { store, build } = draft(data);
+    expect(store.generator).toBeNull();
+    store.width = 5;
+    expect(build().data).toMatchObject(data);
+  }
+});
+
+test('an active generator needs a target and accepts only signed long seeds or an empty field', () => {
+  const { store } = draft();
+  const rule = store.generator!;
+  expect(generatorIssue(rule, '')).toBe('');
+  rule.name = 'DEFAULT';
+  expect(generatorIssue(rule, '  ')).toMatch(/Target/);
+  expect(generatorIssue(rule, 'garden')).toBe('');
+  for (const value of [
+    '0',
+    ' -9223372036854775808 ',
+    '9223372036854775807',
+    '+123',
+  ])
+    expect(validWorldSeed(value)).toBe(true);
+  for (const value of [
+    '9223372036854775808',
+    '-9223372036854775809',
+    '2.5',
+    '1e3',
+    '-',
+    'text',
+  ]) {
+    rule.seed = value;
+    expect(generatorIssue(rule, 'garden')).toMatch(/seed/);
   }
 });

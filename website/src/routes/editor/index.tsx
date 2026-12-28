@@ -75,6 +75,8 @@ import { loadPortal, parsePortalId, parseProject, savePortal } from './storage';
 import { Settings } from './lib/settings';
 import { Session } from '@auth/qwik';
 import { WeatherPanel } from './WeatherPanel';
+import { GeneratorPanel } from './GeneratorPanel';
+import { generatorIssue } from './addonSettings';
 import { DaylightPanel } from './DaylightPanel';
 import { PortalPermission } from './PermissionSettings';
 import { BlockPicker } from './BlockPicker';
@@ -354,10 +356,16 @@ export default component$(() => {
   const worldHint = useComputed$(() =>
     sourceWorldsHint(store.allowedWorlds ?? '')
   );
+  const generatorError = useComputed$(() =>
+    generatorIssue(store.generator, store.targetWorld)
+  );
   const validName = useComputed$(() => validPortalName(store.portalID));
 
+  const canExport = useComputed$(
+    () => validName.value && !generatorError.value
+  );
   const saveDesign = $(async () => {
-    if (busy.value || unreadable || !validName.value) return;
+    if (busy.value || unreadable || !canExport.value) return;
     saveError.value = '';
     saving.value = true;
     const page = window.location.href;
@@ -408,6 +416,10 @@ export default component$(() => {
     track(() => store.daylight?.start);
     track(() => store.daylight?.stop);
     track(() => store.daylight?.denyMessage);
+    track(() => store.generator?.name);
+    track(() => store.generator?.environment);
+    track(() => store.generator?.seed);
+    track(() => store.generator?.platform);
     track(() => store.weather?.clear);
     track(() => store.weather?.rain);
     track(() => store.weather?.thunder);
@@ -437,13 +449,14 @@ export default component$(() => {
   const downloadYaml = $(async () => {
     await generateYaml();
     const id = store.portalID;
-    if (!validPortalName(id)) return;
+    if (!canExport.value) return;
     downloadFile(
       new File([store.configYaml], id + '.yml', { type: 'text/yaml' })
     );
   });
 
   const copyYaml = $(async () => {
+    if (generatorError.value) return;
     await generateYaml();
     await copyConfig(store, navigator);
   });
@@ -534,6 +547,7 @@ export default component$(() => {
   });
 
   const exportParticles = $(() => {
+    if (generatorError.value) return;
     packNotice.value = packError.value = '';
     try {
       const { file, count } = particleBundle(
@@ -600,6 +614,7 @@ export default component$(() => {
   const history = useStore(createHistory());
 
   const saveFile = $(() => {
+    if (generatorError.value) return;
     fileNotice.value = fileError.value = '';
     try {
       const file = projectFile(store, project);
@@ -724,7 +739,7 @@ export default component$(() => {
               <button
                 type="button"
                 onClick$={saveDesign}
-                disabled={busy.value || unreadable || !validName.value}
+                disabled={busy.value || unreadable || !canExport.value}
                 class="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-gray-600 to-gray-500 px-4 text-xs font-bold tracking-wider text-white uppercase shadow-md transition-all hover:from-gray-500 hover:to-gray-400"
               >
                 <CloudUpload size={16} />
@@ -750,7 +765,7 @@ export default component$(() => {
             <button
               class="flex h-9 cursor-pointer items-center gap-1.5 bg-gray-950 px-4 text-xs font-bold tracking-wider text-gray-200 uppercase transition-all hover:border-gray-700 hover:bg-gray-900"
               aria-label="Download portal YAML"
-              disabled={!validName.value}
+              disabled={!canExport.value}
               onClick$={() => void downloadYaml()}
             >
               <Download size={16} />
@@ -827,6 +842,23 @@ export default component$(() => {
           <p id="portal-name-hint" role="alert" class="text-sm text-amber-300">
             Enter a portal ID up to 251 bytes using letters, numbers, dots,
             underscores or dashes. The first character cannot be a dot.
+          </p>
+        )}
+
+        {generatorError.value && (
+          <p role="alert" class="text-sm text-amber-300">
+            {generatorError.value}{' '}
+            <button
+              type="button"
+              class="underline"
+              onClick$={() =>
+                (store.activeTab = store.targetWorld.trim()
+                  ? 'addons'
+                  : 'settings')
+              }
+            >
+              Check world settings
+            </button>
           </p>
         )}
 
@@ -1303,7 +1335,7 @@ export default component$(() => {
                       type="button"
                       class="lum-btn text-xs"
                       onClick$={exportParticles}
-                      disabled={!canPreviewParticles}
+                      disabled={!canPreviewParticles || !!generatorError.value}
                     >
                       <Download size={15} /> Download portal and pack (.zip)
                     </button>
@@ -1575,6 +1607,11 @@ export default component$(() => {
                       </p>
                     )}
                   </div>
+                  <GeneratorPanel
+                    rule={store.generator}
+                    destination={store.targetWorld}
+                    enabled={store.portalEnabled}
+                  />
                   <PortalPermission rule={store.permission} />
                   <DaylightPanel rule={store.daylight} />
                   <WeatherPanel rule={store.weather} />
@@ -1676,7 +1713,9 @@ export default component$(() => {
                   <button
                     class="flex h-6 cursor-pointer items-center gap-1 rounded bg-gray-900 px-2 text-[11px] font-semibold text-gray-300 transition-colors hover:bg-gray-800 hover:text-white"
                     title="Copy YAML"
-                    disabled={store.copyStatus === 'pending'}
+                    disabled={
+                      store.copyStatus === 'pending' || !!generatorError.value
+                    }
                     onClick$={copyYaml}
                   >
                     {store.copyStatus === 'copied' ? (
@@ -1692,7 +1731,7 @@ export default component$(() => {
                     class="flex h-6 cursor-pointer items-center gap-1 rounded bg-gray-900 px-2 text-[11px] font-semibold text-gray-300 transition-colors hover:bg-gray-800 hover:text-white"
                     title="Download YAML"
                     aria-label="Download portal YAML"
-                    disabled={!validName.value}
+                    disabled={!canExport.value}
                     onClick$={() => void downloadYaml()}
                   >
                     <Download size={12} />
@@ -1818,7 +1857,7 @@ export default component$(() => {
                     type="button"
                     class="lum-btn text-xs"
                     onClick$={saveFile}
-                    disabled={opening.value}
+                    disabled={opening.value || !!generatorError.value}
                   >
                     <Download size={15} /> Save file
                   </button>
@@ -1978,7 +2017,9 @@ export default component$(() => {
               <div class="flex items-center gap-2">
                 <button
                   class="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-gray-800 bg-gray-900 px-3 text-xs font-semibold text-gray-200 transition-all hover:border-gray-700 hover:bg-gray-800"
-                  disabled={store.copyStatus === 'pending'}
+                  disabled={
+                    store.copyStatus === 'pending' || !!generatorError.value
+                  }
                   onClick$={copyYaml}
                 >
                   {store.copyStatus === 'copied' ? (
@@ -1993,7 +2034,7 @@ export default component$(() => {
                 <button
                   class="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white shadow-md transition-all hover:bg-emerald-500"
                   aria-label="Download portal YAML"
-                  disabled={!validName.value}
+                  disabled={!canExport.value}
                   onClick$={() => void downloadYaml()}
                 >
                   <Download size={14} />
