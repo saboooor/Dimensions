@@ -1,7 +1,5 @@
 package me.xxastaspastaxx.dimensions.addons.hubworld;
 
-import java.io.File;
-import java.io.IOException;
 import java.util.List;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsUtils;
@@ -9,7 +7,6 @@ import me.xxastaspastaxx.dimensions.commands.DimensionsCommand;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 
 public class AddHubPortalCommand extends DimensionsCommand {
@@ -46,20 +43,18 @@ public class AddHubPortalCommand extends DimensionsCommand {
       return;
     }
 
-    sender.sendMessage(
-        "§7[§cDimensions§7]§a The portal has been set as a hub portal. Please use §n/dim reload§a"
-            + " to apply changes");
-
-    YamlConfiguration conf = main.getPortalConfig(compl.getCustomPortal());
-    List<String> l = conf.getStringList("Addon.Hub.Portals.List");
-    l.add(DimensionsUtils.locationToString(compl.getCenter(), ","));
-    conf.set("Addon.Hub.Portals.List", l);
-
-    try {
-      conf.save(
-          new File("plugins/Dimensions/Portals/" + compl.getCustomPortal().getPortalId() + ".yml"));
-    } catch (IOException e) {
-      e.printStackTrace();
+    String location = DimensionsUtils.locationToString(compl.getCenter(), ",");
+    if (editPortalConfiguration(
+        sender,
+        main.getPortalConfig(compl.getCustomPortal()),
+        config -> {
+          String path = "Addon.Hub.Portals.List";
+          List<String> hubs = config.getStringList(path);
+          if (!hubs.contains(location)) hubs.add(location);
+          config.set(path, hubs);
+        })) {
+      sender.sendMessage(
+          "§7[§cDimensions§7] §aHub location saved. Use /dim reload to apply changes.");
     }
   }
 }

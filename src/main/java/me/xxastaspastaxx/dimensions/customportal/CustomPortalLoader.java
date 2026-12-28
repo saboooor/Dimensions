@@ -141,8 +141,7 @@ public class CustomPortalLoader {
   private CustomPortal loadPortal(File f, String portalID) {
     try {
       // loadConfiguration silently returns an empty configuration on a parse error.
-      YamlConfiguration portalConfig = new YamlConfiguration();
-      portalConfig.load(f);
+      PortalConfiguration portalConfig = new PortalConfiguration(f.toPath());
 
       String fVersion = portalConfig.getString("configVersion", "pre3");
       boolean commentsUpdated = updateComments(portalConfig);
@@ -325,7 +324,7 @@ public class CustomPortalLoader {
       // Apply migrations to disk only after this definition has loaded successfully.
       if (needsUpdate) {
         try {
-          portalConfig.save(f);
+          portalConfig.saveMigration();
         } catch (IOException e) {
           Dimensions.getInstance().getLogger().log(Level.WARNING, "Cannot update " + f, e);
         }

@@ -1,8 +1,15 @@
 package me.xxastaspastaxx.dimensions.commands;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.logging.Level;
+import me.xxastaspastaxx.dimensions.Dimensions;
+import me.xxastaspastaxx.dimensions.customportal.PortalConfiguration;
 import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
 
 /** Parent class of commands that are being executed with <b>/dim [command]</b> */
 public abstract class DimensionsCommand {
@@ -110,6 +117,21 @@ public abstract class DimensionsCommand {
    */
   public boolean isAdminCommand() {
     return adminCommand;
+  }
+
+  /** Report success to the sender only after a complete portal definition has been saved. */
+  protected boolean editPortalConfiguration(
+      CommandSender sender, YamlConfiguration config, Consumer<YamlConfiguration> edit) {
+    try {
+      PortalConfiguration.update(config, edit);
+      return true;
+    } catch (IOException | InvalidConfigurationException | RuntimeException failure) {
+      Dimensions.getInstance()
+          .getLogger()
+          .log(Level.WARNING, "Cannot save portal for /dim " + command, failure);
+      sender.sendMessage("§7[§cDimensions§7] §cCould not save the portal. Check the server log.");
+      return false;
+    }
   }
 
   /**
