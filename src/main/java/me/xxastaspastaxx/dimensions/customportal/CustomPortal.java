@@ -150,11 +150,6 @@ public class CustomPortal {
     this.fixedExitPortalWidth = fixedExitPortalWidth;
     this.fixedExitPortalHeight = fixedExitPortalHeight;
 
-    /*if (allowedWorldsList.contains("!")) {
-    	for (String str : allowedWorldsList) {
-    		if (str.startsWith("!")) disabledWorldsList.add(str.replace("!", ""));
-    	}
-    }*/
     this.allowedWorldsList = allowedWorldsList;
 
     this.teleportDelay = teleportDelay;

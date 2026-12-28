@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFileAttributeView;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,6 +57,31 @@ public final class PortalConfiguration extends YamlConfiguration {
       next.write(yaml);
       loaded.loadFromString(yaml);
     }
+  }
+
+  /** A scalar or a malformed list must not turn into Bukkit's empty list (all worlds). */
+  List<String> allowedWorlds() {
+    String path = "Options.AllowedWorlds";
+    Object raw = get(path);
+    if (raw == null) return new ArrayList<>(List.of("all"));
+    List<?> rules = raw instanceof List<?> list ? list : List.of(raw);
+    List<String> worlds = new ArrayList<>();
+    for (Object rule : rules) {
+      if (!(rule instanceof String value) || !validWorldRule(value))
+        throw new IllegalArgumentException(
+            path + " entry " + (worlds.size() + 1) + " must be a world name, !name or all");
+      worlds.add(value);
+    }
+    if (worlds.isEmpty()) worlds.add("all");
+    return worlds;
+  }
+
+  private static boolean validWorldRule(String value) {
+    String name = value.startsWith("!") ? value.substring(1) : value;
+    return !name.isBlank()
+        && name.equals(name.strip())
+        && !name.contains("\n")
+        && !name.contains("\r");
   }
 
   /** Bukkit falls back to the default for every string, including an explicit "false". */

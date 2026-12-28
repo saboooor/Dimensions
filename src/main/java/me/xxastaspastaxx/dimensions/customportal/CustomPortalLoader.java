@@ -184,8 +184,7 @@ public class CustomPortalLoader {
       //			int ratio1 = Integer.parseInt(ratioString[1]);
       //			int ratio = ratio1/ratio0;
 
-      List<String> allowedWorlds = portalConfig.getStringList("Options.AllowedWorlds");
-      if (allowedWorlds.size() == 0) allowedWorlds.add("all");
+      List<String> allowedWorlds = portalConfig.allowedWorlds();
 
       boolean buildExitPortal = portalConfig.flag("Options.ExitPortal.Enable", true);
       int fixedExitPortalWidth = portalConfig.fixedExitOffset("Options.ExitPortal.FixedWidth");
@@ -341,8 +340,8 @@ public class CustomPortalLoader {
     commentsMap.put(
         "Options.AllowedWorlds",
         Arrays.asList(
-            "List of worlds from which players are allowed to use this portal (use 'all' for all"
-                + " worlds)"));
+            "Worlds where players can ignite this portal. Use 'all' for all worlds and quote"
+                + " exclusions like '!end'."));
     commentsMap.put(
         "Options.ExitPortal.Enable",
         Arrays.asList("Whether to automatically build an exit portal in the destination world"));

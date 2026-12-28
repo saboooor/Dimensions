@@ -88,6 +88,8 @@ function normalizeServerSettings(data: unknown, prefix = '') {
     const path = prefix + key;
     if (path === 'Options' || path === 'Options.ExitPortal') {
       normalizeServerSettings(raw, path + '.');
+    } else if (path === 'Options.AllowedWorlds' && typeof raw === 'string') {
+      data[key] = [raw];
     } else if (portalFlags.has(path) && typeof raw === 'string') {
       const value = raw.trim().toLowerCase();
       if (value === 'true' || value === 'false') data[key] = value === 'true';

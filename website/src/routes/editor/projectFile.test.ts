@@ -401,6 +401,21 @@ test('editing a legacy light level to zero overrides it without losing other add
   });
 });
 
+test('a single server world stays restricted through edits and backups', async () => {
+  for (const name of ['My World', 'skip', '!End']) {
+    const store = draft();
+    const yaml = portalYaml.replace("['all', '!end']", "'" + name + "'");
+    await openProjectFile(new File([yaml], 'gate.yml'), store, createHistory());
+    expect(store.allowedWorlds).toBe(name);
+    store.width = 8;
+    const reopened = draft();
+    await openProjectFile(projectFile(store, null), reopened, createHistory());
+    expect(Settings.toNested(buildProject(reopened, null).data)).toMatchObject({
+      Options: { AllowedWorlds: [name] },
+    });
+  }
+});
+
 test('changing the source world list is undoable and independent of the destination', async () => {
   const store = draft();
   const history = createHistory();

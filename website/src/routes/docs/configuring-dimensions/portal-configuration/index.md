@@ -61,7 +61,9 @@ Dimensions include both edges. Leave at least one block open inside the frame. T
 
 ## Destination and timing
 
-`World.Name` names the destination world and defaults to `world`. An empty `Options.AllowedWorlds` list allows all source worlds. To exclude individual worlds, include `all` and prefix each excluded name with `!`. Quote the exclusions in YAML.
+`World.Name` names the destination world and defaults to `world`. `Options.AllowedWorlds` controls where players can ignite the entrance. Changing the list leaves existing entrances in place. Omit it or use an empty list to allow all source worlds. A single name such as `AllowedWorlds: 'My World'` restricts ignition to that exact world. Names are case-sensitive. Quote names such as `'on'` and `'123'` so YAML reads them as text. Dimensions skips a definition with invalid entries, including blank names, extra whitespace around names or non-text values.
+
+To exclude individual worlds, include `all` and prefix each excluded name with `!`. Quote the exclusions in YAML.
 
 ```yaml
 Options:

@@ -20,6 +20,44 @@ class PortalConfigurationTest {
   @TempDir Path directory;
 
   @Test
+  void singleSourceWorldDoesNotBecomeUnrestrictedAccess() throws Exception {
+    Path file = directory.resolve("worlds.yml");
+    Files.writeString(file, "Options:\n  AllowedWorlds: My World\n");
+    var config = new PortalConfiguration(file);
+    assertEquals(List.of("My World"), config.allowedWorlds());
+    config.loadFromString("Options.AllowedWorlds: '!nether'\n");
+    assertEquals(List.of("!nether"), config.allowedWorlds());
+    config.loadFromString("Options:\n  AllowedWorlds: [all, '!end', 'on']\n");
+    assertEquals(List.of("all", "!end", "on"), config.allowedWorlds());
+    config.loadFromString("Options.AllowedWorlds: []\n");
+    assertEquals(List.of("all"), config.allowedWorlds());
+    config.loadFromString("");
+    assertEquals(List.of("all"), config.allowedWorlds());
+  }
+
+  @Test
+  void malformedRulesCannotSilentlyOpenUpAWorld() throws Exception {
+    Path file = Files.createFile(directory.resolve("bad-worlds.yml"));
+    var config = new PortalConfiguration(file);
+    for (String bad :
+        List.of(
+            "false",
+            "42",
+            "{enabled: false}",
+            "[null]",
+            "[all, false]",
+            "['']",
+            "'!'",
+            "[' end']",
+            "[all, '! end']",
+            "[\"a\\nb\"]")) {
+      config.loadFromString("Options:\n  AllowedWorlds: " + bad + "\n");
+      var failure = assertThrows(IllegalArgumentException.class, config::allowedWorlds, bad);
+      assertTrue(failure.getMessage().contains("Options.AllowedWorlds"), bad);
+    }
+  }
+
+  @Test
   void quotedFalseDoesNotEnableAPortalOrSwitchOnLegacyExitConstruction() throws Exception {
     Path file = directory.resolve("quoted.yml");
     Files.writeString(
