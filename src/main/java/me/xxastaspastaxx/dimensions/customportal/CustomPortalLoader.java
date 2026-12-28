@@ -292,38 +292,18 @@ public class CustomPortalLoader {
     return ids;
   }
 
-  /**
-   * Creates BlockData in the correct Z Axis
-   *
-   * @param zAxis
-   * @param blockData
-   * @return
-   */
+  /** Orient an interior block without asking a block state for unsupported properties. */
   public static BlockData getInsideBlockData(boolean zAxis, BlockData blockData) {
-    if (zAxis) {
-      if (blockData instanceof Orientable) {
-        Orientable orientable = (Orientable) blockData;
-        orientable.setAxis(Axis.Z);
-        blockData = orientable;
-      } else if (blockData instanceof Directional) {
-        Directional directional = (Directional) blockData;
-        directional.setFacing(BlockFace.NORTH);
-        blockData = directional;
-      } else if (blockData instanceof MultipleFacing) {
-        MultipleFacing face = (MultipleFacing) blockData;
-        face.setFace(BlockFace.NORTH, true);
-        face.setFace(BlockFace.SOUTH, true);
-        blockData = face;
-      }
-    } else {
-      if (blockData instanceof MultipleFacing) {
-        MultipleFacing face = (MultipleFacing) blockData;
-        face.setFace(BlockFace.EAST, true);
-        face.setFace(BlockFace.WEST, true);
-        blockData = face;
-      }
+    if (zAxis && blockData instanceof Orientable oriented) {
+      if (oriented.getAxes().contains(Axis.Z)) oriented.setAxis(Axis.Z);
+    } else if (zAxis && blockData instanceof Directional directional) {
+      if (directional.getFaces().contains(BlockFace.NORTH)) directional.setFacing(BlockFace.NORTH);
+    } else if (blockData instanceof MultipleFacing facing) {
+      var allowed = facing.getAllowedFaces();
+      var side = zAxis ? BlockFace.NORTH : BlockFace.EAST;
+      if (allowed.contains(side)) facing.setFace(side, true);
+      if (allowed.contains(side.getOppositeFace())) facing.setFace(side.getOppositeFace(), true);
     }
-
     return blockData;
   }
 
