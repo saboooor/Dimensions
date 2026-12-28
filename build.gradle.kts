@@ -201,6 +201,13 @@ val collectDemoAddons = tasks.register<Copy>("collectDemoAddons") {
     duplicatesStrategy = DuplicatesStrategy.FAIL
 }
 
+val pluginBinary = tasks.jar.flatMap { it.archiveFile }
+val bundleEntries = objects.listProperty(String::class.java).apply {
+    add("INSTALL.md")
+    add("LICENSE")
+    add(pluginBinary.map { "server/plugins/${it.asFile.name}" })
+}
+
 val bundleZip = tasks.register<Zip>("bundleZip") {
     group = "build"
     description = "Packages the plugin and optional extensions separately for server installation"
@@ -209,8 +216,8 @@ val bundleZip = tasks.register<Zip>("bundleZip") {
     duplicatesStrategy = DuplicatesStrategy.FAIL
     isReproducibleFileOrder = true
     isPreserveFileTimestamps = false
-    from("bundle/INSTALL.md")
-    from(tasks.jar.flatMap { it.archiveFile }) { into("server/plugins") }
+    from("bundle/INSTALL.md", "LICENSE")
+    from(pluginBinary) { into("server/plugins") }
 }
 
 // A module's build/libs may also contain sources, previous versions or unrelated local JARs.
@@ -223,6 +230,7 @@ subprojects.forEach { addon ->
             "example-addon" -> "examples"
             else -> "optional/Addons"
         }
+        bundleEntries.add(binary.map { "$directory/${it.asFile.name}" })
         bundleZip.configure { from(binary) { into(directory) } }
         collectAddons.configure { from(binary) }
         if (addon.name in demoAddonProjects) {
@@ -230,6 +238,26 @@ subprojects.forEach { addon ->
         }
     }
 }
+
+val verifyBundle by tasks.registering {
+    group = "verification"
+    description = "Checks that the install ZIP contains only the expected binaries and documents"
+    val archive = bundleZip.flatMap { it.archiveFile }
+    val expected = bundleEntries
+    inputs.file(archive)
+    inputs.property("expected", expected)
+    doLast {
+        ZipFile(archive.get().asFile).use { zip ->
+            val files = zip.entries().asSequence().filterNot { it.isDirectory }.map { it.name }.toList()
+            val names = expected.get()
+            check(files.sorted() == names.sorted()) {
+                "Wrong bundle contents. Missing ${names - files}, unexpected ${files - names}"
+            }
+        }
+    }
+}
+
+tasks.check { dependsOn(verifyBundle) }
 
 tasks.assemble {
     dependsOn(collectAddons, collectDemoAddons, bundleZip)

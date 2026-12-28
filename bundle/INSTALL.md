@@ -15,3 +15,5 @@ For cross-server travel, put ProxyAddon in the Dimensions add-on folder on each 
 ## Developers
 
 The `examples/` directory contains a sample extension. It is unnecessary for regular play. See the [add-on API guide](https://dimensions.luminescent.dev/docs/dimensions-api/setting-up/) to build your own.
+
+The [Dimensions repository](https://github.com/saboooor/Dimensions) contains the plugin and add-on projects. This archive includes the repository’s `LICENSE` file.
