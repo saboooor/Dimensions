@@ -88,6 +88,33 @@ class ForceLinkTest {
   }
 
   @Test
+  void cancellationOnlyClearsThisPlayersSelectionWithoutLookingAtABlock() {
+    var other = UUID.randomUUID();
+    addon.selections.put(other, second);
+    PortalLinks.connect(first, second);
+    execute("select");
+    clearInvocations(player);
+    command.execute(player, new String[] {"forceLink", "cancel", "extra"});
+    assertSame(first, addon.selections.get(id));
+    execute("CANCEL");
+    execute("cancel");
+    assertNull(addon.selections.get(id));
+    assertSame(second, addon.selections.get(other));
+    verify(player, never()).getLineOfSight(any(), anyInt());
+    assertSame(second, first.getLinkedPortal());
+    assertSame(first, second.getLinkedPortal());
+  }
+
+  @Test
+  void completionsFilterActionNamesAndRejectExtraArguments() {
+    assertEquals(
+        List.of("cancel"), command.onTabComplete(player, new String[] {"forceLink", "CA"}));
+    assertEquals(
+        List.of("select", "set"), command.onTabComplete(player, new String[] {"forceLink", "se"}));
+    assertTrue(command.onTabComplete(player, new String[] {"forceLink", "set", ""}).isEmpty());
+  }
+
+  @Test
   void disconnectBreakAndDisableDiscardSelections() {
     execute("select");
     var quit = mock(PlayerQuitEvent.class);

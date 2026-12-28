@@ -1,7 +1,7 @@
 package me.xxastaspastaxx.dimensions.addons.forcelink;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.commands.DimensionsCommand;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
@@ -15,6 +15,7 @@ import org.bukkit.entity.Player;
 
 public class LinkPortalsCommand extends DimensionsCommand {
 
+  private static final List<String> ACTIONS = List.of("select", "set", "cancel");
   private final DimensionsForceLink main;
 
   public LinkPortalsCommand(
@@ -36,13 +37,18 @@ public class LinkPortalsCommand extends DimensionsCommand {
       error(sender, "Only players can select a portal.");
       return;
     }
-    if (args.length != 2
-        || (!args[1].equalsIgnoreCase("select") && !args[1].equalsIgnoreCase("set"))) {
-      error(sender, "Look at a portal and use /dim forceLink select or /dim forceLink set.");
+    String action = args.length == 2 ? args[1].toLowerCase(Locale.ROOT) : "";
+    if (!ACTIONS.contains(action)) {
+      error(sender, "Use /dim forceLink " + getArgs() + ".");
       return;
     }
-    boolean select = args[1].equalsIgnoreCase("select");
     var id = player.getUniqueId();
+    if (action.equals("cancel")) {
+      if (main.selections.remove(id) == null) error(sender, "You have no portal selected.");
+      else success(sender, "Portal selection cleared.");
+      return;
+    }
+    boolean select = action.equals("select");
     var selected = main.selections.get(id);
     if (!select && selected == null) {
       error(sender, "Select the first portal with /dim forceLink select.");
@@ -61,9 +67,9 @@ public class LinkPortalsCommand extends DimensionsCommand {
     }
     if (select) {
       main.selections.put(id, target);
-      sender.sendMessage(
-          DimensionsSettings.getPrefix()
-              .append(Component.text("Selected portal!", NamedTextColor.GREEN)));
+      success(
+          sender,
+          "Portal selected. Use /dim forceLink set at the other end or /dim forceLink cancel.");
       return;
     }
     if (selected == target) {
@@ -76,9 +82,12 @@ public class LinkPortalsCommand extends DimensionsCommand {
       error(sender, "A portal is no longer available. Select the first portal again.");
       return;
     }
+    success(sender, "Portals have been linked.");
+  }
+
+  private static void success(CommandSender sender, String text) {
     sender.sendMessage(
-        DimensionsSettings.getPrefix()
-            .append(Component.text("Portals have been linked.", NamedTextColor.GREEN)));
+        DimensionsSettings.getPrefix().append(Component.text(text, NamedTextColor.GREEN)));
   }
 
   private static void error(CommandSender sender, String text) {
@@ -88,13 +97,8 @@ public class LinkPortalsCommand extends DimensionsCommand {
 
   @Override
   public List<String> onTabComplete(CommandSender sender, String[] args) {
-    ArrayList<String> res = new ArrayList<String>();
-
-    if (args.length != 2) return res;
-
-    res.add("select");
-    res.add("set");
-
-    return res;
+    if (args.length != 2) return List.of();
+    String prefix = args[1].toLowerCase(Locale.ROOT);
+    return ACTIONS.stream().filter(action -> action.startsWith(prefix)).toList();
   }
 }
