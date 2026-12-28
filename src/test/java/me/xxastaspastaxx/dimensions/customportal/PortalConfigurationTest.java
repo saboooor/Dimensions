@@ -20,6 +20,38 @@ class PortalConfigurationTest {
   @TempDir Path directory;
 
   @Test
+  void quotedFalseDoesNotEnableAPortalOrSwitchOnLegacyExitConstruction() throws Exception {
+    Path file = directory.resolve("quoted.yml");
+    Files.writeString(
+        file,
+        """
+        Enable: ' false '
+        Options:
+          EnableEntitiesTeleport: 'TRUE'
+          EnableMobsTeleport: false
+          BuildExitPortal: 'False'
+        """);
+    var config = new PortalConfiguration(file);
+    assertFalse(config.flag("Enable", true));
+    assertTrue(config.flag("Options.EnableEntitiesTeleport", false));
+    assertFalse(config.flag("Options.EnableMobsTeleport", true));
+    assertTrue(config.flag("Options.EnableParticles", true));
+    assertTrue(config.migrate());
+    assertEquals(false, config.get("Options.ExitPortal.Enable"));
+  }
+
+  @Test
+  void invalidLegacyFlagsCannotBeRewrittenWithTheOppositeMeaning() throws Exception {
+    Path file = directory.resolve("invalid.yml");
+    Files.writeString(file, "Options:\n  BuildExitPortal: [false]\n");
+    var config = new PortalConfiguration(file);
+    var failure = assertThrows(IllegalArgumentException.class, config::migrate);
+    assertTrue(failure.getMessage().contains("Options.BuildExitPortal"));
+    assertFalse(config.contains("Options.ExitPortal.Enable"));
+    assertEquals(List.of(false), config.get("Options.BuildExitPortal"));
+  }
+
+  @Test
   void fixedOffsetsAreCheckedBeforeNarrowingLargeYamlNumbers() throws Exception {
     var config = new PortalConfiguration(Files.createFile(directory.resolve("sizes.yml")));
     String path = "Options.ExitPortal.FixedWidth";

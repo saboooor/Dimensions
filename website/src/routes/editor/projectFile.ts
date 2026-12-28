@@ -1,3 +1,4 @@
+import { isSection } from '../../util/portalSettings';
 import { maxFrameSize } from './frameSize';
 import { load, YAML11_SCHEMA } from 'js-yaml';
 import {
@@ -70,6 +71,30 @@ function decode(raw: string) {
   return normalize(content.project, invalid);
 }
 
+const portalFlags = new Set([
+  'Enable',
+  'Options.EnableParticles',
+  'Options.EnableEntitiesTeleport',
+  'Options.EnableMobsTeleport',
+  'Options.BuildExitPortal',
+  'Options.ExitPortal.Enable',
+]);
+
+// Normalize the freshly decoded YAML only. Backups keep strict types and add-on
+// messages can literally say "false". Both nested and dotted paths are valid.
+function normalizeServerSettings(data: unknown, prefix = '') {
+  if (!isSection(data)) return;
+  for (const [key, raw] of Object.entries(data)) {
+    const path = prefix + key;
+    if (path === 'Options' || path === 'Options.ExitPortal') {
+      normalizeServerSettings(raw, path + '.');
+    } else if (portalFlags.has(path) && typeof raw === 'string') {
+      const value = raw.trim().toLowerCase();
+      if (value === 'true' || value === 'false') data[key] = value === 'true';
+    }
+  }
+}
+
 function decodePortal(raw: string, name: string) {
   let data: unknown;
   try {
@@ -84,6 +109,7 @@ function decodePortal(raw: string, name: string) {
       'Choose one valid portal YAML document without aliases or merged keys.'
     );
   }
+  normalizeServerSettings(data);
   // CustomPortalLoader strips only .yml. A legacy .yaml suffix is part of the ID.
   const portalID = name.replace(/\.yml$/i, '');
   if (!validPortalName(portalID))

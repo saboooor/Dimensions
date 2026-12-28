@@ -107,7 +107,7 @@ public class CustomPortalLoader {
       boolean migrated = portalConfig.migrate();
       boolean needsUpdate = portalConfig.addMissingComments(DEFAULT_COMMENTS) || migrated;
 
-      boolean enabled = portalConfig.getBoolean("Enable", true);
+      boolean enabled = portalConfig.flag("Enable", true);
       String displayName = portalConfig.getString("DisplayName", "Unnamed");
 
       Material outsideMaterial =
@@ -187,17 +187,17 @@ public class CustomPortalLoader {
       List<String> allowedWorlds = portalConfig.getStringList("Options.AllowedWorlds");
       if (allowedWorlds.size() == 0) allowedWorlds.add("all");
 
-      boolean buildExitPortal = portalConfig.getBoolean("Options.ExitPortal.Enable", true);
+      boolean buildExitPortal = portalConfig.flag("Options.ExitPortal.Enable", true);
       int fixedExitPortalWidth = portalConfig.fixedExitOffset("Options.ExitPortal.FixedWidth");
       int fixedExitPortalHeight = portalConfig.fixedExitOffset("Options.ExitPortal.FixedHeight");
 
       int teleportDelay = portalConfig.getInt("Options.TeleportDelay", 4);
-      boolean enableParticles = portalConfig.getBoolean("Options.EnableParticles", true);
+      boolean enableParticles = portalConfig.flag("Options.EnableParticles", true);
       int lightLevel = portalConfig.getInt("Options.LightLevel", 0);
       boolean enableEntitiesTeleport =
-          portalConfig.getBoolean(
+          portalConfig.flag(
               "Options.EnableEntitiesTeleport", DimensionsSettings.enableEntitiesTeleport);
-      boolean enableMobsTeleport = portalConfig.getBoolean("Options.EnableMobsTeleport", true);
+      boolean enableMobsTeleport = portalConfig.flag("Options.EnableMobsTeleport", true);
 
       var entityTransformation = EntityRules.transformations(portalConfig);
       SpawnDelay spawningDelay =

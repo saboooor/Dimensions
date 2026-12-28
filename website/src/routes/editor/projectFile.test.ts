@@ -442,3 +442,37 @@ test('account drafts cannot remove multiple layers with a single selection', () 
   expect(savedProject(revision, 'draft')).toBe(revision);
   expect(parseProject(revision)?.particleLayers).toEqual(loaded);
 });
+
+test('quoted portal switches match server semantics without rewriting add-on text', async () => {
+  const input = `
+Enable: ' false '
+Portal.Frame.Material: STONE
+Options:
+  EnableParticles: "FALSE"
+  EnableEntitiesTeleport: 'true'
+  EnableMobsTeleport: 'False'
+  BuildExitPortal: 'false'
+Addon:
+  MessageOnUse: "false"
+`;
+  const store = draft();
+  await openProjectFile(
+    new File([input], 'switch.yml'),
+    store,
+    createHistory()
+  );
+  expect(store).toMatchObject({
+    portalEnabled: false,
+    enableParticles: false,
+    entityTravel: { mode: 'allow', mobs: false },
+    exitPortalEnable: false,
+    messageOnUse: 'false',
+  });
+  await openProjectFile(
+    new File([input + "Options.ExitPortal.Enable: 'true'\n"], 'modern.yaml'),
+    store,
+    createHistory()
+  );
+  expect(store.exitPortalEnable).toBe(true);
+  expect(parseProject('{"data":{"Enable":"false"}}')).toBeNull();
+});

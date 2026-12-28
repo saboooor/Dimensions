@@ -58,13 +58,26 @@ public final class PortalConfiguration extends YamlConfiguration {
     }
   }
 
+  /** Bukkit falls back to the default for every string, including an explicit "false". */
+  boolean flag(String path, boolean fallback) {
+    Object raw = get(path);
+    if (raw == null) return fallback;
+    if (raw instanceof Boolean value) return value;
+    if (raw instanceof String text) {
+      String value = text.trim();
+      if (value.equalsIgnoreCase("true")) return true;
+      if (value.equalsIgnoreCase("false")) return false;
+    }
+    throw new IllegalArgumentException(path + " must be true or false");
+  }
+
   /** Use legacy values only when their replacements have not already been configured. */
   boolean migrate() {
     boolean upgrade = !CustomPortalLoader.CONFIG_VERSION.equals(getString("configVersion"));
     boolean oldExit = contains("Options.BuildExitPortal");
     boolean oldLight = contains("Addon.LightAPI.Level");
     if ((upgrade || oldExit) && !contains("Options.ExitPortal.Enable"))
-      set("Options.ExitPortal.Enable", getBoolean("Options.BuildExitPortal", true));
+      set("Options.ExitPortal.Enable", flag("Options.BuildExitPortal", true));
     if (oldExit) set("Options.BuildExitPortal", null);
     if (upgrade) {
       if (!contains("Options.ExitPortal.FixedWidth")) set("Options.ExitPortal.FixedWidth", -1);
