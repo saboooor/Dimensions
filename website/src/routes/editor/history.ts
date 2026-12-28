@@ -28,6 +28,8 @@ export function snapshot(store: EditorState) {
     teleportDelay: store.teleportDelay,
     enableParticles: store.enableParticles,
     exitPortalEnable: store.exitPortalEnable,
+    exitWidth: store.exitWidth,
+    exitHeight: store.exitHeight,
     particleLayers: store.particleLayers,
     particleFreq: store.particleFreq,
     enabledAddons: store.addons.filter((a) => a.enabled).map((a) => a.name),

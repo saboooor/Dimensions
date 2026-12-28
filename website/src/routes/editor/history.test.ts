@@ -15,6 +15,8 @@ function design() {
     teleportDelay: 0,
     enableParticles: true,
     exitPortalEnable: false,
+    exitWidth: null as number | null,
+    exitHeight: 6,
     particleFreq: 20,
     selectedParticleLayerId: 'first' as string | null,
     particleLayers: [
@@ -49,12 +51,16 @@ test('only design edits enter history and nested values round trip', () => {
   store.particleLayers[0].particle.color.g = 99;
   store.addons[0].enabled = true;
   store.portalEnabled = false;
+  store.exitWidth = 8;
+  store.exitHeight = 12;
   store.targetWorld = 'new world';
   const changed = snapshot(store);
   record(history, changed);
   step(history, store, 'undo');
   expect(snapshot(store)).toBe(initial);
   expect(store.portalEnabled).toBe(true);
+  expect(store.exitWidth).toBeNull();
+  expect(store.exitHeight).toBe(6);
   expect(store.activeTab).toBe('particles');
   expect(store.frameSearch).toBe('stone');
   expect(store.showConfigModal).toBe(true);
@@ -62,6 +68,8 @@ test('only design edits enter history and nested values round trip', () => {
   step(history, store, 'redo');
   expect(snapshot(store)).toBe(changed);
   expect(store.portalEnabled).toBe(false);
+  expect(store.exitWidth).toBe(8);
+  expect(store.exitHeight).toBe(12);
   expect(store.particleLayers[0].particle.color.g).toBe(99);
 });
 

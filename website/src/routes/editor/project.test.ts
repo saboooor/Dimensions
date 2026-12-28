@@ -2,7 +2,12 @@ import { expect } from 'vite-plus/test';
 import { eq } from 'drizzle-orm';
 import { users, userPortals } from '../../util/db';
 import { test } from '../../util/testing/database';
-import { buildProject, initialDesign, validPortalName } from './project';
+import {
+  buildProject,
+  exitSettings,
+  initialDesign,
+  validPortalName,
+} from './project';
 import { loadPortal, parseProject, parsePortalId, savePortal } from './storage';
 import { Settings } from './lib/settings';
 
@@ -254,4 +259,77 @@ test('explicit dotted edits win and invalid nested controls fail before renderin
   const design = initialDesign(parseProject(JSON.stringify({ data })), 'gate');
   expect(design.targetWorld).toBe('new');
   expect(design.exitPortalEnable).toBe(false);
+});
+
+test('fixed exit sizes use outer blocks in the editor and corner offsets in YAML', () => {
+  const store = {
+    ...initialDesign(null, 'gate'),
+    addons: [],
+    particleLayers: [],
+    particleFreq: 20,
+  };
+  const output = () => buildProject(store, null).data;
+  expect(output()['Options.ExitPortal.FixedWidth']).toBe(-1);
+  expect(output()['Options.ExitPortal.FixedHeight']).toBe(-1);
+  store.exitWidth = 4;
+  store.exitHeight = 5;
+  expect(Settings.toNested(output())).toMatchObject({
+    Options: { ExitPortal: { Enable: true, FixedWidth: 3, FixedHeight: 4 } },
+  });
+  const saved = parseProject(JSON.stringify(buildProject(store, null)));
+  expect(initialDesign(saved, 'gate')).toMatchObject({
+    exitWidth: 4,
+    exitHeight: 5,
+  });
+  store.exitWidth = null;
+  expect(buildProject(store, saved).data['Options.ExitPortal.FixedWidth']).toBe(
+    -1
+  );
+});
+
+test('incompatible sizes remain editable and report the server limits for each plane', () => {
+  const source = {
+    data: {
+      'Portal.MaximumWidth': 500,
+      'Options.ExitPortal.FixedWidth': 127,
+      'Options.ExitPortal.FixedHeight': 5,
+    },
+    addons: [],
+  };
+  const store = {
+    ...initialDesign(source, 'gate'),
+    addons: [],
+    particleLayers: [],
+    particleFreq: 20,
+    fileBase: '',
+  };
+  const options = () => exitSettings(store, source);
+  expect(options()).toMatchObject({
+    width: { min: 4, max: 128 },
+    height: { min: 5, max: 15 },
+    invalid: false,
+  });
+  store.height = 7;
+  expect(options().height.invalid).toBe(true);
+  expect(
+    buildProject(store, source).data['Options.ExitPortal.FixedHeight']
+  ).toBe(5);
+  store.exitPortalEnable = false;
+  expect(options().invalid).toBe(false);
+  store.exitPortalEnable = true;
+  store.fileBase = JSON.stringify({
+    data: { ...source.data, Addon: { HorizontalPortal: 'true' } },
+  });
+  expect(options()).toMatchObject({ flat: true, invalid: false });
+  store.fileBase = JSON.stringify({
+    data: { ...source.data, 'Addon.HorizontalPortal': 'both' },
+  });
+  expect(options()).toMatchObject({ mixed: true, invalid: true });
+  store.exitHeight = null;
+  store.exitWidth = 129;
+  expect(options().width.invalid).toBe(true);
+  store.exitWidth = 4.5;
+  expect(options().width.invalid).toBe(true);
+  store.exitWidth = 4;
+  expect(options().invalid).toBe(false);
 });

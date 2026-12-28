@@ -16,7 +16,13 @@ description: Set the destination, lighter item, exit behavior and particles
 - **Enable Particles** controls the portal’s built-in particle effect.
 - **Auto-Build Exit Portal** controls whether Dimensions can build an exit frame at the destination.
 
-Use the [portal configuration reference](/docs/configuring-dimensions/portal-configuration/) for additional YAML settings, including world restrictions and fixed exit dimensions.
+### Exit size
+
+Leave **Fixed exit width** and **Fixed exit height** off to match the entrance. Turn on either switch to choose an outer size in blocks, including both frame edges. Horizontal portals use the width for both sides and keep both original side lengths when the width is unfixed.
+
+For a 4 × 5 exit, enter 4 and 5. The editor writes the corner distances `FixedWidth: 3` and `FixedHeight: 4` in YAML. If you change your entrance minimums and see a warning, choose a size in the displayed range or turn off the fixed dimension.
+
+See the [portal configuration reference](/docs/configuring-dimensions/portal-configuration/) for frame limits and world restrictions.
 
 ## Particles
 

@@ -1,3 +1,4 @@
+import { isSection } from '../../util/portalSettings';
 import type { LayerData } from './lib/types';
 import type { PortalProject } from './projectSchema';
 
@@ -7,6 +8,17 @@ export function validPortalName(name: string) {
     !name.startsWith('.') &&
     new TextEncoder().encode(name).length <= 251
   );
+}
+
+// The plugin measures the distance between corner blocks. Show the full
+// block count to match the dimensions on the Design tab.
+function exitLength(offset: unknown) {
+  return typeof offset === 'number' && offset !== -1 ? offset + 1 : null;
+}
+
+function exitOffset(blocks: number | null, previous: unknown) {
+  if (blocks !== null) return blocks - 1;
+  return previous === 'skip' ? 'skip' : -1;
 }
 
 export function initialDesign(project: PortalProject | null, name: string) {
@@ -23,6 +35,8 @@ export function initialDesign(project: PortalProject | null, name: string) {
     teleportDelay: data?.['Options.TeleportDelay'] ?? 4,
     enableParticles: data?.['Options.EnableParticles'] ?? true,
     exitPortalEnable: data?.['Options.ExitPortal.Enable'] ?? true,
+    exitWidth: exitLength(data?.['Options.ExitPortal.FixedWidth']),
+    exitHeight: exitLength(data?.['Options.ExitPortal.FixedHeight']),
   };
 }
 
@@ -42,13 +56,62 @@ function material(value: string, previous: unknown, fallback: string) {
     : value.toUpperCase();
 }
 
+function baseProject(store: EditorDesign, loaded: PortalProject | null) {
+  return store.fileBase
+    ? (JSON.parse(store.fileBase) as PortalProject)
+    : loaded;
+}
+
+function frameMaximum(min: number, original: unknown, fallback: number) {
+  return Math.max(min, Number(original) || Math.max(min + 10, fallback));
+}
+
+function exitSide(value: number | null, minimum: number, maximum: number) {
+  const min = Math.max(3, minimum);
+  const max = Math.min(128, Math.floor(maximum));
+  return {
+    min,
+    max,
+    invalid:
+      value !== null &&
+      (!Number.isInteger(value) || value < min || value > max),
+  };
+}
+
+export function exitSettings(
+  store: EditorDesign,
+  loaded: PortalProject | null
+) {
+  const data = baseProject(store, loaded)?.data;
+  const orientation =
+    data?.['Addon.HorizontalPortal'] ??
+    (isSection(data?.Addon) ? data.Addon.HorizontalPortal : undefined);
+  const flat = orientation === true || orientation === 'true';
+  const width = exitSide(
+    store.exitWidth,
+    store.width,
+    frameMaximum(store.width, data?.['Portal.MaximumWidth'], 14)
+  );
+  const height = exitSide(
+    store.exitHeight,
+    store.height,
+    frameMaximum(store.height, data?.['Portal.MaximumHeight'], 15)
+  );
+  return {
+    width,
+    height,
+    flat,
+    mixed: orientation === 'both',
+    invalid:
+      store.exitPortalEnable && (width.invalid || (!flat && height.invalid)),
+  };
+}
+
 export function buildProject(
   store: EditorDesign,
   loaded: PortalProject | null
 ) {
-  const original = store.fileBase
-    ? (JSON.parse(store.fileBase) as PortalProject)
-    : loaded;
+  const original = baseProject(store, loaded);
   const id = store.portalID || 'testPortal';
   const previous = original?.data;
   const addons = store.addons
@@ -66,8 +129,6 @@ export function buildProject(
       'Portal.Frame.Face': 'all',
       'Portal.ParticlesColor': '255;255;255',
       'Options.AllowedWorlds': [],
-      'Options.ExitPortal.FixedWidth': -1,
-      'Options.ExitPortal.FixedHeight': -1,
       'Entities.Transformation': [],
       'Entities.Spawning.Delay': 0,
       'Entities.Spawning.List': [],
@@ -94,20 +155,28 @@ export function buildProject(
       ),
       'Portal.MinimumWidth': store.width,
       'Portal.MinimumHeight': store.height,
-      'Portal.MaximumWidth': Math.max(
+      'Portal.MaximumWidth': frameMaximum(
         store.width,
-        Number(previous?.['Portal.MaximumWidth']) ||
-          Math.max(store.width + 10, 14)
+        previous?.['Portal.MaximumWidth'],
+        14
       ),
-      'Portal.MaximumHeight': Math.max(
+      'Portal.MaximumHeight': frameMaximum(
         store.height,
-        Number(previous?.['Portal.MaximumHeight']) ||
-          Math.max(store.height + 10, 15)
+        previous?.['Portal.MaximumHeight'],
+        15
       ),
       'World.Name': store.targetWorld || 'world_nether',
       'Options.TeleportDelay': store.teleportDelay,
       'Options.EnableParticles': store.enableParticles,
       'Options.ExitPortal.Enable': store.exitPortalEnable,
+      'Options.ExitPortal.FixedWidth': exitOffset(
+        store.exitWidth,
+        previous?.['Options.ExitPortal.FixedWidth']
+      ),
+      'Options.ExitPortal.FixedHeight': exitOffset(
+        store.exitHeight,
+        previous?.['Options.ExitPortal.FixedHeight']
+      ),
     },
     addons,
     particleLayers: store.particleLayers,

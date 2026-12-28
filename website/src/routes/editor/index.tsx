@@ -56,11 +56,13 @@ import Check from 'lucide-icons-qwik/icons/Check';
 import { createHistory, snapshot, record, step, shortcut } from './history';
 import FileText from 'lucide-icons-qwik/icons/FileText';
 
+import { ExitDimension } from './ExitDimension';
 import { EditorNumber } from './EditorNumber';
 import { ColorPicker, Label, Toggle } from '@luminescent/ui-qwik';
 import { getDB, userPortals } from '~/util/db';
 import {
   buildProject,
+  exitSettings,
   initialDesign,
   portalPreview,
   validPortalName,
@@ -318,6 +320,7 @@ export default component$(() => {
     copyId: 0,
   });
 
+  const exit = useComputed$(() => exitSettings(store, project));
   const validName = useComputed$(() => validPortalName(store.portalID));
 
   const saveDesign = $(async () => {
@@ -374,6 +377,8 @@ export default component$(() => {
     track(() => store.teleportDelay);
     track(() => store.enableParticles);
     track(() => store.exitPortalEnable);
+    track(() => store.exitWidth);
+    track(() => store.exitHeight);
     track(() => store.addons.map((addon) => addon.enabled));
 
     void generateYaml();
@@ -757,6 +762,19 @@ export default component$(() => {
           <p id="portal-name-hint" role="alert" class="text-sm text-amber-300">
             Enter a portal ID up to 251 bytes using letters, numbers, dots,
             underscores or dashes. The first character cannot be a dot.
+          </p>
+        )}
+
+        {exit.value.invalid && (
+          <p role="alert" class="text-sm text-amber-300">
+            The fixed exit size is outside the frame limits.{' '}
+            <button
+              type="button"
+              class="underline"
+              onClick$={() => (store.activeTab = 'settings')}
+            >
+              Check exit settings
+            </button>
           </p>
         )}
 
@@ -1316,16 +1334,48 @@ export default component$(() => {
                       />
                     </div>
                     <div class="flex items-center justify-between gap-2">
-                      <span class="text-xs font-semibold text-gray-300">
+                      <label
+                        for="exitPortalEnable"
+                        class="text-xs font-semibold text-gray-300"
+                      >
                         Auto-Build Exit Portal
-                      </span>
+                      </label>
                       <Toggle
+                        id="exitPortalEnable"
                         checked={store.exitPortalEnable}
                         onChange$={(e, el) => {
                           store.exitPortalEnable = el.checked;
                         }}
                       />
                     </div>
+                    {store.exitPortalEnable && (
+                      <>
+                        <p class="text-xs text-gray-400">
+                          Unfixed sides match the entrance. Count both frame
+                          edges.
+                          {(exit.value.flat || exit.value.mixed) &&
+                            ' Horizontal exits use fixed width for both sides.'}
+                        </p>
+                        <ExitDimension
+                          side="width"
+                          value={store.exitWidth}
+                          range={exit.value.width}
+                          onValue$={(value) => {
+                            store.exitWidth = value;
+                          }}
+                        />
+                        {!exit.value.flat && (
+                          <ExitDimension
+                            side="height"
+                            value={store.exitHeight}
+                            range={exit.value.height}
+                            onValue$={(value) => {
+                              store.exitHeight = value;
+                            }}
+                          />
+                        )}
+                      </>
+                    )}
                   </div>
                 </div>
               )}

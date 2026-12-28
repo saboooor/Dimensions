@@ -204,6 +204,8 @@ test('opening a server YAML replaces the draft once, keeps add-ons and round tri
     teleportDelay: 0,
     enableParticles: false,
     exitPortalEnable: false,
+    exitWidth: 9,
+    exitHeight: null,
     particleLayers: [],
     selectedParticleLayerId: null,
     particleFreq: 20,
