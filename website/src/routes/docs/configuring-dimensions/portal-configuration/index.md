@@ -44,6 +44,8 @@ Set `Enable: false` and run [`/dim reload`](/docs/general-info/commands/#reload-
 
 `DisplayName` is the name shown to players. Changing it keeps the ID. The plugin uses `configVersion` to migrate older settings.
 
+Use `true` or `false` for switches and whole numbers for frame sizes, light levels and teleport delays. The plugin also accepts quoted values such as `"false"` and `"5"` from older files. A malformed switch or a fractional or overflowing integer can prevent the portal from loading. Check the reload report and the console for the file and setting to correct.
+
 ## Frame and materials
 
 | Key | Plugin default | Meaning |
