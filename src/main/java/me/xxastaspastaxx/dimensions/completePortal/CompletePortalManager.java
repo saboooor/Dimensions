@@ -35,6 +35,7 @@ public class CompletePortalManager {
   private final Set<CompletePortal> removing = ConcurrentHashMap.newKeySet();
 
   private final CopyOnWriteArrayList<CompletePortal> completePortals = new CopyOnWriteArrayList<>();
+  private final PortalChunkIndex index = new PortalChunkIndex(completePortals);
 
   /**
    * Constructor of the manager
@@ -63,7 +64,7 @@ public class CompletePortalManager {
    * @param corner true to check if the location is at the corners of the portal
    */
   public CompletePortal getCompletePortal(Location location, boolean outside, boolean corner) {
-    for (CompletePortal complete : completePortals) {
+    for (CompletePortal complete : index.at(location)) {
       if (complete.isInsidePortal(location, outside, corner)) return complete;
     }
     return null;
@@ -80,7 +81,7 @@ public class CompletePortalManager {
       Location location, boolean outside, boolean corner) {
     List<CompletePortal> res = new ArrayList<CompletePortal>();
 
-    for (CompletePortal complete : completePortals) {
+    for (CompletePortal complete : index.at(location)) {
       if (complete.isInsidePortal(location, outside, corner)) res.add(complete);
     }
 
@@ -141,7 +142,7 @@ public class CompletePortalManager {
    * @param z chunk Z
    */
   public ArrayList<CompletePortal> getCompletePortals(World world, int x, int z) {
-    return completePortals.stream()
+    return index.inChunk(world, x, z).stream()
         .filter(complete -> complete.isInChunk(world, x, z))
         .collect(Collectors.toCollection(ArrayList::new));
   }
@@ -299,13 +300,13 @@ public class CompletePortalManager {
       Bukkit.getPluginManager().callEvent(igniteEvent);
       if (igniteEvent.isCancelled()) return null;
       CompletePortal selected = igniteEvent.getCompletePortal();
-      if (!canRegister(selected) || !completePortals.addIfAbsent(selected)) return null;
+      if (!canRegister(selected) || !index.add(selected)) return null;
       portalRevision.incrementAndGet();
       try {
         selected.fill(null);
       } catch (RuntimeException failure) {
         // A failed restore still has a pending save row. Do not also persist a partial portal.
-        if (completePortals.remove(selected)) {
+        if (index.remove(selected)) {
           portalRevision.incrementAndGet();
           try {
             discard(selected);
@@ -357,7 +358,7 @@ public class CompletePortalManager {
       CustomPortalBreakEvent breakEvent =
           new CustomPortalBreakEvent(completePortal, cause, destroyer);
       Bukkit.getPluginManager().callEvent(breakEvent);
-      if (breakEvent.isCancelled() || !completePortals.remove(completePortal)) return false;
+      if (breakEvent.isCancelled() || !index.remove(completePortal)) return false;
       portalRevision.incrementAndGet();
       DimensionsDebbuger.DEBUG.print("DESTROYED BY " + cause + " " + destroyer);
       discard(completePortal);

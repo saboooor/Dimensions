@@ -1,0 +1,138 @@
+package me.xxastaspastaxx.dimensions.completePortal;
+
+import static me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause.PLUGIN;
+import static me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause.LOAD_PORTAL;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import java.util.List;
+import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
+import me.xxastaspastaxx.dimensions.events.CustomPortalIgniteEvent;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.PluginManager;
+import org.bukkit.util.Vector;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+
+class PortalLookupTest {
+  private final World world = mock(World.class);
+  private final World other = mock(World.class);
+  private final CustomPortal type = mock(CustomPortal.class);
+  private final PluginManager events = mock(PluginManager.class);
+  private CompletePortalManager manager;
+  private MockedStatic<Bukkit> bukkit;
+
+  @BeforeEach
+  void setup() {
+    when(type.isEnabled()).thenReturn(true);
+    try (var ignored = mockConstruction(CompletePortalLoader.class)) {
+      manager = new CompletePortalManager(null);
+    }
+    bukkit = mockStatic(Bukkit.class);
+    bukkit.when(Bukkit::getPluginManager).thenReturn(events);
+  }
+
+  @AfterEach
+  void close() {
+    bukkit.close();
+  }
+
+  private CompletePortal portal(World w, int start, int end, int z) {
+    var portal = mock(CompletePortal.class);
+    var geometry = new PortalGeometry(new Vector(start, 60, z), new Vector(end, 65, z));
+    when(portal.getCustomPortal()).thenReturn(type);
+    when(portal.getWorld()).thenReturn(w);
+    when(portal.getPortalGeometry()).thenReturn(geometry);
+    when(portal.isInsidePortal(any(), anyBoolean(), anyBoolean()))
+        .thenAnswer(
+            call -> {
+              Location point = call.getArgument(0);
+              return point.getWorld() == w
+                  && geometry.isInside(point, call.getArgument(1), call.getArgument(2));
+            });
+    when(portal.isInChunk(w, geometry.getCenter().getBlockX() >> 4, z >> 4)).thenReturn(true);
+    return portal;
+  }
+
+  private void register(CompletePortal portal) {
+    assertSame(portal, manager.createNew(portal, null, LOAD_PORTAL, null));
+  }
+
+  @Test
+  void queriesOnlyTestShapesInTheSameWorldAndChunk() {
+    var far = portal(world, 48, 65, 0);
+    var foreign = portal(other, 0, 5, 0);
+    var local = portal(world, 0, 5, 0);
+    register(far);
+    register(foreign);
+    register(local);
+    clearInvocations(far, foreign);
+    assertNull(manager.getCompletePortal(new Location(world, 32, 62, 0), true, true));
+    assertSame(local, manager.getCompletePortal(new Location(world, 1, 62, 0), false, false));
+    assertEquals(
+        List.of(local), manager.getCompletePortals(new Location(world, 1, 62, 0), false, false));
+    assertEquals(List.of(local), manager.getCompletePortals(world, 0, 0));
+    verify(far, never()).isInsidePortal(any(), anyBoolean(), anyBoolean());
+    verify(foreign, never()).isInsidePortal(any(), anyBoolean(), anyBoolean());
+    verify(far, never()).isInChunk(any(), anyInt(), anyInt());
+  }
+
+  @Test
+  void crossingZeroPreservesOrderAndCornerFlagsButChunkDrawUsesTheCenter() {
+    var first = portal(world, -19, 19, -17);
+    var second = portal(world, -18, 20, -17);
+    register(first);
+    register(second);
+    var corner = new Location(world, -18.75, 60, -16.1);
+    assertNull(manager.getCompletePortal(corner, true, false));
+    assertSame(first, manager.getCompletePortal(corner, true, true));
+    for (int x = -17; x <= 18; x++) {
+      var point = new Location(world, x, 62, -17);
+      assertSame(first, manager.getCompletePortal(point, false, false));
+      assertEquals(List.of(first, second), manager.getCompletePortals(point, false, false));
+    }
+    assertTrue(manager.getCompletePortals(world, -2, -2).isEmpty());
+    assertEquals(List.of(first, second), manager.getCompletePortals(world, 0, -2));
+    assertTrue(manager.removePortal(first, PLUGIN, null));
+    assertNull(manager.getCompletePortal(corner, true, true));
+    assertSame(second, manager.getCompletePortal(new Location(world, 17, 62, -17), false, false));
+  }
+
+  @Test
+  void replacementAndFailedFillsLeaveNoGhostEntries() {
+    var original = portal(world, 0, 4, 0);
+    var replacement = portal(world, 100, 104, 0);
+    var fail = portal(world, 200, 204, 0);
+    doAnswer(
+            call -> {
+              CustomPortalIgniteEvent event = call.getArgument(0);
+              if (event.getCompletePortal() == original) event.replaceCompletePortal(replacement);
+              return null;
+            })
+        .when(events)
+        .callEvent(any(CustomPortalIgniteEvent.class));
+    assertSame(replacement, manager.createNew(original, null, LOAD_PORTAL, null));
+    assertNull(manager.getCompletePortal(new Location(world, 1, 62, 0), false, false));
+    assertSame(
+        replacement, manager.getCompletePortal(new Location(world, 101, 62, 0), false, false));
+    doThrow(new IllegalStateException()).when(fail).fill((Player) null);
+    assertThrows(IllegalStateException.class, () -> register(fail));
+    assertNull(manager.getCompletePortal(new Location(world, 201, 62, 0), false, false));
+    assertEquals(List.of(replacement), manager.getCompletePortals());
+  }
+
+  @Test
+  void anOversizedCustomShapeFallsBackWithoutAllocatingEveryChunk() {
+    var huge = portal(world, -20_000_000, 20_000_000, 0);
+    register(huge);
+    assertSame(
+        huge, manager.getCompletePortal(new Location(world, -16_000_000, 62, 0), false, false));
+    assertTrue(manager.removePortal(huge, PLUGIN, null));
+    assertTrue(manager.getCompletePortals().isEmpty());
+  }
+}
