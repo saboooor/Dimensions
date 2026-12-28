@@ -17,6 +17,7 @@ import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.DimensionsUtils;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
+import me.xxastaspastaxx.dimensions.settings.DimensionsSettings;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -76,6 +77,55 @@ class PortalRedrawTest {
     utils.close();
     dimensions.close();
     bukkit.close();
+  }
+
+  @Test
+  void anExplicitOptOutDoesNotScheduleEmptyEntityScans() {
+    boolean original = DimensionsSettings.enableEntitiesTeleport;
+    try {
+      DimensionsSettings.enableEntitiesTeleport = true;
+      when(type.isEnableEntitiesTeleport()).thenReturn(false);
+      portal.fill(null);
+      scheduler.verify(
+          () ->
+              DimensionsScheduler.runAtFixedRate(
+                  isNull(),
+                  any(Location.class),
+                  any(Runnable.class),
+                  eq(1L),
+                  eq(DimensionsSettings.updateEveryTick)),
+          never());
+    } finally {
+      DimensionsSettings.enableEntitiesTeleport = original;
+    }
+  }
+
+  @Test
+  void refillingWithAChangedEntityRuleRetiresThePreviousScan() {
+    var scan = mock(ScheduledTask.class);
+    scheduler
+        .when(
+            () ->
+                DimensionsScheduler.runAtFixedRate(
+                    isNull(),
+                    any(Location.class),
+                    any(Runnable.class),
+                    eq(1L),
+                    eq(DimensionsSettings.updateEveryTick)))
+        .thenReturn(scan);
+    when(type.isEnableEntitiesTeleport()).thenReturn(true);
+    portal.fill(null);
+    when(type.isEnableEntitiesTeleport()).thenReturn(false);
+    portal.fill(null);
+    scheduler.verify(() -> DimensionsScheduler.cancel(scan));
+    scheduler.verify(
+        () ->
+            DimensionsScheduler.runAtFixedRate(
+                isNull(),
+                any(Location.class),
+                any(Runnable.class),
+                eq(1L),
+                eq(DimensionsSettings.updateEveryTick)));
   }
 
   @Test

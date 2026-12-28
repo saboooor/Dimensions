@@ -394,15 +394,16 @@ public class CompletePortal {
                       customPortal.getSpawnDelay());
             }
 
-            if (DimensionsSettings.enableEntitiesTeleport
-                || customPortal.isEnableEntitiesTeleport()) {
-              DimensionsScheduler.cancel(updateTask);
+            // The loader has already applied the server default. A portal can opt out.
+            DimensionsScheduler.cancel(updateTask);
+            updateTask = null;
+            if (customPortal.isEnableEntitiesTeleport()) {
               Location center = getCenter();
               updateTask =
                   DimensionsScheduler.runAtFixedRate(
                       Dimensions.getInstance(),
                       center,
-                      () -> updatePortal(),
+                      this::updatePortal,
                       1,
                       DimensionsSettings.updateEveryTick);
             }
