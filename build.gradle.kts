@@ -187,38 +187,29 @@ tasks.jar {
 
 val collectAddons = tasks.register<Copy>("collectAddons") {
     group = "build"
-    description = "Collects all addon jar files into the bundle/addons directory"
-    
-    subprojects.forEach { subproject ->
-        dependsOn(subproject.tasks.matching { it.name == "jar" })
-    }
-    
-    from(subprojects.map { subproject ->
-        subproject.layout.buildDirectory.dir("libs")
-    })
-    
+    description = "Collects add-on JARs into bundle/addons"
     into(layout.settingsDirectory.dir("bundle/addons"))
-    include("*.jar")
+    duplicatesStrategy = DuplicatesStrategy.FAIL
 }
 
 val demoAddonProjects = setOf("worldguard-flags", "patreoncosmetics", "horizontal-portals", "force-link")
 
 val collectDemoAddons = tasks.register<Copy>("collectDemoAddons") {
     group = "build"
-    description = "Collects demo addon jar files into the bundle-demo/addons directory"
-
-    val demoSubprojects = subprojects.filter { it.name in demoAddonProjects }
-
-    demoSubprojects.forEach { subproject ->
-        dependsOn(subproject.tasks.matching { it.name == "jar" })
-    }
-
-    from(demoSubprojects.map { subproject ->
-        subproject.layout.buildDirectory.dir("libs")
-    })
-
+    description = "Collects demo add-on JARs into bundle-demo/addons"
     into(layout.settingsDirectory.dir("bundle-demo/addons"))
-    include("*.jar")
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+}
+
+// A module's build/libs may also contain sources, previous versions or unrelated local JARs.
+subprojects.forEach { addon ->
+    addon.pluginManager.withPlugin("java") {
+        val binary = addon.tasks.named<Jar>("jar").flatMap { it.archiveFile }
+        collectAddons.configure { from(binary) }
+        if (addon.name in demoAddonProjects) {
+            collectDemoAddons.configure { from(binary) }
+        }
+    }
 }
 
 tasks.assemble {
