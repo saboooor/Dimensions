@@ -69,6 +69,24 @@ test('old saves reopen with the same settings, including false and zero', () => 
   });
 });
 
+test('portals default to enabled and the switch overrides previous server settings', () => {
+  const saved = parseProject(JSON.stringify({ data: { Enable: false } }));
+  expect(initialDesign(null, '').portalEnabled).toBe(true);
+  expect(initialDesign(legacy, 'gate').portalEnabled).toBe(true);
+  const design = {
+    ...initialDesign(saved, 'disabled'),
+    addons: [],
+    particleLayers: [],
+    particleFreq: 20,
+  };
+  expect(design.portalEnabled).toBe(false);
+  expect(Settings.toYaml(buildProject(design, saved).data)).toContain(
+    'Enable: false'
+  );
+  design.portalEnabled = true;
+  expect(buildProject(design, saved).data.Enable).toBe(true);
+});
+
 test('saves are private, and updates keep visibility, likes and an existing thumbnail', async ({
   db,
 }) => {

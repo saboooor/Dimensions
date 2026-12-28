@@ -14,6 +14,7 @@ export function initialDesign(project: PortalProject | null, name: string) {
   const data = project?.data;
   return {
     portalID: name || project?.portalID || 'testPortal',
+    portalEnabled: data?.Enable ?? true,
     frameBlock: data?.['Portal.Frame.Material'] ?? 'OBSIDIAN',
     portalBlock: data?.['Portal.InsideMaterial'] ?? 'NETHER_PORTAL',
     lighterBlock: data?.['Portal.LighterMaterial'] ?? 'FLINT_AND_STEEL',
@@ -55,7 +56,6 @@ export function buildProject(
     portalID: id,
     data: {
       configVersion: '4.0.0',
-      Enable: true,
       'Portal.Frame.Face': 'all',
       'Portal.ParticlesColor': '255;255;255',
       'Options.AllowedWorlds': [],
@@ -65,6 +65,7 @@ export function buildProject(
       'Entities.Spawning.Delay': 0,
       'Entities.Spawning.List': [],
       ...previous,
+      Enable: store.portalEnabled,
       DisplayName:
         previous?.DisplayName && previous.DisplayName !== original?.portalID
           ? previous.DisplayName

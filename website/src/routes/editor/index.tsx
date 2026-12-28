@@ -356,6 +356,7 @@ export default component$(() => {
   useVisibleTask$(({ track }) => {
     track(() => store.fileBase);
     track(() => store.portalID);
+    track(() => store.portalEnabled);
     track(() => store.frameBlock);
     track(() => store.portalBlock);
     track(() => store.lighterBlock);
@@ -1170,6 +1171,21 @@ export default component$(() => {
                     <div class="border-b border-gray-800/60 pb-2 text-[11px] font-bold tracking-wider text-gray-400 uppercase">
                       Portal Settings
                     </div>
+                    <div class="flex items-center justify-between gap-2">
+                      <label
+                        for="portalEnabled"
+                        class="text-xs font-semibold text-gray-300"
+                      >
+                        Enable Portal on Server
+                      </label>
+                      <Toggle
+                        id="portalEnabled"
+                        checked={store.portalEnabled}
+                        onChange$={(_, el) => {
+                          store.portalEnabled = el.checked;
+                        }}
+                      />
+                    </div>
                     <Label for="targetDimension" label="Target Dimension">
                       <input
                         id="targetDimension"
@@ -1328,10 +1344,19 @@ export default component$(() => {
                 class="block h-full w-full flex-1 bg-black"
                 style={{ imageRendering: 'pixelated' }}
               ></canvas>
-              <div class="absolute top-4 left-4 z-10 flex items-center gap-2">
+              <div class="absolute top-4 right-4 left-4 z-10 flex flex-wrap items-center gap-2">
                 <span class="rounded-lg border border-gray-800/80 bg-black/60 px-2.5 py-1 text-[10px] font-bold tracking-wider text-gray-300 uppercase backdrop-blur-sm">
                   {store.width} x {store.height} blocks
                 </span>
+                {!store.portalEnabled && (
+                  <button
+                    type="button"
+                    class="cursor-pointer rounded-lg border border-amber-800/70 bg-black/80 px-2.5 py-1 text-xs font-semibold text-amber-300 hover:underline"
+                    onClick$={() => (store.activeTab = 'settings')}
+                  >
+                    Disabled on server
+                  </button>
+                )}
                 {store.activeTab === 'particles' && (
                   <span class="rounded-lg border border-purple-800/60 bg-purple-950/60 px-2.5 py-1 text-[10px] font-bold tracking-wider text-purple-300 uppercase backdrop-blur-sm">
                     {store.particleLayers.filter((l) => l.enabled).length}{' '}

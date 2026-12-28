@@ -5,6 +5,7 @@ import type { LayerData } from './lib/types';
 function design() {
   return {
     portalID: 'gate',
+    portalEnabled: true,
     frameBlock: 'OBSIDIAN',
     portalBlock: 'WATER',
     lighterBlock: 'STICK',
@@ -47,17 +48,20 @@ test('only design edits enter history and nested values round trip', () => {
   expect(history.past).toEqual([]);
   store.particleLayers[0].particle.color.g = 99;
   store.addons[0].enabled = true;
+  store.portalEnabled = false;
   store.targetWorld = 'new world';
   const changed = snapshot(store);
   record(history, changed);
   step(history, store, 'undo');
   expect(snapshot(store)).toBe(initial);
+  expect(store.portalEnabled).toBe(true);
   expect(store.activeTab).toBe('particles');
   expect(store.frameSearch).toBe('stone');
   expect(store.showConfigModal).toBe(true);
   record(history, snapshot(store));
   step(history, store, 'redo');
   expect(snapshot(store)).toBe(changed);
+  expect(store.portalEnabled).toBe(false);
   expect(store.particleLayers[0].particle.color.g).toBe(99);
 });
 

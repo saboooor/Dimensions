@@ -37,6 +37,7 @@ const projectSchema = z
     portalID: z.string().optional(),
     data: z
       .object({
+        Enable: z.boolean().optional(),
         'Portal.Frame.Material': material.optional(),
         'Portal.InsideMaterial': material.optional(),
         'Portal.LighterMaterial': z.string().optional(),

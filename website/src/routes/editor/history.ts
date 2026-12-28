@@ -17,6 +17,7 @@ export type History = ReturnType<typeof createHistory>;
 export function snapshot(store: EditorState) {
   return JSON.stringify({
     portalID: store.portalID,
+    portalEnabled: store.portalEnabled,
     fileBase: store.fileBase ?? null,
     frameBlock: store.frameBlock,
     portalBlock: store.portalBlock,

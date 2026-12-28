@@ -19,6 +19,7 @@ function populated(): EditorState {
   const design = draft();
   design.portalID = '海_gate';
   design.targetWorld = 'sky_world';
+  design.portalEnabled = false;
   design.enableParticles = false;
   design.teleportDelay = 0;
   design.particleFreq = 7;
@@ -59,6 +60,7 @@ test('local files include advanced settings and layers without account data', as
     data: {
       ...source.data,
       'World.Name': 'sky_world',
+      Enable: false,
       'Options.EnableParticles': false,
       'Options.TeleportDelay': 0,
     },
@@ -66,6 +68,7 @@ test('local files include advanced settings and layers without account data', as
     particleFreq: 7,
     addons: ['Weather', 'Hidden'],
   });
+  expect(store.portalEnabled).toBe(false);
   expect(store.selectedParticleLayerId).toBe('green');
   expect(saved).not.toHaveProperty('id');
   expect(saved).not.toHaveProperty('public');
@@ -116,6 +119,7 @@ test('invalid versions, settings, names, nested unsafe keys and malformed files 
     'null',
     '{}',
     valid.replace('"version":1', '"version":2'),
+    valid.replace('"Enable":false', '"Enable":"false"'),
     valid.replace('"Portal.MinimumWidth":4', '"Portal.MinimumWidth":999'),
     valid.replace('"density":9', '"density":99999999'),
     valid.replace('海_gate', '../bad'),
