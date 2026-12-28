@@ -240,9 +240,11 @@ class CompletePortalTeleporter {
       EntityType transformation = portal.customPortal.getEntityTransformation(en.getType());
       // Cloning reads and removes the original entity on the exit region. Never spawn a
       // replacement when the source has retired or belongs to another Folia region.
-      if (transformation != null && (!Bukkit.isOwnedByCurrentRegion(en) || !en.isValid())) {
+      if (transformation != null
+          && (en instanceof Player || !Bukkit.isOwnedByCurrentRegion(en) || !en.isValid())) {
         attempt.finish(false);
-        DimensionsDebbuger.DEBUG.print("Skipping transformation without an owned, valid source");
+        DimensionsDebbuger.DEBUG.print(
+            "Skipping transformation without an owned, valid non-player source");
         return;
       }
       CompletePortal exit;
@@ -268,20 +270,9 @@ class CompletePortalTeleporter {
         arrival.setY(exit.getPortalGeometry().getInsideMin().getY());
       }
       if (transformation != null) {
-        Location current = en.getLocation();
-        arrival.setYaw(current.getYaw());
-        arrival.setPitch(current.getPitch());
-        Entity replacement = arrival.getWorld().spawnEntity(arrival, transformation);
-        try {
-          DimensionsUtils.cloneEntity(en, replacement);
-        } catch (RuntimeException error) {
-          replacement.remove();
-          throw error;
-        }
-        if (exit != null) exit.pushToHold(replacement);
-        en.remove();
-        attempt.finish(true);
-        playTravelSound(portal, arrival);
+        boolean transformed = transform(attempt, exit, arrival, transformation);
+        attempt.finish(transformed);
+        if (transformed) playTravelSound(portal, arrival);
         return;
       }
 
@@ -297,6 +288,49 @@ class CompletePortalTeleporter {
       attempt.finish(false);
       throw error;
     }
+  }
+
+  private static boolean transform(
+      Attempt attempt, CompletePortal exit, Location arrival, EntityType type) {
+    Entity source = attempt.entity;
+    Location current = source.getLocation();
+    arrival.setYaw(current.getYaw());
+    arrival.setPitch(current.getPitch());
+    Entity replacement = arrival.getWorld().spawnEntity(arrival, type);
+    if (replacement == null) return false;
+
+    boolean committed = false;
+    try {
+      // Both spawning and copying can dispatch events. A listener may veto the spawn,
+      // retire a portal or start a new trip while this attempt is suspended.
+      if (!canTransform(attempt, exit, replacement)) return false;
+      DimensionsUtils.cloneEntity(source, replacement);
+      if (!canTransform(attempt, exit, replacement)) return false;
+      if (exit != null) exit.pushToHold(replacement);
+      source.remove();
+      committed = true;
+      return true;
+    } finally {
+      if (!committed) {
+        if (exit != null) exit.removeFromHold(replacement);
+        DimensionsScheduler.runOnEntity(
+            replacement,
+            Dimensions.getInstance(),
+            () -> {
+              if (replacement.isValid()) replacement.remove();
+            });
+      }
+    }
+  }
+
+  private static boolean canTransform(Attempt attempt, CompletePortal exit, Entity replacement) {
+    return !attempt.portal.brokenPortal
+        && (exit == null || !exit.brokenPortal)
+        && attempt.portal.queue.get(attempt.entity) == attempt.task
+        && Bukkit.isOwnedByCurrentRegion(attempt.entity)
+        && attempt.entity.isValid()
+        && Bukkit.isOwnedByCurrentRegion(replacement)
+        && replacement.isValid();
   }
 
   /** Find standing space in the target block, or on top of it if it is already solid. */

@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.anyFloat;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -373,12 +374,103 @@ class CompletePortalTeleporterTest {
     assertEquals(List.of(false), outcomes);
   }
 
-  @Test
-  void aSuccessfulTransformationAlsoCommitsTheUse() {
+  private Entity transformCow() {
     var replacement = mock(Entity.class);
     when(entity.getType()).thenReturn(EntityType.COW);
     when(type.getEntityTransformation(EntityType.COW)).thenReturn(EntityType.PIG);
     when(world.spawnEntity(any(Location.class), eq(EntityType.PIG))).thenReturn(replacement);
+    when(replacement.isValid()).thenReturn(true);
+    bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(replacement)).thenReturn(true);
+    scheduler
+        .when(() -> DimensionsScheduler.runOnEntity(eq(replacement), any(), any()))
+        .thenCallRealMethod();
+    return replacement;
+  }
+
+  @Test
+  void cancelledReplacementSpawnDoesNotRemoveTheSource() {
+    var replacement = transformCow();
+    when(replacement.isValid()).thenReturn(false);
+    try (var utils = mockStatic(DimensionsUtils.class)) {
+      loading.complete(mock(Chunk.class));
+      utils.verify(() -> DimensionsUtils.cloneEntity(entity, replacement), never());
+    }
+    verify(entity, never()).remove();
+    assertFalse(exit.hasInHold(replacement));
+    assertFalse(origin.hasInHold(entity));
+    assertEquals(List.of(false), outcomes);
+  }
+
+  @Test
+  void leavingDuringTheSpawnDiscardsOnlyTheReplacement() {
+    var replacement = transformCow();
+    when(world.spawnEntity(any(Location.class), eq(EntityType.PIG)))
+        .thenAnswer(
+            call -> {
+              origin.removeFromHold(entity);
+              origin.handleEntity(entity);
+              return replacement;
+            });
+    try (var utils = mockStatic(DimensionsUtils.class)) {
+      loading.complete(mock(Chunk.class));
+      utils.verify(() -> DimensionsUtils.cloneEntity(entity, replacement), never());
+    }
+    verify(replacement).remove();
+    verify(entity, never()).remove();
+    assertTrue(origin.hasInHold(entity));
+    assertEquals(List.of(false), outcomes);
+  }
+
+  @Test
+  void losingTheReplacementDuringCopyPreservesTheSource() {
+    var replacement = transformCow();
+    try (var utils = mockStatic(DimensionsUtils.class)) {
+      utils
+          .when(() -> DimensionsUtils.cloneEntity(entity, replacement))
+          .thenAnswer(
+              call -> {
+                when(replacement.isValid()).thenReturn(false);
+                return null;
+              });
+      loading.complete(mock(Chunk.class));
+    }
+    verify(entity, never()).remove();
+    assertFalse(exit.hasInHold(replacement));
+    assertEquals(List.of(false), outcomes);
+  }
+
+  @Test
+  void failedSourceRemovalRollsBackTheReplacementAndHold() {
+    var replacement = transformCow();
+    doThrow(new IllegalStateException("in use")).when(entity).remove();
+    try (var utils = mockStatic(DimensionsUtils.class)) {
+      loading.complete(mock(Chunk.class));
+      utils.verify(() -> DimensionsUtils.cloneEntity(entity, replacement));
+    }
+    verify(replacement).remove();
+    assertFalse(exit.hasInHold(replacement));
+    assertFalse(origin.hasInHold(entity));
+    assertEquals(List.of(false), outcomes);
+  }
+
+  @Test
+  void failedCopyClearsTheTemporaryEntityAndReportsOneFailure() {
+    var replacement = transformCow();
+    try (var utils = mockStatic(DimensionsUtils.class)) {
+      utils
+          .when(() -> DimensionsUtils.cloneEntity(entity, replacement))
+          .thenThrow(new IllegalStateException("cannot clone"));
+      loading.complete(mock(Chunk.class));
+    }
+    verify(replacement).remove();
+    verify(entity, never()).remove();
+    assertFalse(exit.hasInHold(replacement));
+    assertEquals(List.of(false), outcomes);
+  }
+
+  @Test
+  void aSuccessfulTransformationAlsoCommitsTheUse() {
+    var replacement = transformCow();
     try (var utils = mockStatic(DimensionsUtils.class)) {
       loading.complete(mock(Chunk.class));
       utils.verify(() -> DimensionsUtils.cloneEntity(entity, replacement));
