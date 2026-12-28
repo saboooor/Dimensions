@@ -88,6 +88,20 @@ import { duplicateLayer, instantiateLayer } from './layers';
 import { Utils } from '~/routes/editor/lib/utils';
 import type { LayerData } from '~/routes/editor/lib/types';
 
+type EditorTab = 'design' | 'particles' | 'settings' | 'addons';
+
+function initialTab(value: string | null): EditorTab {
+  return value === 'particles' || value === 'settings' || value === 'addons'
+    ? value
+    : 'design';
+}
+
+function savedEditorUrl(portalId: number, tab: EditorTab) {
+  return (
+    `/editor/?portal=${portalId}` + (tab === 'design' ? '' : '&tab=' + tab)
+  );
+}
+
 /**
  * Loader to fetch details needed by the portal editor.
  */
@@ -106,6 +120,7 @@ export const usePortalEditorLoader = routeLoader$(async (requestEvent) => {
   const project = portalRow ? parseProject(portalRow.data) : null;
   return {
     textureManifest,
+    tab: initialTab(requestEvent.url.searchParams.get('tab')),
     addonsList: registeredAddons,
     isLoggedIn: !!userId,
     isOwner,
@@ -298,7 +313,7 @@ export default component$(() => {
   const store = useStore({
     ...initialDesign(project, loaderSig.value.portalName),
     fileBase: null as string | null,
-    activeTab: 'design' as 'design' | 'particles' | 'settings' | 'addons',
+    activeTab: loaderSig.value.tab,
     frameSearch: '',
     portalSearch: '',
     addons: loaderSig.value.addonsList.map((a) => ({
@@ -346,7 +361,7 @@ export default component$(() => {
         saved.value = { id: result.id, original: result.original };
         return;
       }
-      window.location.assign(`/editor/?portal=${result.id}`);
+      window.location.assign(savedEditorUrl(result.id, store.activeTab));
     } catch (error) {
       saveError.value =
         error instanceof SaveError
@@ -802,7 +817,7 @@ export default component$(() => {
         {saved.value && (
           <p role="status" class="text-sm text-amber-300">
             <a
-              href={`/editor/?portal=${saved.value.id}`}
+              href={savedEditorUrl(saved.value.id, store.activeTab)}
               target="_blank"
               rel="noreferrer"
               class="underline"
@@ -826,9 +841,14 @@ export default component$(() => {
           {/* LEFT PANEL */}
           <aside class="flex h-[600px] flex-col overflow-hidden p-0 lg:col-span-4 lg:h-[700px]">
             <div class="p-3">
-              <ButtonContainer class="[&>button]:lum-btn-p-1! [&>button]:justify-center">
+              <ButtonContainer
+                role="group"
+                aria-label="Editor section"
+                class="[&>button]:lum-btn-p-1! [&>button]:justify-center"
+              >
                 <button
                   class={{ 'lum-grad-bg-blue!': store.activeTab === 'design' }}
+                  aria-pressed={store.activeTab === 'design'}
                   onClick$={() => (store.activeTab = 'design')}
                 >
                   <Palette size={14} />
@@ -838,6 +858,7 @@ export default component$(() => {
                   class={{
                     'lum-grad-bg-blue!': store.activeTab === 'particles',
                   }}
+                  aria-pressed={store.activeTab === 'particles'}
                   onClick$={() => (store.activeTab = 'particles')}
                 >
                   <Sparkles size={14} />
@@ -847,6 +868,7 @@ export default component$(() => {
                   class={{
                     'lum-grad-bg-blue!': store.activeTab === 'settings',
                   }}
+                  aria-pressed={store.activeTab === 'settings'}
                   onClick$={() => (store.activeTab = 'settings')}
                 >
                   <Sliders size={14} />
@@ -854,6 +876,7 @@ export default component$(() => {
                 </button>
                 <button
                   class={{ 'lum-grad-bg-blue!': store.activeTab === 'addons' }}
+                  aria-pressed={store.activeTab === 'addons'}
                   onClick$={() => (store.activeTab = 'addons')}
                 >
                   <Puzzle size={14} />

@@ -1,13 +1,15 @@
 ---
 title: Extra options
 date_created: 07-26-2022
-last_updated: 12-27-2026
+last_updated: 12-28-2026
 description: Set the destination, lighter item, exit behavior and particles
 ---
 
 # Extra options
 
 ## Settings
+
+Open [Settings in the editor](/editor/?tab=settings) to configure a new portal.
 
 - **Enable Portal on Server** controls whether the plugin activates this portal type. Both example files start disabled. Select **Disabled on server** in the preview to jump to this switch.
 - **Target Dimension** takes the destination world name. Check the spelling against your server’s loaded worlds.
@@ -39,11 +41,11 @@ See the [portal configuration reference](/docs/configuring-dimensions/portal-con
 
 ## Particles
 
-Choose **Particles** and add a preset or a layer. Hide layers you want to omit. Use **Pause preview** and **Step 1 tick** to pick a frame. The [Particles add-on guide](/docs/addons/premium-addons/particles-addon/#particles-editor) covers exporting and installing the linked pack.
+Open [Particles in the editor](/editor/?tab=particles) and add a preset or a layer. Hide layers you want to omit. Use **Pause preview** and **Step 1 tick** to pick a frame. The [Particles add-on guide](/docs/addons/premium-addons/particles-addon/#particles-editor) covers exporting and installing the linked pack.
 
 ## Addons
 
-Use **Portal orientation** to choose **Vertical**, **Horizontal** or **Both**. The last two modes require the [Horizontal Portals add-on](/docs/addons/free-addons/horizontal-portals-addon/). This choice goes into the portal YAML.
+Open [Addons in the editor](/editor/?tab=addons) and use **Portal orientation** to choose **Vertical**, **Horizontal** or **Both**. The last two modes require the [Horizontal Portals add-on](/docs/addons/free-addons/horizontal-portals-addon/). This choice goes into the portal YAML.
 
 The **Addons** tab also saves a checklist with your project. Install the corresponding server add-ons separately. Check each [add-on’s configuration](/docs/addons/what-are-addons/) for the YAML settings it reads. Existing add-on settings are preserved when you open a server portal file.
 

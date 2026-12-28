@@ -54,6 +54,25 @@ await checkPage('/editor/', {
   '#viewport': 1,
 });
 
+await checkPage('/editor/?tab=particles', {
+  '#export-particles': 1,
+  '#particleFreq': 1,
+  '#portalWidth': 0,
+  '[aria-label="Editor section"] button[aria-pressed="true"]': 1,
+});
+await checkPage('/editor/?tab=settings', {
+  '#targetDimension': 1,
+  '#lightLevel': 1,
+  '#portalEnabled': 1,
+});
+await checkPage('/editor/?tab=addons', {
+  '#portal-orientation': 1,
+});
+await checkPage('/editor/?tab=unknown', {
+  '#portalWidth': 1,
+  '#export-particles': 0,
+});
+
 const points = await get('/points/');
 assert.equal(points.status, 302);
 const login = points.headers.get('location');
