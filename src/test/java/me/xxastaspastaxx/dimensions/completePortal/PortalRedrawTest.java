@@ -3,6 +3,7 @@ package me.xxastaspastaxx.dimensions.completePortal;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -75,6 +76,36 @@ class PortalRedrawTest {
     utils.close();
     dimensions.close();
     bukkit.close();
+  }
+
+  @Test
+  void aCustomPackAndAHiddenViewSuppressDefaultParticlesIndependently() {
+    when(type.isEnableParticles()).thenReturn(true);
+    scheduler
+        .when(
+            () ->
+                DimensionsScheduler.runAtFixedRate(
+                    isNull(), any(Location.class), any(Runnable.class), eq(20L), eq(20L)))
+        .thenAnswer(
+            call -> {
+              redraws.add(call.getArgument(2));
+              return mock(ScheduledTask.class);
+            });
+    portal.fill(null);
+    assertEquals(1, redraws.size());
+    portal.setCustomParticlesActive(true);
+    assertEquals(0, portal.getTags().size());
+    redraws.getFirst().run();
+    portal.setTag("hidePortalParticles", true);
+    portal.setCustomParticlesActive(false);
+    redraws.getFirst().run();
+    portal.setCustomParticlesActive(true);
+    portal.setTag("hidePortalParticles", null);
+    redraws.getFirst().run();
+    verify(first, never()).emitParticles(any());
+    portal.setCustomParticlesActive(false);
+    redraws.getFirst().run();
+    verify(first).emitParticles(type.getParticlesColor());
   }
 
   @Test

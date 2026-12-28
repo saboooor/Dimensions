@@ -118,6 +118,14 @@ public class ParticlePack {
     return pack != null ? pack : new ParticlePack(file);
   }
 
+  boolean hasEffects() {
+    return scripts.containsKey("portal") || scripts.containsKey("tile");
+  }
+
+  int frequency() {
+    return Math.max(1, vars.get("frequency").intValue());
+  }
+
   public void runPortal(CompletePortal complete, Location loc) {
     append("portal", complete, loc, true);
   }

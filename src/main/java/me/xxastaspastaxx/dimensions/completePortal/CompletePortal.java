@@ -36,6 +36,7 @@ public class CompletePortal {
   private int chunkZ;
 
   private ScheduledTask particlesTask;
+  private volatile boolean customParticlesActive;
   private ScheduledTask entitiesTask;
   private ScheduledTask updateTask;
   private ScheduledTask ambientSoundTask;
@@ -218,6 +219,11 @@ public class CompletePortal {
    */
   public ArrayList<PortalEntity> getPortalEntities() {
     return spawnedEntities;
+  }
+
+  /** Suspend the default effect only while a custom particle task owns this portal. */
+  public void setCustomParticlesActive(boolean active) {
+    customParticlesActive = active;
   }
 
   // Unlike an ordinary hold, an arrival reservation may legitimately be absent from the
@@ -441,7 +447,9 @@ public class CompletePortal {
                       Dimensions.getInstance(),
                       center,
                       () -> {
-                        if (!isActive() || getTag("hidePortalParticles") != null) return;
+                        if (customParticlesActive
+                            || !isActive()
+                            || getTag("hidePortalParticles") != null) return;
                         for (PortalEntity en : spawnedEntities) {
                           en.emitParticles(customPortal.getParticlesColor());
                         }
