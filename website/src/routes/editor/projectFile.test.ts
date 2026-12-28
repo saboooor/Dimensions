@@ -537,3 +537,51 @@ test('invalid portal integers fail before replacing the draft', async () => {
     expect(snapshot(store)).toEqual(before);
   }
 });
+
+test('large world seeds survive YAML, backup and export without rounding', async () => {
+  for (const seed of [
+    '-9223372036854775808',
+    '9223372036854775807',
+    '9007199254740993',
+  ]) {
+    const yaml = `Portal.Frame.Material: STONE
+Addon:
+  WorldGenerator:
+    Name: DEFAULT
+    Seed: ${seed}
+`;
+    const store = draft();
+    await openProjectFile(
+      new File([yaml], 'world.yml'),
+      store,
+      createHistory()
+    );
+    const copy = draft();
+    await openProjectFile(projectFile(store, null), copy, createHistory());
+    const data = buildProject(copy, null).data;
+    expect(Settings.toNested(data)).toMatchObject({
+      Addon: { WorldGenerator: { Seed: seed } },
+    });
+    expect(Settings.toYaml(data)).toContain(seed);
+  }
+});
+
+test('a bad world seed cannot replace a draft', async () => {
+  for (const bad of [
+    '9223372036854775808',
+    "'-9223372036854775809'",
+    '1.5',
+    'true',
+  ]) {
+    const store = draft();
+    const before = snapshot(store);
+    const file = new File(
+      ['Portal.Frame.Material: STONE\nAddon.WorldGenerator.Seed: ' + bad],
+      'world.yml'
+    );
+    await expect(openProjectFile(file, store, createHistory())).rejects.toThrow(
+      /seed/i
+    );
+    expect(snapshot(store)).toEqual(before);
+  }
+});

@@ -3,6 +3,7 @@ package me.xxastaspastaxx.dimensions.addons.customworlds;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.util.List;
 import java.util.logging.Logger;
 import me.xxastaspastaxx.dimensions.addons.customworlds.generators.WorldGenerator;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
@@ -88,6 +89,51 @@ class CustomWorldsTest {
       assertFalse(empty.generateStructures());
       assertFalse(lobby.generateStructures());
       assertSame(empty.generator(), WorldGenerator.valueOf("void"));
+    }
+  }
+
+  @Test
+  @SuppressWarnings("deprecation")
+  void quotedSeedAndSpawnPlatformSurviveServerYaml() throws Exception {
+    when(portal.isEnabled()).thenReturn(true);
+    when(portal.getWorldName()).thenReturn("test_world");
+    config.loadFromString(
+        """
+        Addon:
+          WorldGenerator:
+            Name: VOID
+            Seed: '-9223372036854775808'
+            SpawnPlatform: 'TRUE'
+        """);
+    try (var bukkit = mockStatic(Bukkit.class)) {
+      bukkit.when(Bukkit::getUnsafe).thenReturn(mock(UnsafeValues.class));
+      bukkit.when(() -> Bukkit.createWorld(any(WorldCreator.class))).thenReturn(mock(World.class));
+      addon.registerPortal(config, portal);
+      var creator = ArgumentCaptor.forClass(WorldCreator.class);
+      bukkit.verify(() -> Bukkit.createWorld(creator.capture()));
+      assertEquals(Long.MIN_VALUE, creator.getValue().seed());
+      assertNotSame(WorldGenerator.VOID, creator.getValue().generator());
+    }
+  }
+
+  @Test
+  @SuppressWarnings("deprecation")
+  void malformedGeneratorParametersCannotCreateADifferentWorld() {
+    when(portal.isEnabled()).thenReturn(true);
+    when(portal.getWorldName()).thenReturn("test_world");
+    config.set("Addon.WorldGenerator.Name", "VOID");
+    try (var bukkit = mockStatic(Bukkit.class)) {
+      bukkit.when(Bukkit::getLogger).thenReturn(mock(Logger.class));
+      bukkit.when(Bukkit::getUnsafe).thenReturn(mock(UnsafeValues.class));
+      for (Object seed :
+          List.of(true, 1.5, "random", "9223372036854775808", "-9223372036854775809")) {
+        config.set("Addon.WorldGenerator.Seed", seed);
+        addon.registerPortal(config, portal);
+      }
+      config.set("Addon.WorldGenerator.Seed", null);
+      config.set("Addon.WorldGenerator.SpawnPlatform", "maybe");
+      addon.registerPortal(config, portal);
+      bukkit.verify(() -> Bukkit.createWorld(any(WorldCreator.class)), never());
     }
   }
 

@@ -1,6 +1,6 @@
 import { isSection } from '../../util/portalSettings';
 import { maxFrameSize } from './frameSize';
-import { load, YAML11_SCHEMA } from 'js-yaml';
+import { intYaml11Tag, load, YAML11_SCHEMA } from 'js-yaml';
 import {
   type EditorState,
   type History,
@@ -97,7 +97,40 @@ const portalSections = new Set([
   'Options.ExitPortal',
   'Addon',
   'Addon.LightAPI',
+  'Addon.WorldGenerator',
 ]);
+
+// Retain the source digits before the YAML loader rounds an integer to a JS
+// number. Only a known 64-bit field may turn this marker into project data.
+class LargeInteger {
+  constructor(readonly source: string) {}
+}
+const portalYaml = YAML11_SCHEMA.withTags({
+  ...intYaml11Tag,
+  resolve(source, explicit, tag) {
+    const value = intYaml11Tag.resolve(source, explicit, tag);
+    return typeof value === 'number' && !Number.isSafeInteger(value)
+      ? new LargeInteger(source)
+      : value;
+  },
+});
+
+function worldSeed(raw: unknown) {
+  if (typeof raw === 'number' && Number.isSafeInteger(raw)) return raw;
+  const text =
+    raw instanceof LargeInteger ? raw.source.replaceAll('_', '') : raw;
+  if (
+    typeof text === 'string' &&
+    /^[+-]?\d{1,19}$/.test(text.trim()) &&
+    (!(raw instanceof LargeInteger) || !/^[+-]?0/.test(text))
+  ) {
+    const seed = BigInt(text);
+    if (BigInt.asIntN(64, seed) === seed) return text;
+  }
+  throw new ProjectFileError(
+    'Use a signed 64-bit decimal integer for Addon.WorldGenerator.Seed.'
+  );
+}
 
 // Normalize the freshly decoded YAML only. Backups keep strict types and add-on
 // messages can literally say "false". Both nested and dotted paths are valid.
@@ -107,6 +140,8 @@ function normalizeServerSettings(data: unknown, prefix = '') {
     const path = prefix + key;
     if (portalSections.has(path)) {
       normalizeServerSettings(raw, path + '.');
+    } else if (path === 'Addon.WorldGenerator.Seed') {
+      data[key] = worldSeed(raw);
     } else if (portalIntegers.has(path)) {
       const value =
         typeof raw === 'string' && /^[+-]?\d+$/.test(raw.trim())
@@ -135,7 +170,7 @@ function decodePortal(raw: string, name: string) {
   let data: unknown;
   try {
     data = load(raw, {
-      schema: YAML11_SCHEMA,
+      schema: portalYaml,
       maxAliases: 0,
       maxTotalMergeKeys: 0,
       maxDepth: 40,

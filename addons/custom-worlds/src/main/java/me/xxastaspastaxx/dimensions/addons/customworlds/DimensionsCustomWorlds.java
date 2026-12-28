@@ -43,11 +43,16 @@ public class DimensionsCustomWorlds extends DimensionsAddon implements Listener 
               .environment(Environment.valueOf(environment.trim().toUpperCase(Locale.ROOT)));
       if (generator == WorldGenerator.VOID) {
         creator.generateStructures(false);
-        if (portalConfig.getBoolean("Addon.WorldGenerator.SpawnPlatform", false))
-          creator.generator(new VoidWorldGenerator(true));
+        String platform =
+            portalConfig.getString("Addon.WorldGenerator.SpawnPlatform", "false").trim();
+        if (platform.equalsIgnoreCase("true")) creator.generator(new VoidWorldGenerator(true));
+        else if (!platform.equalsIgnoreCase("false"))
+          throw new IllegalArgumentException(
+              "Addon.WorldGenerator.SpawnPlatform must be true or false");
       }
-      if (portalConfig.isSet("Addon.WorldGenerator.Seed"))
-        creator.seed(portalConfig.getLong("Addon.WorldGenerator.Seed"));
+      // getLong silently turns quoted seeds into zero and narrows out-of-range values.
+      String seed = portalConfig.getString("Addon.WorldGenerator.Seed");
+      if (seed != null) creator.seed(Long.parseLong(seed.trim()));
       if (Bukkit.createWorld(creator) == null)
         Bukkit.getLogger().warning("[Dimensions] Could not load custom world " + world);
     } catch (RuntimeException error) {
