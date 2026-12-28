@@ -1,6 +1,8 @@
 package me.xxastaspastaxx.dimensions.addons.commandsonuse;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.logging.Level;
 import java.util.regex.Pattern;
 import me.clip.placeholderapi.PlaceholderAPI;
 import me.xxastaspastaxx.dimensions.Dimensions;
@@ -68,11 +70,7 @@ public class DimensionsCommandsOnUse extends DimensionsAddon implements Listener
 
     if (!e.isManagedTeleport() && e.isTeleportDisabled()) complete.pushToHold(e.getEntity());
     Object commandsOBJ = getOption(complete, "commandsOnUse");
-    if (commandsOBJ == null) return;
-
-    CustomPortal portal = complete.getCustomPortal();
-
-    Location loc = complete.getCenter();
+    if (!(commandsOBJ instanceof List<?> commands) || commands.isEmpty()) return;
     Location newLoc = e.getDestinationOverride();
     if (newLoc == null)
       newLoc =
@@ -82,54 +80,60 @@ public class DimensionsCommandsOnUse extends DimensionsAddon implements Listener
 
     Entity entity = e.getEntity();
 
-    @SuppressWarnings("unchecked")
-    List<String> commands = (List<String>) commandsOBJ;
-
-    for (String str : commands) {
-      str =
-          str.replace("%portal%", portal.getDisplayName())
-              .replace("%name%", portal.getPortalId())
-              .replace("%originalWorld%", loc.getWorld().getName())
-              .replace("%originalX%", loc.getX() + "")
-              .replace("%originalY%", loc.getY() + "")
-              .replace("%originalZ%", loc.getZ() + "")
-              .replace("%zAxis%", complete.getPortalGeometry().iszAxis() + "")
-              .replace(
-                  "%entity%",
-                  (entity instanceof Player)
-                      ? entity.getName()
-                      : entity
-                          .getType()
-                          .name()
-                          .toLowerCase()
-                          .replace("_", " ")
-                          .replace("%entityID%", entity.getUniqueId().toString()));
-      if (newLoc != null)
-        str =
-            str.replace("%destinationWorld%", newLoc.getWorld().getName())
-                .replace("%destinationX%", newLoc.getX() + "")
-                .replace("%destinationY%", newLoc.getY() + "")
-                .replace("%destinationZ%", newLoc.getZ() + "");
-
-      if (entity instanceof Player && placeholderEnabled)
-        str = PlaceholderAPI.setPlaceholders((Player) entity, str);
-
-      String[] spl = str.split(";");
-      String sender = spl[0];
-      String precond = spl[1];
-
-      if (!eval(precond)) {
+    for (Object entry : commands) {
+      if (!(entry instanceof String line)) continue;
+      // Delimit fields before expanding placeholders. Command arguments may contain semicolons.
+      String[] fields = line.split(";", 3);
+      if (fields.length != 3 || fields[2].isBlank()) continue;
+      String sender = fields[0].trim();
+      if (!sender.equals("console") && !(sender.equals("player") && entity instanceof Player))
         continue;
-      }
-
-      String cmd = str.substring(sender.length() + precond.length() + 2);
-
-      if (sender.contentEquals("console")) {
-        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd);
-      } else if (sender.contentEquals("player") && entity instanceof Player) {
-        ((Player) entity).performCommand(cmd);
+      try {
+        if (!eval(expand(fields[1], complete, entity, newLoc))) continue;
+        String command = expand(fields[2], complete, entity, newLoc).stripLeading();
+        if (command.isEmpty()) continue;
+        if (sender.equals("console")) Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
+        else ((Player) entity).performCommand(command);
+      } catch (RuntimeException error) {
+        pl.getLogger()
+            .log(
+                Level.WARNING,
+                "Error executing a portal command for " + complete.getCustomPortal().getPortalId(),
+                error);
       }
     }
+  }
+
+  private String expand(
+      String input, CompletePortal complete, Entity entity, Location destination) {
+    if (!input.contains("%")) return input;
+    CustomPortal portal = complete.getCustomPortal();
+    Location loc = complete.getCenter();
+    String value =
+        input
+            .replace("%portal%", portal.getDisplayName())
+            .replace("%name%", portal.getPortalId())
+            .replace("%originalWorld%", loc.getWorld().getName())
+            .replace("%originalX%", Double.toString(loc.getX()))
+            .replace("%originalY%", Double.toString(loc.getY()))
+            .replace("%originalZ%", Double.toString(loc.getZ()))
+            .replace("%zAxis%", Boolean.toString(complete.getPortalGeometry().iszAxis()))
+            .replace(
+                "%entity%",
+                entity instanceof Player
+                    ? entity.getName()
+                    : entity.getType().name().toLowerCase(Locale.ROOT).replace('_', ' '))
+            .replace("%entityID%", entity.getUniqueId().toString());
+    if (destination != null && value.contains("%destination"))
+      value =
+          value
+              .replace("%destinationWorld%", destination.getWorld().getName())
+              .replace("%destinationX%", Double.toString(destination.getX()))
+              .replace("%destinationY%", Double.toString(destination.getY()))
+              .replace("%destinationZ%", Double.toString(destination.getZ()));
+    return entity instanceof Player player && placeholderEnabled
+        ? PlaceholderAPI.setPlaceholders(player, value)
+        : value;
   }
 
   private static final Pattern COMPARISON =

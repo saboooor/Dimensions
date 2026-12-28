@@ -1,24 +1,26 @@
 # Commands On Use Addon
 
-An automation addon for the **Dimensions** plugin that executes configurable **console or player commands** when a portal is ignited or used.
+Run console or player commands when an entity uses a portal. Add the following
+to the portal YAML file.
 
-## Features
-- Runs a list of commands as the **console** or as the **player** when a portal is used.
-- Supports **PlaceholderAPI** placeholders in commands (e.g., `%player_name%`).
-- Can optionally **disable teleportation**, turning the portal into a pure command trigger with no TP.
-- Commands can be configured to run on portal ignition, on player use, or both.
-- Supports per-portal command lists.
-
-## Requirements
-- (Optional) [PlaceholderAPI](https://www.spigotmc.org/resources/placeholderapi.6245/) for placeholder support in commands.
-
-## Configuration
-Add the following to your portal's configuration file:
 ```yaml
 Addon:
-  CommandsOnUse:
-    DisableTp: false           # Set to true to block teleportation
-    Commands:
-      - "console: say %player_name% used the portal!"
-      - "player: warp spawn"
+  DisableTeleport: false
+  Commands:
+    - "console;true;say %entity% used %portal%!"
+    - "player;%originalWorld%==lobby && %zAxis%;warp spawn"
+    - "console;%entity%==Steve;tell Steve Your UUID is %entityID%"
 ```
+
+Each entry has three fields separated by semicolons. Choose `console` or
+`player`, enter a condition or `true`, then write the command without its leading
+slash. The command itself may contain semicolons. Mobs only run console entries.
+A malformed entry is skipped so later commands can still run.
+
+Use `==` and `!=` for names or numbers. The operators `<`, `<=`, `>` and `>=`
+compare numbers. Combine conditions with `&&`, `||` and parentheses.
+[PlaceholderAPI](https://www.spigotmc.org/resources/placeholderapi.6245/) is
+optional and expands player placeholders in both conditions and commands.
+
+Set `Addon.DisableTeleport` to `true` to use the portal as a command trigger
+without the usual Dimensions teleport.
