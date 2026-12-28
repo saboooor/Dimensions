@@ -1,8 +1,8 @@
 ---
-title: Get Started
+title: Commands
 date_created: 07-23-2022
-last_updated: 07-23-2022
-description: Getting started with Dimensions
+last_updated: 12-28-2026
+description: Find commands, check permissions and manage portal types
 ---
 
 # Commands
@@ -36,6 +36,12 @@ Use `/dim addons [filter] [page]` in game or from the console with `dimensions.c
 - `/dim addons 4.0.0` filters by target Dimensions version.
 
 The filter also matches descriptions and priorities. Press Tab to complete an add-on name or a page number. If an expected add-on is missing, check the server log for loading or dependency errors.
+
+## Teleport near an entrance
+
+The PortalTp add-on registers `/dim tpToClosest <portalName> [player]`. Grant `dimensions.command.tpToClosest` only to administrators who should be able to move players.
+
+Use `/dim tpToClosest aether` to find a nearby entrance of that type in your world. From the console, include the exact online player name, for example `/dim tpToClosest aether Alex`. The search uses that player's world and position.
 
 ## Preview portal removal
 

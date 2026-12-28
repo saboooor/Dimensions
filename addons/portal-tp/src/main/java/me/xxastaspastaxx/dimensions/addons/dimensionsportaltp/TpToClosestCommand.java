@@ -26,7 +26,7 @@ public class TpToClosestCommand extends DimensionsCommand {
 
   @Override
   public void execute(CommandSender sender, String[] args) {
-    if (args.length <= 1) {
+    if (args.length < 2 || args.length > 3) {
       sender.sendMessage("§7[§cDimensions§7] §cPlease use /dim TpToClosest <portalName> [player]");
       return;
     }
@@ -38,7 +38,7 @@ public class TpToClosestCommand extends DimensionsCommand {
 
     Player targetPlayer =
         args.length == 3
-            ? Bukkit.getPlayer(args[2])
+            ? Bukkit.getPlayerExact(args[2])
             : (sender instanceof Player ? (Player) sender : null);
     if (targetPlayer == null) {
       sender.sendMessage("§7[§cDimensions§7] §cCould not find player");
