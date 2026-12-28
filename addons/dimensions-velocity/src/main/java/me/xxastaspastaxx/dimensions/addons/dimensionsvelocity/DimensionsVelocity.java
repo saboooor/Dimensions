@@ -11,8 +11,9 @@ import com.velocitypowered.api.proxy.messages.ChannelIdentifier;
 import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashMap;
+import me.xxastaspastaxx.dimensions.addons.routing.PortalRoutes;
 import org.slf4j.Logger;
 
 @Plugin(
@@ -22,7 +23,7 @@ import org.slf4j.Logger;
     authors = {"astaspasta"})
 public class DimensionsVelocity {
 
-  private static String CONFIG_VERSION = "1.0.0";
+  private static final String CONFIG_VERSION = "1.0.0";
 
   public final ProxyServer server;
   public final Logger logger;
@@ -39,53 +40,33 @@ public class DimensionsVelocity {
 
   @Subscribe
   public void onProxyInitialization(ProxyInitializeEvent event) {
-    // "dimensions:addons"
-
-    logger.debug("registering...");
     server.getChannelRegistrar().register(identifier);
 
     try {
       makeConfig();
 
-      Toml configuration = new Toml().read(new File(getDataFolder() + "/config.toml"));
-      if (!configuration.getString("config-version", "0").equals(CONFIG_VERSION)) {
-        logger.error("There is an error while attempting to read the config file");
+      Toml configuration = new Toml().read(dataDirectory.resolve("config.toml").toFile());
+      if (!CONFIG_VERSION.equals(configuration.getString("config-version", CONFIG_VERSION))) {
+        logger.warn("Unrecognized config-version. Keeping the existing portal routes.");
       }
-      String fallbackServer = configuration.getString("fallbackServer");
-      // PORTAL->SERVER
-      // FROM->PORTAL->SERVER
-      HashMap<String, String> map = new HashMap<String, String>();
-      HashMap<String, HashMap<String, String>> map2 =
-          new HashMap<String, HashMap<String, String>>();
-      for (Object str : configuration.getList("Portals")) {
-        String[] spl = ((String) str).split("->");
-        if (spl.length == 2) {
-          map.put(spl[0], spl[1]);
-        } else {
-          if (!map2.containsKey(spl[0])) map2.put(spl[0], new HashMap<String, String>());
-          map2.get(spl[0]).put(spl[1], spl[2]);
-        }
-      }
-
-      server.getEventManager().register(this, new PortalManager(this, fallbackServer, map, map2));
-      // getProxy().getPluginManager().registerListener(this, new PortalManager(this,
-      // fallbackServer, map, map2));
-    } catch (IOException e) {
-      e.printStackTrace();
+      var routes =
+          PortalRoutes.parse(
+              configuration.getString("fallbackServer", "main"),
+              configuration.getList("Portals"),
+              logger::warn);
+      server.getEventManager().register(this, new PortalManager(this, routes));
+    } catch (IOException | RuntimeException e) {
+      logger.error("Could not read DimensionsVelocity config.toml", e);
     }
   }
 
-  /*
-    @Override
-    public void onDisable() {
-  //manager.getFileManager().save();
-    }*/
-
   public void makeConfig() throws IOException {
-    if (!getDataFolder().exists()) getDataFolder().mkdir();
-
-    File configFile = new File(getDataFolder(), "config.toml");
-    configFile.createNewFile();
+    Files.createDirectories(dataDirectory);
+    var config = dataDirectory.resolve("config.toml");
+    if (Files.notExists(config) || Files.size(config) == 0)
+      Files.writeString(
+          config,
+          "config-version = \"" + CONFIG_VERSION + "\"\nfallbackServer = \"main\"\nPortals = []\n");
   }
 
   public File getDataFolder() {

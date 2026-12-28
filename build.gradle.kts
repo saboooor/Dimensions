@@ -134,6 +134,11 @@ allprojects {
 
     configure<com.diffplug.gradle.spotless.SpotlessExtension> {
         java {
+            // Shared proxy sources are compiled by both adapters, but formatted just once.
+            when (project.name) {
+                rootProject.name -> target("src/**/*.java", "addons/proxy-common/src/**/*.java")
+                "dimensions-bungee", "dimensions-velocity" -> target("src/**/*.java")
+            }
             trimTrailingWhitespace()
             endWithNewline()
             targetExclude("**/build/**", "**/target/**", "**/bin/**")

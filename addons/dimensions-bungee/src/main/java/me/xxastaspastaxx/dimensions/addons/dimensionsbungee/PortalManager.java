@@ -4,6 +4,7 @@ import com.google.common.io.ByteArrayDataInput;
 import com.google.common.io.ByteArrayDataOutput;
 import com.google.common.io.ByteStreams;
 import java.util.HashMap;
+import me.xxastaspastaxx.dimensions.addons.routing.PortalRoutes;
 import net.md_5.bungee.api.config.ServerInfo;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.event.PluginMessageEvent;
@@ -12,23 +13,20 @@ import net.md_5.bungee.event.EventHandler;
 
 public class PortalManager implements Listener {
 
-  // portal -> server
-  private HashMap<String, String> portals = new HashMap<String, String>();
-  private HashMap<String, HashMap<String, String>> overridenPortals =
-      new HashMap<String, HashMap<String, String>>();
-  private String fallbackServer;
+  private final PortalRoutes routes;
+  private final DimensionsBungee main;
 
-  private DimensionsBungee main;
+  PortalManager(DimensionsBungee main, PortalRoutes routes) {
+    this.main = main;
+    this.routes = routes;
+  }
 
   public PortalManager(
       DimensionsBungee main,
       String fallbackServer,
       HashMap<String, String> portals,
       HashMap<String, HashMap<String, String>> overridenPortals) {
-    this.main = main;
-    this.fallbackServer = fallbackServer;
-    this.portals = portals;
-    this.overridenPortals = overridenPortals;
+    this(main, new PortalRoutes(fallbackServer, portals, overridenPortals));
   }
 
   @EventHandler
@@ -53,27 +51,10 @@ public class PortalManager implements Listener {
           BungeeLocation.parseBungeeLocation(in.readUTF()); // Parse the location of the portal
       location.setServer(sender.getServer().getInfo().getName());
 
-      String dest = "";
-      if (linked
-          == null) { // If we dont have an overwritten destination we trying to figure out where to
-        // send the player
-
-        if (overridenPortals.containsKey(location.getServer())) {
-          dest = overridenPortals.get(location.getServer()).get(portal);
-        } else {
-          if (location.getServer().equals(portals.get(portal))) {
-            dest = fallbackServer; // If we are in the destination server, we send the player to the
-            // fallback server
-          } else {
-            dest =
-                portals.get(
-                    portal); // If we are not in the destination server, we send the player there
-          }
-        }
-
-      } else {
-        dest = linked.getServer();
-      }
+      String dest =
+          routes.destination(
+              location.getServer(), portal, linked == null ? null : linked.getServer());
+      if (dest == null) return;
 
       // We get connection to the destination server
       ServerInfo destServer = main.getProxy().getServerInfo(dest);
