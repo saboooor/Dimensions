@@ -302,3 +302,14 @@ test('invalid or unrelated YAML cannot replace a draft or change history', async
     ).rejects.toThrow(ProjectFileError);
   }
 });
+
+test('a maximum length server ID fits the backup filename without changing the stored ID', async () => {
+  const store = draft();
+  store.portalID = '海'.repeat(83) + 'ab';
+  const file = projectFile(store, null);
+  expect(new TextEncoder().encode(file.name).length).toBeLessThanOrEqual(255);
+  expect(file.name).toMatch(/\.dimensions\.json$/);
+  const copy = draft();
+  await openProjectFile(file, copy, createHistory());
+  expect(copy.portalID).toBe(store.portalID);
+});

@@ -32,9 +32,17 @@ export function projectFile(store: EditorDesign, source: PortalProject | null) {
   );
   const normalized =
     JSON.stringify({ format, version: 1, project }, null, 2) + '\n';
-  const file = new File([normalized], portalID + '.dimensions.json', {
-    type: 'application/json',
-  });
+  // A valid server ID plus the longer project extension can exceed a file system's limit.
+  const filename = portalID + '.dimensions.json';
+  const file = new File(
+    [normalized],
+    new TextEncoder().encode(filename).length <= 255
+      ? filename
+      : 'portal.dimensions.json',
+    {
+      type: 'application/json',
+    }
+  );
   if (file.size > maxBytes) throw new ProjectFileError(tooLarge);
   return file;
 }
@@ -71,7 +79,7 @@ function decodePortal(raw: string, name: string) {
   }
   // CustomPortalLoader strips only .yml. A legacy .yaml suffix is part of the ID.
   const portalID = name.replace(/\.yml$/i, '');
-  if (name.startsWith('.') || !validPortalName(portalID))
+  if (!validPortalName(portalID))
     throw new ProjectFileError('Rename the file using a valid portal ID.');
   const project = normalize(
     { portalID, data, addons: [], particleLayers: [], particleFreq: 20 },

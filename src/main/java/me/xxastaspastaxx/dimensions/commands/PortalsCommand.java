@@ -438,8 +438,8 @@ final class CachedPortal {
     // A catalog entry is a single portal ID. The loader skips names containing spaces.
     if (name == null
         || name.isBlank()
-        || name.equals(".")
-        || name.equals("..")
+        || name.startsWith(".")
+        || name.getBytes(StandardCharsets.UTF_8).length > 251
         || name.chars()
             .anyMatch(
                 c ->
@@ -449,6 +449,10 @@ final class CachedPortal {
       throw new IOException("Invalid portal name in download");
     }
     if (contents == null || contents.isBlank()) throw new IOException("Empty portal download");
+
+    // The loader retains .yaml in legacy IDs. Do not create a second definition for one.
+    if (name.endsWith(".yaml") && Files.exists(directory.toPath().resolve(name)))
+      throw new FileAlreadyExistsException(name);
 
     Files.writeString(
         directory.toPath().resolve(name + ".yml"),

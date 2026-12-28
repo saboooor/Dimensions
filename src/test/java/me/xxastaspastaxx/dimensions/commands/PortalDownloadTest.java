@@ -29,7 +29,9 @@ class PortalDownloadTest {
 
   @Test
   void invalidNamesAndEmptyContentCreateNoFiles() throws IOException {
-    for (String name : List.of("", ".", "..", "a/b", "a\\b", "a:b", "two words", "a\nb")) {
+    for (String name :
+        List.of(
+            "", ".", "..", ".hidden", "海".repeat(84), "a/b", "a\\b", "a:b", "two words", "a\nb")) {
       assertThrows(
           IOException.class, () -> CachedPortal.saveDownload(portals.toFile(), name, "data"));
     }
@@ -38,6 +40,19 @@ class PortalDownloadTest {
     try (var files = Files.list(portals)) {
       assertEquals(0, files.count());
     }
+  }
+
+  @Test
+  void protectsExistingLegacyYamlIdsAndAllowsInteriorDots() throws IOException {
+    Path legacy = portals.resolve("lobby.yaml");
+    Files.writeString(legacy, "Enable: false");
+    assertThrows(
+        FileAlreadyExistsException.class,
+        () -> CachedPortal.saveDownload(portals.toFile(), "lobby.yaml", "Enable: true"));
+    assertEquals("Enable: false", Files.readString(legacy));
+    assertTrue(Files.notExists(portals.resolve("lobby.yaml.yml")));
+    CachedPortal.saveDownload(portals.toFile(), "new.lobby", "Enable: true");
+    assertTrue(Files.exists(portals.resolve("new.lobby.yml")));
   }
 
   @Test

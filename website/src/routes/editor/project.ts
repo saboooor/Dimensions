@@ -4,8 +4,7 @@ import type { PortalProject } from './projectSchema';
 export function validPortalName(name: string) {
   return (
     /^[\p{L}\p{N}_.-]+$/u.test(name) &&
-    name !== '.' &&
-    name !== '..' &&
+    !name.startsWith('.') &&
     new TextEncoder().encode(name).length <= 251
   );
 }

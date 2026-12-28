@@ -168,6 +168,8 @@ test('validate URL IDs, renderer inputs and portable filenames', () => {
   for (const name of [
     '.',
     '..',
+    '.hidden',
+    '海'.repeat(84),
     'bad/name',
     'two words',
     '🧱',
@@ -175,6 +177,8 @@ test('validate URL IDs, renderer inputs and portable filenames', () => {
   ])
     expect(validPortalName(name)).toBe(false);
   expect(validPortalName('Forêt_3')).toBe(true);
+  expect(validPortalName('gate.3')).toBe(true);
+  expect(validPortalName('海'.repeat(83) + 'ab')).toBe(true);
   for (const data of [
     { 'Portal.MinimumWidth': 50000 },
     { 'Portal.InsideMaterial': {} },

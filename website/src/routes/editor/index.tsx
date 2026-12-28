@@ -2,6 +2,7 @@ import {
   component$,
   noSerialize,
   type NoSerialize,
+  useComputed$,
   useContextProvider,
   useSignal,
   useStore,
@@ -301,15 +302,13 @@ export default component$(() => {
     copyId: 0,
   });
 
+  const validName = useComputed$(() => validPortalName(store.portalID));
+
   const saveDesign = $(async () => {
     if (saving.value || opening.value || unreadable) return;
     saveError.value = '';
     const name = store.portalID;
-    if (!validPortalName(name)) {
-      saveError.value =
-        'Use letters, numbers, dots, underscores or dashes for the portal ID.';
-      return;
-    }
+    if (!validName.value) return;
     saving.value = true;
     try {
       const form = new FormData();
@@ -373,7 +372,8 @@ export default component$(() => {
 
   const downloadYaml = $(async () => {
     await generateYaml();
-    const id = store.portalID || 'testPortal';
+    const id = store.portalID;
+    if (!validPortalName(id)) return;
     downloadFile(
       new File([store.configYaml], id + '.yml', { type: 'text/yaml' })
     );
@@ -596,6 +596,10 @@ export default component$(() => {
             <input
               type="text"
               id="portalID"
+              aria-invalid={!validName.value}
+              aria-describedby={
+                validName.value ? undefined : 'portal-name-hint'
+              }
               class="lum-input w-36"
               value={store.portalID}
               onInput$={(e) => {
@@ -630,7 +634,12 @@ export default component$(() => {
               <button
                 type="button"
                 onClick$={saveDesign}
-                disabled={saving.value || opening.value || unreadable}
+                disabled={
+                  saving.value ||
+                  opening.value ||
+                  unreadable ||
+                  !validName.value
+                }
                 class="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-gray-600 to-gray-500 px-4 text-xs font-bold tracking-wider text-white uppercase shadow-md transition-all hover:from-gray-500 hover:to-gray-400"
               >
                 <CloudUpload size={16} />
@@ -652,6 +661,7 @@ export default component$(() => {
             <button
               class="flex h-9 cursor-pointer items-center gap-1.5 bg-gray-950 px-4 text-xs font-bold tracking-wider text-gray-200 uppercase transition-all hover:border-gray-700 hover:bg-gray-900"
               aria-label="Download portal YAML"
+              disabled={!validName.value}
               onClick$={() => void downloadYaml()}
             >
               <Download size={16} />
@@ -723,6 +733,13 @@ export default component$(() => {
             </a>
           </div>
         </header>
+
+        {!validName.value && (
+          <p id="portal-name-hint" role="alert" class="text-sm text-amber-300">
+            Enter a portal ID up to 251 bytes using letters, numbers, dots,
+            underscores or dashes. The first character cannot be a dot.
+          </p>
+        )}
 
         {(unreadable || saveError.value) && (
           <p role="alert" class="text-sm text-red-400">
@@ -1322,6 +1339,7 @@ export default component$(() => {
                     class="flex h-6 cursor-pointer items-center gap-1 rounded bg-gray-900 px-2 text-[11px] font-semibold text-gray-300 transition-colors hover:bg-gray-800 hover:text-white"
                     title="Download YAML"
                     aria-label="Download portal YAML"
+                    disabled={!validName.value}
                     onClick$={() => void downloadYaml()}
                   >
                     <Download size={12} />
@@ -1560,6 +1578,7 @@ export default component$(() => {
                 <button
                   class="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white shadow-md transition-all hover:bg-emerald-500"
                   aria-label="Download portal YAML"
+                  disabled={!validName.value}
                   onClick$={() => void downloadYaml()}
                 >
                   <Download size={14} />
