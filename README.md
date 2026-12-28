@@ -24,6 +24,8 @@ bun run dev
 For local credentials, copy [website/.env.example](website/.env.example) to
 `website/.env` and fill in the values you need. Keep this file private.
 
+Purchase verification requires both `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET`. Leave them unset to keep linking unavailable during local development. Tests use simulated PayPal responses. For orders, the website checks [completed captures](https://developer.paypal.com/api/orders/v2/definitions/order_status/) before granting Supporter.
+
 For Cloudflare Workers Builds, connect the `dimensions` Worker to
 `saboooor/Dimensions` on `main`. Set the root directory to `website`, the build
 command to `bun run build`, and the deploy command to `bun run deploy`.

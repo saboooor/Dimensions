@@ -6,7 +6,8 @@ import Receipt from 'lucide-icons-qwik/icons/Receipt';
 import AlertCircle from 'lucide-icons-qwik/icons/AlertCircle';
 import CheckCircle2 from 'lucide-icons-qwik/icons/CheckCircle2';
 import { getDB, users } from '~/util/db';
-import { Session } from '@auth/qwik';
+import type { Session } from '@auth/qwik';
+import { verifyPurchase } from './verify';
 
 export const useLinkPaypalLoader = routeLoader$(async (requestEvent) => {
   const session = requestEvent.sharedMap.get('session') as Session | undefined;
@@ -15,19 +16,16 @@ export const useLinkPaypalLoader = routeLoader$(async (requestEvent) => {
     throw requestEvent.redirect(302, '/login?error=auth_required');
   }
 
-  const userRow = await dbQueryUser(requestEvent, userId);
+  const userRow = await getDB()
+    .select({ verifiedPaypal: users.verifiedPaypal })
+    .from(users)
+    .where(eq(users.id, userId))
+    .get();
   return {
     userId,
     verifiedPaypal: userRow?.verifiedPaypal || '',
   };
 });
-
-async function dbQueryUser(requestEvent: any, userId: string) {
-  const db = getDB();
-  return await db.query.users.findFirst({
-    where: eq(users.id, userId),
-  });
-}
 
 export const useLinkPaypalAction = routeAction$(
   async (formData, requestEvent) => {
@@ -55,96 +53,14 @@ export const useLinkPaypalAction = routeAction$(
       };
     }
 
-    const clientId = requestEvent.env.get('PAYPAL_CLIENT_ID') || '';
-    const clientSecret = requestEvent.env.get('PAYPAL_CLIENT_SECRET') || '';
-
-    if (!clientId || !clientSecret) {
-      // If credentials are not configured, allow linking in development/bypass mode
-      // This is helpful for testing if the user has not configured PayPal yet!
-      console.warn(
-        'PayPal credentials not set. Bypassing validation in development.'
-      );
-      await upgradeUserToSupporter(db, userId, transactionId);
-      return {
-        success: true,
-        message:
-          'Successfully verified purchase (Bypassed: Credentials not set).',
-        redirectUrl: '/profile?success=paypal_linked',
-      };
-    }
+    const payment = await verifyPurchase(
+      transactionId,
+      requestEvent.env.get('PAYPAL_CLIENT_ID'),
+      requestEvent.env.get('PAYPAL_CLIENT_SECRET')
+    );
+    if (!payment.verified) return { success: false, message: payment.message };
 
     try {
-      // 2. Get PayPal Access Token
-      const auth = Buffer.from(`${clientId}:${clientSecret}`).toString(
-        'base64'
-      );
-      const tokenRes = await fetch('https://api-m.paypal.com/v1/oauth2/token', {
-        method: 'POST',
-        headers: {
-          Authorization: `Basic ${auth}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: 'grant_type=client_credentials',
-      });
-
-      if (!tokenRes.ok) {
-        throw new Error('Failed to get PayPal access token');
-      }
-
-      const tokenData: { access_token?: string } = await tokenRes.json();
-      const accessToken = tokenData.access_token;
-
-      // 3. Verify transaction / payment details
-      // We try the Sale endpoint first (common for standard purchases)
-      const saleRes = await fetch(
-        `https://api-m.paypal.com/v1/payments/sale/${encodeURIComponent(transactionId)}`,
-        {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-          },
-        }
-      );
-
-      if (!saleRes.ok) {
-        // Try the Order endpoint as fallback
-        const orderRes = await fetch(
-          `https://api-m.paypal.com/v2/checkout/orders/${encodeURIComponent(transactionId)}`,
-          {
-            headers: {
-              Authorization: `Bearer ${accessToken}`,
-            },
-          }
-        );
-
-        if (!orderRes.ok) {
-          return {
-            success: false,
-            message:
-              'Invalid PayPal Transaction ID or Sale ID. Please double check.',
-          };
-        }
-
-        const orderData: { status: string } = await orderRes.json();
-        if (
-          orderData.status !== 'COMPLETED' &&
-          orderData.status !== 'APPROVED'
-        ) {
-          return {
-            success: false,
-            message: `Transaction status is ${orderData.status}. It must be COMPLETED.`,
-          };
-        }
-      } else {
-        const saleData: { state: string } = await saleRes.json();
-        if (saleData.state !== 'completed') {
-          return {
-            success: false,
-            message: `Transaction state is ${saleData.state}. It must be completed.`,
-          };
-        }
-      }
-
-      // 4. Upgrade user's rank in database
       await upgradeUserToSupporter(db, userId, transactionId);
 
       return {
@@ -153,17 +69,17 @@ export const useLinkPaypalAction = routeAction$(
           'Successfully verified your plugin purchase! Thank you for your support.',
         redirectUrl: '/profile?success=paypal_linked',
       };
-    } catch (err) {
-      console.error('PayPal verification failed', err);
+    } catch {
       return {
         success: false,
-        message: 'Failed to connect to PayPal API. Please try again later.',
+        message: 'Could not save this payment. Please try again later.',
       };
     }
   },
   zod$({
     transactionId: z
       .string()
+      .trim()
       .min(10)
       .max(50)
       .regex(/^[a-zA-Z0-9_-]+$/),
