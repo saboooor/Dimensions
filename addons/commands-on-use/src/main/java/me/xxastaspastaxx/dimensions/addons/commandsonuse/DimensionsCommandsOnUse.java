@@ -1,6 +1,7 @@
 package me.xxastaspastaxx.dimensions.addons.commandsonuse;
 
 import java.util.List;
+import java.util.regex.Pattern;
 import me.clip.placeholderapi.PlaceholderAPI;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
@@ -131,75 +132,82 @@ public class DimensionsCommandsOnUse extends DimensionsAddon implements Listener
     }
   }
 
-  /*PARSING COMMANDS*/
+  private static final Pattern COMPARISON =
+      Pattern.compile("([^<>=!]+)(==|!=|<=|>=|<|>)([^<>=!]+)");
+
   public boolean eval(String cond) {
-    if (cond.equals("true")) return true;
-    cond = "(" + cond + ")";
-
-    while (cond.contains("(")) {
-      int start = cond.lastIndexOf("(");
-      int end = cond.indexOf(")", start);
-
-      String newCond = cond.substring(start + 1, end);
-      cond = cond.replace("(" + newCond + ")", getParenthesis(newCond));
+    if (cond == null) return false;
+    try {
+      return evaluate(cond.trim());
+    } catch (IllegalArgumentException malformed) {
+      return false;
     }
-
-    return cond.equals("true");
   }
 
-  // 1==1 && 2=3 || 5=1
-  private String getParenthesis(String cond) {
-    boolean res = false;
-    for (String s : cond.split(" \\|\\| ")) {
-      boolean t = true;
-      for (String s2 : s.split(" && ")) {
-        t = t && equals(s2);
+  // Split only at the current depth, preserving arithmetic parentheses within comparisons.
+  private static boolean evaluate(String expression) {
+    int depth = 0, start = 0, firstClose = -1;
+    boolean any = false, group = true;
+    for (int i = 0; i < expression.length(); i++) {
+      char c = expression.charAt(i);
+      if (c == '(') {
+        if (++depth > 64) throw new IllegalArgumentException();
+      } else if (c == ')') {
+        if (--depth < 0) throw new IllegalArgumentException();
+        if (depth == 0 && firstClose == -1) firstClose = i;
+      } else if (depth == 0 && (expression.startsWith("&&", i) || expression.startsWith("||", i))) {
+        group &= evaluate(expression.substring(start, i).trim());
+        if (c == '|') {
+          any |= group;
+          group = true;
+        }
+        i++;
+        start = i + 1;
       }
-      res = res || t;
     }
-
-    return res + "";
-  }
-
-  private boolean equals(String cond) {
-    if (cond.equals("true")) return true;
-
-    if (cond.contains("==")) {
-      String[] spl = cond.split("==");
-
-      if (calculate(spl[0]) == calculate(spl[1]) && calculate(spl[0]) != Double.MAX_VALUE)
-        return true;
-      if (spl[0].equals(spl[1])) return true;
-    } else if (cond.contains("!=")) {
-      String[] spl = cond.split("!=");
-
-      if (calculate(spl[0]) != calculate(spl[1]) && calculate(spl[0]) != Double.MAX_VALUE)
-        return true;
-      if (!spl[0].equals(spl[1])) return true;
-    } else if (cond.contains("<=")) {
-      String[] spl = cond.split("<=");
-
-      if (calculate(spl[0]) <= calculate(spl[1])) return true;
-    } else if (cond.contains("<")) {
-      String[] spl = cond.split("<");
-
-      if (calculate(spl[0]) < calculate(spl[1])) return true;
-    } else if (cond.contains(">=")) {
-      String[] spl = cond.split(">=");
-
-      if (calculate(spl[0]) >= calculate(spl[1])) return true;
-    } else if (cond.contains(">")) {
-      String[] spl = cond.split(">");
-
-      if (calculate(spl[0]) > calculate(spl[1])) return true;
+    if (depth != 0 || expression.isEmpty()) throw new IllegalArgumentException();
+    if (start != 0) {
+      boolean last = evaluate(expression.substring(start).trim());
+      return any || (group && last);
     }
-    return false;
+    if (expression.startsWith("(") && firstClose == expression.length() - 1)
+      return evaluate(expression.substring(1, firstClose).trim());
+    if (expression.equals("true") || expression.equals("false"))
+      return Boolean.parseBoolean(expression);
+    var comparison = COMPARISON.matcher(expression);
+    if (!comparison.matches()) throw new IllegalArgumentException();
+    String left = comparison.group(1).trim(), right = comparison.group(3).trim();
+    if (left.isEmpty() || right.isEmpty()) throw new IllegalArgumentException();
+    String operator = comparison.group(2);
+    Double a = number(left), b = number(right);
+    if (a == null || b == null) {
+      return switch (operator) {
+        case "==" -> left.equals(right);
+        case "!=" -> !left.equals(right);
+        default -> false;
+      };
+    }
+    if (!Double.isFinite(a) || !Double.isFinite(b)) return false;
+    return switch (operator) {
+      case "==" -> a.doubleValue() == b.doubleValue();
+      case "!=" -> a.doubleValue() != b.doubleValue();
+      case "<" -> a < b;
+      case "<=" -> a <= b;
+      case ">" -> a > b;
+      case ">=" -> a >= b;
+      default -> false;
+    };
   }
 
   public static double calculate(final String str) {
+    Double value = number(str);
+    return value == null ? Double.MAX_VALUE : value;
+  }
+
+  private static Double number(String str) {
     try {
       return new Object() {
-        int pos = -1, ch;
+        int pos = -1, ch, depth;
 
         void nextChar() {
           ch = (++pos < str.length()) ? str.charAt(pos) : -1;
@@ -240,6 +248,13 @@ public class DimensionsCommandsOnUse extends DimensionsAddon implements Listener
         }
 
         double parseFactor() {
+          if (++depth > 128) throw new IllegalArgumentException();
+          double value = factor();
+          depth--;
+          return value;
+        }
+
+        double factor() {
           if (eat('+')) return parseFactor(); // unary plus
           if (eat('-')) return -parseFactor(); // unary minus
 
@@ -247,7 +262,7 @@ public class DimensionsCommandsOnUse extends DimensionsAddon implements Listener
           int startPos = this.pos;
           if (eat('(')) { // parentheses
             x = parseExpression();
-            eat(')');
+            if (!eat(')')) throw new IllegalArgumentException();
           } else if ((ch >= '0' && ch <= '9') || ch == '.' || ch == 'E') { // numbers
             while ((ch >= '0' && ch <= '9') || ch == '.' || ch == 'E') nextChar();
             x = Double.parseDouble(str.substring(startPos, this.pos));
@@ -269,12 +284,10 @@ public class DimensionsCommandsOnUse extends DimensionsAddon implements Listener
           return x;
         }
       }.parse();
-    } catch (Exception e) {
-      return Double.MAX_VALUE;
+    } catch (RuntimeException e) {
+      return null;
     }
   }
-
-  /*PARSING COMMANDS*/
 
   @Override
   public void registerPortal(YamlConfiguration portalConfig, CustomPortal portal) {
