@@ -3,9 +3,16 @@ import {
   integer,
   text,
   primaryKey,
+  index,
+  type AnySQLiteColumn,
 } from 'drizzle-orm/sqlite-core';
 import type { AdapterAccountType } from '@auth/qwik/adapters';
 import { sql } from 'drizzle-orm';
+
+// The same expression must be used in the index and in queries for old, dashed UUIDs.
+export function minecraftUuid(column: AnySQLiteColumn) {
+  return sql<string>`replace(lower(${column}), '-', '')`;
+}
 
 // ─── Auth.js Adapter Tables ──────────────────────────────────────────────────
 
@@ -13,42 +20,48 @@ import { sql } from 'drizzle-orm';
  * Core user table — aligned with Auth.js adapter expectations.
  * Domain-specific fields are appended after the Auth.js standard columns.
  */
-export const users = sqliteTable('user', {
-  // Auth.js standard fields
-  id: text('id')
-    .primaryKey()
-    .$defaultFn(() => crypto.randomUUID()),
-  name: text('name'),
-  username: text('username').unique(),
-  email: text('email').unique(),
-  emailVerified: integer('emailVerified', { mode: 'timestamp_ms' }),
-  image: text('image'),
+export const users = sqliteTable(
+  'user',
+  {
+    // Auth.js standard fields
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    name: text('name'),
+    username: text('username').unique(),
+    email: text('email').unique(),
+    emailVerified: integer('emailVerified', { mode: 'timestamp_ms' }),
+    image: text('image'),
 
-  // Timestamps
-  createdAt: integer('createdAt', { mode: 'timestamp_ms' })
-    .default(sql`CURRENT_TIMESTAMP`)
-    .notNull(),
-  updatedAt: integer('updatedAt', { mode: 'timestamp_ms' })
-    .default(sql`CURRENT_TIMESTAMP`)
-    .notNull(),
+    // Timestamps
+    createdAt: integer('createdAt', { mode: 'timestamp_ms' })
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
+    updatedAt: integer('updatedAt', { mode: 'timestamp_ms' })
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
 
-  // Domain-specific fields
-  rank: text('rank').default('').notNull(),
-  badges: text('badges').default('[]').notNull(), // JSON array of badge IDs
-  points: integer('points').default(0).notNull(),
-  enabledAds: integer('enabledAds').default(1).notNull(), // 0 or 1
-  disabledAds: integer('disabledAds').default(0).notNull(),
-  lastAdClaim: text('lastAdClaim').default('0000-00-00').notNull(),
-  ingameCosmetics: text('ingameCosmetics')
-    .default(
-      '{"postIgnitePortal":"NOTHING","postUsePortal":"NOTHING","postDestroyPortal":"NOTHING","onPortalTick":"NOTHING"}'
-    )
-    .notNull(), // JSON string
-  discordAccount: text('discordAccount').default('').notNull(),
-  minecraftAccount: text('minecraftAccount').default('').notNull(),
-  verifiedPaypal: text('verifiedPaypal').default('').notNull(),
-  profileImage: text('profileImage').default('').notNull(),
-});
+    // Domain-specific fields
+    rank: text('rank').default('').notNull(),
+    badges: text('badges').default('[]').notNull(), // JSON array of badge IDs
+    points: integer('points').default(0).notNull(),
+    enabledAds: integer('enabledAds').default(1).notNull(), // 0 or 1
+    disabledAds: integer('disabledAds').default(0).notNull(),
+    lastAdClaim: text('lastAdClaim').default('0000-00-00').notNull(),
+    ingameCosmetics: text('ingameCosmetics')
+      .default(
+        '{"postIgnitePortal":"NOTHING","postUsePortal":"NOTHING","postDestroyPortal":"NOTHING","onPortalTick":"NOTHING"}'
+      )
+      .notNull(), // JSON string
+    discordAccount: text('discordAccount').default('').notNull(),
+    minecraftAccount: text('minecraftAccount').default('').notNull(),
+    verifiedPaypal: text('verifiedPaypal').default('').notNull(),
+    profileImage: text('profileImage').default('').notNull(),
+  },
+  (user) => [
+    index('user_minecraft_uuid').on(minecraftUuid(user.minecraftAccount)),
+  ]
+);
 
 /**
  * Account table — stores provider tokens (e.g. Discord).

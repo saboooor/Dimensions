@@ -1,5 +1,5 @@
 import { and, eq, isNull } from 'drizzle-orm';
-import { type AppDatabase, cosmetics, users } from './db';
+import { type AppDatabase, cosmetics, minecraftUuid, users } from './db';
 
 const events = {
   postIgnitePortal: 'ignite',
@@ -27,6 +27,25 @@ function strings(raw: string): string[] {
     // A bad row should not hide the rest of the catalog.
   }
   return [];
+}
+
+export async function preferencesForPlayer(db: AppDatabase, rawUuid: string) {
+  const uuid = rawUuid.replaceAll('-', '').toLowerCase();
+  if (!uuid) return readPreferences([]);
+
+  const user = await db
+    .select({
+      rank: users.rank,
+      username: users.username,
+      minecraftAccount: users.minecraftAccount,
+      ingameCosmetics: users.ingameCosmetics,
+    })
+    .from(users)
+    .where(eq(minecraftUuid(users.minecraftAccount), uuid))
+    .get();
+
+  const choices = user ? await choicesFor(db, user) : [];
+  return readPreferences(choices, user?.ingameCosmetics);
 }
 
 export async function choicesFor(

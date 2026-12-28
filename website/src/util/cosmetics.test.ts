@@ -1,8 +1,13 @@
 import { expect } from 'vite-plus/test';
-import { eq } from 'drizzle-orm';
-import { cosmetics, users, type AppDatabase } from './db';
+import { eq, sql } from 'drizzle-orm';
+import { cosmetics, minecraftUuid, users, type AppDatabase } from './db';
 import { test } from './testing/database';
-import { choicesFor, readPreferences, savePreferences } from './cosmetics';
+import {
+  choicesFor,
+  preferencesForPlayer,
+  readPreferences,
+  savePreferences,
+} from './cosmetics';
 
 const viewer = {
   id: 'u',
@@ -82,4 +87,34 @@ test('stored preferences recover per slot when input is malformed or access chan
     onPortalTick: 'NOTHING',
   });
   expect(await savePreferences(db, 'u', readPreferences([]))).toBe(true);
+});
+
+test('the cosmetics lookup uses the same index for dashed and compact UUIDs', async ({
+  db,
+}) => {
+  await catalog(db);
+  const dashed = '01234567-89AB-CDEF-0123-456789ABCDEF';
+  const compact = dashed.replaceAll('-', '').toLowerCase();
+  for (const stored of [dashed, compact]) {
+    await db
+      .update(users)
+      .set({
+        minecraftAccount: stored,
+        ingameCosmetics: JSON.stringify(selected),
+      })
+      .where(eq(users.id, viewer.id));
+    for (const input of [dashed, compact]) {
+      expect(await preferencesForPlayer(db, input)).toEqual(selected);
+    }
+  }
+  expect(await preferencesForPlayer(db, '---')).toEqual(readPreferences([]));
+  expect(await preferencesForPlayer(db, 'unknown')).toEqual(
+    readPreferences([])
+  );
+
+  const plan = await db.all<{ detail: string }>(sql`explain query plan
+    select id from ${users} where ${minecraftUuid(users.minecraftAccount)} = ${compact}`);
+  expect(plan.some((row) => row.detail.includes('user_minecraft_uuid'))).toBe(
+    true
+  );
 });

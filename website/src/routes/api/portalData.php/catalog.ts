@@ -1,5 +1,10 @@
 import { and, eq, or, sql } from 'drizzle-orm';
-import { type AppDatabase, userPortals, users } from '../../../util/db';
+import {
+  type AppDatabase,
+  minecraftUuid,
+  userPortals,
+  users,
+} from '../../../util/db';
 
 export function listDownloads(
   db: AppDatabase,
@@ -8,12 +13,12 @@ export function listDownloads(
 ) {
   // A Minecraft UUID selects a linked account. Only its signed-in owner
   // can include private records in the download catalog.
-  const uuid = rawUuid.replace(/-/g, '').toLowerCase();
+  const uuid = rawUuid.replaceAll('-', '').toLowerCase();
   const own =
     viewerId && uuid
       ? and(
           eq(userPortals.maker, viewerId),
-          eq(sql`replace(lower(${users.minecraftAccount}), '-', '')`, uuid)
+          eq(minecraftUuid(users.minecraftAccount), uuid)
         )
       : undefined;
   return db
