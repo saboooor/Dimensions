@@ -62,7 +62,6 @@ import { Session } from '@auth/qwik';
 import textureManifest from '~/lib/texture-manifest.json';
 import blocksRegistry from '~/lib/blocks.json';
 import registeredAddons from '~/lib/registered-addons.json';
-import { Nav } from '~/components/Nav';
 import { Viewport as ViewportCanvas } from './lib/viewport';
 import {
   ShapeDefaults,
@@ -582,10 +581,14 @@ export default component$(() => {
         class="mx-auto flex w-full max-w-4xl flex-col gap-6 text-gray-100 xl:max-w-5xl 2xl:max-w-6xl"
         id="app"
       >
-        <Nav>
-          <div q:slot="icon">
-            <Grid3x3 size={16} />
-          </div>
+        <header
+          aria-label="Portal editor controls"
+          class="lum-card flex flex-wrap items-center gap-4 p-4 sm:flex-row"
+        >
+          <h1 class="flex items-center gap-2 font-bold">
+            <Grid3x3 size={18} />
+            Portal editor
+          </h1>
 
           <Label for="portalID" label="Portal ID">
             <input
@@ -600,7 +603,7 @@ export default component$(() => {
             />
           </Label>
 
-          <div class="flex flex-wrap items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2 sm:ml-auto">
             <button
               class="flex h-9 w-9 cursor-pointer items-center justify-center bg-gray-950 text-gray-300 transition-all hover:border-gray-700 hover:text-white disabled:pointer-events-none disabled:opacity-20"
               title="Undo (Ctrl/⌘ Z)"
@@ -646,6 +649,7 @@ export default component$(() => {
 
             <button
               class="flex h-9 cursor-pointer items-center gap-1.5 bg-gray-950 px-4 text-xs font-bold tracking-wider text-gray-200 uppercase transition-all hover:border-gray-700 hover:bg-gray-900"
+              aria-label="Download portal YAML"
               onClick$={() => void downloadYaml()}
             >
               <Download size={16} />
@@ -653,6 +657,7 @@ export default component$(() => {
             </button>
             <button
               class="flex h-9 w-9 cursor-pointer items-center justify-center bg-gray-950 text-gray-300 transition-all hover:border-gray-700 hover:text-white"
+              aria-label="Preview YAML"
               title="Preview YAML"
               onClick$={() => {
                 void generateYaml();
@@ -706,15 +711,16 @@ export default component$(() => {
             <div class="mx-1 h-6 w-px bg-gray-800"></div>
             <a
               class="flex h-9 w-9 items-center justify-center bg-gray-950 text-gray-300 transition-all hover:border-gray-700 hover:text-white"
-              href="https://astaspastagam.gitbook.io/docs/addons"
+              href="/docs/addons/what-are-addons/"
               target="_blank"
-              title="Wiki"
+              aria-label="Add-on documentation"
+              title="Add-on documentation"
               rel="noreferrer"
             >
               <BookOpen size={16} />
             </a>
           </div>
-        </Nav>
+        </header>
 
         {(unreadable || saveError.value) && (
           <p role="alert" class="text-sm text-red-400">
@@ -1306,6 +1312,7 @@ export default component$(() => {
                   <button
                     class="flex h-6 cursor-pointer items-center gap-1 rounded bg-gray-900 px-2 text-[11px] font-semibold text-gray-300 transition-colors hover:bg-gray-800 hover:text-white"
                     title="Download YAML"
+                    aria-label="Download portal YAML"
                     onClick$={() => void downloadYaml()}
                   >
                     <Download size={12} />
@@ -1533,6 +1540,7 @@ export default component$(() => {
                 </button>
                 <button
                   class="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white shadow-md transition-all hover:bg-emerald-500"
+                  aria-label="Download portal YAML"
                   onClick$={() => void downloadYaml()}
                 >
                   <Download size={14} />
