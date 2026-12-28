@@ -13,16 +13,27 @@ import {
 } from '../../drizzle/schema';
 import { eq } from 'drizzle-orm';
 
-// This is a temporary secret, in case the env variable is not set
-const tempsecret = Math.random().toString(36).slice(2);
+// A Worker can only obtain random bytes during a request. Retain one
+// fallback per isolate for local runs without a configured AUTH_SECRET.
+let temporarySecret: string | undefined;
+function fallbackSecret() {
+  if (!temporarySecret) {
+    console.warn(
+      'AUTH_SECRET is missing. Use a stable secret for sign-in across Worker instances.'
+    );
+    temporarySecret = btoa(
+      String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))
+    );
+  }
+  return temporarySecret;
+}
 
 export const { onRequest, useSession, useSignIn, useSignOut } = QwikAuth$(
-  (event: any) => {
-    let secret = event?.platform?.env?.AUTH_SECRET || process.env.AUTH_SECRET;
-    if (!secret) {
-      console.error('AUTH_SECRET is not set, using a temporary secret');
-      secret = tempsecret;
-    }
+  (event) => {
+    const secret =
+      event.env.get('AUTH_SECRET') ||
+      process.env.AUTH_SECRET ||
+      fallbackSecret();
     const db = getDB();
 
     return {
