@@ -41,12 +41,14 @@ function group(data: Data, name: string) {
   return { read, update };
 }
 
+type Group = NonNullable<ReturnType<typeof group>>;
+
 function permissionName(node: string) {
   const name = node.trim();
   return name.toLowerCase() === 'none' ? '' : name;
 }
 
-function parsePermission(permission: NonNullable<ReturnType<typeof group>>) {
+function parsePermission(permission: Group) {
   const node = permission.read('Node');
   const message = permission.read('DenyMessage');
   if (
@@ -110,14 +112,66 @@ function editMessage(data: Data, message: string | null) {
   return updated;
 }
 
+function worldTick(value: unknown) {
+  if (value === undefined) return 0;
+  // The add-on accepts quoted whole ticks from older files.
+  const tick =
+    typeof value === 'string' && /^[+-]?\d+$/.test(value.trim())
+      ? Number(value)
+      : value;
+  return typeof tick === 'number' &&
+    Number.isInteger(tick) &&
+    tick >= 0 &&
+    tick <= 24000
+    ? tick
+    : null;
+}
+
+function parseDaylight(section: Group | null) {
+  if (!section) return null;
+  const start = worldTick(section.read('StartAllow'));
+  const stop = worldTick(section.read('StopAllow'));
+  const message = section.read('DenyMessage');
+  if (
+    start === null ||
+    stop === null ||
+    (message !== undefined && typeof message !== 'string')
+  )
+    return null;
+  return {
+    start,
+    stop,
+    denyMessage: message ?? 'You cannot use this portal at this time of day.',
+  };
+}
+
+export type DaylightSettings = ReturnType<typeof parseDaylight>;
+
+function editDaylight(data: Data, current: DaylightSettings) {
+  const section = group(data, 'DayLightSensor');
+  if (!section || !current) return data;
+  const before = parseDaylight(section);
+  if (!before) return data;
+  const changes: Data = {};
+  if (current.start !== before.start || current.stop !== before.stop) {
+    changes.StartAllow = current.start;
+    changes.StopAllow = current.stop;
+  }
+  if (current.denyMessage !== before.denyMessage)
+    changes.DenyMessage = current.denyMessage;
+  return section.update(changes);
+}
+
 export function addonFields(data: Data = {}) {
   return {
     permission: permissionSettings(data),
+    daylight: parseDaylight(group(data, 'DayLightSensor')),
     messageOnUse: messageOnUse(data),
   };
 }
 
 export function editAddons(data: Data, store: ReturnType<typeof addonFields>) {
   const withPermission = editPermission(data, store.permission);
-  return editMessage(withPermission, store.messageOnUse);
+  const withTime = editDaylight(withPermission, store.daylight);
+  return editMessage(withTime, store.messageOnUse);
 }

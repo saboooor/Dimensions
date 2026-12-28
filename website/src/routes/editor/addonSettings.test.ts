@@ -160,3 +160,58 @@ test('clear an existing message without overwriting unsupported settings or losi
     expect(existing.yaml()).toMatchObject({ Addon: { MessageOnUse: value } });
   }
 });
+
+test('a daylight rule can wrap tick zero, coexist with permission edits and be undone', () => {
+  const { store, yaml, build } = draft();
+  const history = createHistory();
+  record(history, snapshot(store));
+  const rule = store.daylight!;
+  rule.start = 20000;
+  rule.stop = 6000;
+  rule.denyMessage = '&cWait until night.';
+  store.permission!.node = 'dim.night';
+  expect(yaml()).toMatchObject({
+    Addon: {
+      DayLightSensor: {
+        StartAllow: 20000,
+        StopAllow: 6000,
+        DenyMessage: '&cWait until night.',
+      },
+      Permission: { Node: 'dim.night' },
+    },
+  });
+  const saved = parseProject(savedProject(JSON.stringify(build()), 'gate')!);
+  expect(initialDesign(saved, 'gate').daylight).toEqual(rule);
+  step(history, store, 'undo');
+  expect(yaml()).not.toHaveProperty('Addon');
+  step(history, store, 'redo');
+  expect(store.daylight).toEqual(rule);
+});
+
+test('legacy time strings stay intact until edited and resetting writes equal ticks', () => {
+  const data = {
+    'Addon.DayLightSensor.StartAllow': ' 12000 ',
+    'Addon.DayLightSensor.StopAllow': '24000',
+    Addon: { DayLightSensor: { Extra: 5 } },
+  };
+  const { store, yaml, build } = draft(data);
+  expect(store.daylight).toMatchObject({ start: 12000, stop: 24000 });
+  expect(build().data).toMatchObject(data);
+  store.daylight!.start = 0;
+  store.daylight!.stop = 0;
+  expect(yaml()).toMatchObject({
+    Addon: { DayLightSensor: { StartAllow: 0, StopAllow: 0, Extra: 5 } },
+  });
+});
+
+test('unsupported time values never get silently interpreted as always open', () => {
+  for (const value of [-1, 1.5, '07:00', '', false, 24001, {}]) {
+    const { store, build } = draft({
+      Addon: { DayLightSensor: { StartAllow: value } },
+    });
+    expect(store.daylight).toBeNull();
+    expect(build().data).toMatchObject({
+      Addon: { DayLightSensor: { StartAllow: value } },
+    });
+  }
+});

@@ -33,6 +33,7 @@ export function snapshot(store: EditorState): Snapshot {
       portalEnabled: store.portalEnabled,
       orientation: store.orientation,
       permission: store.permission,
+      daylight: store.daylight,
       messageOnUse: store.messageOnUse,
       lightLevel: store.lightLevel,
       frameBlock: store.frameBlock,

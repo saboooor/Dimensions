@@ -74,6 +74,7 @@ import {
 import { loadPortal, parsePortalId, parseProject, savePortal } from './storage';
 import { Settings } from './lib/settings';
 import { Session } from '@auth/qwik';
+import { DaylightPanel } from './DaylightPanel';
 import { PortalPermission } from './PermissionSettings';
 import { BlockPicker } from './BlockPicker';
 import { blockFilter } from './blockPage';
@@ -403,6 +404,9 @@ export default component$(() => {
     track(() => store.permission?.node);
     track(() => store.permission?.denyMessage);
     track(() => store.messageOnUse);
+    track(() => store.daylight?.start);
+    track(() => store.daylight?.stop);
+    track(() => store.daylight?.denyMessage);
     track(() => store.lightLevel);
     track(() => store.frameBlock);
     track(() => store.portalBlock);
@@ -1567,6 +1571,7 @@ export default component$(() => {
                     )}
                   </div>
                   <PortalPermission rule={store.permission} />
+                  <DaylightPanel rule={store.daylight} />
                   <div class="lum-card flex flex-col gap-2 p-4">
                     {store.messageOnUse === null ? (
                       <p class="text-xs text-amber-300">
