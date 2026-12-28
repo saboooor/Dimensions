@@ -125,13 +125,15 @@ public class CustomPortalLoader {
       return res;
     }
 
-    for (File f : files) {
-      String name = f.getName();
-      if (!f.isFile() || name.contains(" ") || name.startsWith(".")) continue;
-      if (!name.endsWith(".yml") && !name.endsWith(".yaml")) continue;
-      // Preserve existing IDs, including the extension for legacy .yaml files.
-      String portalID = name.endsWith(".yml") ? name.substring(0, name.length() - 4) : name;
-      CustomPortal portal = loadPortal(f, portalID);
+    var definitions =
+        PortalConfiguration.selectFiles(
+            files,
+            (file, reason) ->
+                Dimensions.getInstance()
+                    .getLogger()
+                    .warning("Skipping " + file + " (" + reason + ")"));
+    for (var entry : definitions.entrySet()) {
+      CustomPortal portal = loadPortal(entry.getValue(), entry.getKey());
       if (portal != null) res.add(portal);
     }
     return res;

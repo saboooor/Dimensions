@@ -1,12 +1,15 @@
 package me.xxastaspastaxx.dimensions.customportal;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFileAttributeView;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -18,6 +21,27 @@ public final class PortalConfiguration extends YamlConfiguration {
   PortalConfiguration(Path file) throws IOException, InvalidConfigurationException {
     source = file.toRealPath();
     load(source.toFile());
+  }
+
+  /** Resolve ID conflicts before loading either definition or registering its add-ons. */
+  static Map<String, File> selectFiles(File[] files, BiConsumer<File, String> skipped) {
+    Map<String, File> definitions = new LinkedHashMap<>();
+    for (File file : files) {
+      String name = file.getName();
+      boolean legacy = name.endsWith(".yaml");
+      if (!file.isFile() || name.startsWith(".") || (!legacy && !name.endsWith(".yml"))) continue;
+      if (name.contains(" ")) {
+        skipped.accept(file, "portal IDs cannot contain spaces");
+        continue;
+      }
+      // gate.yaml has always used its full name as the ID. Keep the original
+      // definition if a server export also created gate.yaml.yml.
+      String id = legacy ? name : name.substring(0, name.length() - 4);
+      File duplicate = legacy ? definitions.put(id, file) : definitions.putIfAbsent(id, file);
+      if (duplicate != null)
+        skipped.accept(legacy ? duplicate : file, "duplicate portal ID " + id + ", keeping " + id);
+    }
+    return definitions;
   }
 
   /** Edit the latest file, preserving other commands' changes and edits made since reload. */

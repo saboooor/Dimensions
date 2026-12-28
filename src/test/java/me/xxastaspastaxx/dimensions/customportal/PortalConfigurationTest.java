@@ -2,9 +2,11 @@ package me.xxastaspastaxx.dimensions.customportal;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
@@ -16,6 +18,35 @@ import org.junit.jupiter.api.io.TempDir;
 
 class PortalConfigurationTest {
   @TempDir Path directory;
+
+  @Test
+  void resolvesLegacyIdsBeforeRegistrationInEitherDirectoryOrder() throws Exception {
+    var original = Files.createFile(directory.resolve("gate.yaml")).toFile();
+    var duplicate = Files.createFile(directory.resolve("gate.yaml.yml")).toFile();
+    var other = Files.createFile(directory.resolve("gate.yml")).toFile();
+    for (File[] files :
+        List.of(new File[] {duplicate, other, original}, new File[] {original, other, duplicate})) {
+      var skipped = new ArrayList<File>();
+      var definitions = PortalConfiguration.selectFiles(files, (file, reason) -> skipped.add(file));
+      assertEquals(Map.of("gate.yaml", original, "gate", other), definitions);
+      assertEquals(List.of(duplicate), skipped);
+    }
+  }
+
+  @Test
+  void reportsSpacesButIgnoresWorkFilesAndSubdirectories() throws Exception {
+    var spaced = Files.createFile(directory.resolve("bad name.yml")).toFile();
+    Files.createFile(directory.resolve("notes.txt"));
+    Files.createFile(directory.resolve(".draft.yml"));
+    Files.createDirectory(directory.resolve("backup.yml"));
+    var dotted = Files.createFile(directory.resolve("garden.north.yml")).toFile();
+    var skipped = new ArrayList<File>();
+    var definitions =
+        PortalConfiguration.selectFiles(
+            directory.toFile().listFiles(), (file, reason) -> skipped.add(file));
+    assertEquals(Map.of("garden.north", dotted), definitions);
+    assertEquals(List.of(spaced), skipped);
+  }
 
   @Test
   void preservesServerNotesAndOnlyAddsMissingDescriptionsOnce() throws Exception {
