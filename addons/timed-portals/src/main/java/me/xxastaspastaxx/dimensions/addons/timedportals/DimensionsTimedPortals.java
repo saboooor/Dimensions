@@ -53,7 +53,10 @@ public class DimensionsTimedPortals extends DimensionsAddon implements Listener 
     List<ScheduledTask> countdown = new ArrayList<>();
     threads.put(complete, countdown);
     try {
-      if (getOption(complete, "timedPortalsEffects") instanceof List<?> effects) {
+      // A portable countdown can carry effects onto a server without the optional Particles JAR.
+      if (getOption(complete, "timedPortalsEffects") instanceof List<?> effects
+          && !effects.isEmpty()
+          && Dimensions.getAddonManager().getAddonByName("DimensionsParticlesAddon") != null) {
         for (Object value : effects) {
           if (!(value instanceof String effect)) continue;
           String[] parts = effect.split("->", 2);

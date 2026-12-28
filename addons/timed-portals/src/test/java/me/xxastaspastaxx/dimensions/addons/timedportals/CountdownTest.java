@@ -10,6 +10,7 @@ import java.util.function.BooleanSupplier;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
+import me.xxastaspastaxx.dimensions.addons.DimensionsAddonManager;
 import me.xxastaspastaxx.dimensions.addons.particles.ParticlePack;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortalManager;
@@ -36,6 +37,7 @@ class CountdownTest {
   private final CompletePortalManager manager = mock(CompletePortalManager.class);
   private final CustomPortalIgniteEvent ignite =
       new CustomPortalIgniteEvent(portal, null, null, null);
+  private final DimensionsAddonManager addons = mock(DimensionsAddonManager.class);
   private MockedStatic<DimensionsScheduler> scheduler;
   private MockedStatic<Dimensions> dimensions;
 
@@ -46,6 +48,8 @@ class CountdownTest {
     when(portal.getCustomPortal()).thenReturn(type);
     dimensions = mockStatic(Dimensions.class);
     dimensions.when(Dimensions::getCompletePortalManager).thenReturn(manager);
+    dimensions.when(Dimensions::getAddonManager).thenReturn(addons);
+    when(addons.getAddonByName("DimensionsParticlesAddon")).thenReturn(mock(DimensionsAddon.class));
     scheduler = mockStatic(DimensionsScheduler.class);
     scheduler
         .when(
@@ -117,6 +121,19 @@ class CountdownTest {
       timer.callback().run();
     }
     verifyNoInteractions(manager);
+  }
+
+  @Test
+  void absentParticlesAddonSkipsEffectsButKeepsTheExpiry() {
+    when(addons.getAddonByName("DimensionsParticlesAddon")).thenReturn(null);
+    DimensionsAddon.setOption(portal, "timedPortalsDestroyAfter", 2000);
+    DimensionsAddon.setOption(portal, "timedPortalsAction", "Close");
+    DimensionsAddon.setOption(
+        portal, "timedPortalsEffects", List.of("500->timer1", "1000->timer2"));
+    addon.postPortalIgnite(ignite);
+    assertEquals(List.of(40L), timers.stream().map(Timer::ticks).toList());
+    timers.getFirst().callback().run();
+    verify(manager).removePortal(portal, CustomPortalDestroyCause.PLUGIN, null);
   }
 
   @Test
