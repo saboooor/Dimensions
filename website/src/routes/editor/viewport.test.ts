@@ -2,9 +2,14 @@ import { afterEach, expect, test, vi } from 'vite-plus/test';
 import { Vector3, type InstancedMesh, type Material } from 'three';
 import { Viewport } from './lib/viewport';
 
+const initializeRenderer = vi.hoisted(() => vi.fn());
+
 vi.mock('three', async (importOriginal) => ({
   ...(await importOriginal<typeof import('three')>()),
   WebGLRenderer: class {
+    constructor() {
+      initializeRenderer();
+    }
     setPixelRatio = vi.fn();
     setSize = vi.fn();
     render = vi.fn();
@@ -285,4 +290,46 @@ test('manual zoom survives edits until reset and a canceled drag releases the ca
   view.resize();
   expectFrameVisible(view);
   view.dispose();
+});
+
+test('failed WebGL setup leaves the editor available and mounting a fresh canvas works', () => {
+  const { view, canvas } = setup();
+  view.dispose();
+  const ready = vi.fn<(view?: Viewport) => void>();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  initializeRenderer.mockImplementationOnce(() => {
+    throw new Error('WebGL disabled');
+  });
+  const unmount = Viewport.mount(canvas, ready);
+  expect(ready).toHaveBeenCalledWith(undefined);
+  unmount();
+  const retry = Viewport.mount(canvas, ready);
+  expect(ready.mock.lastCall?.[0]).toBeInstanceOf(Viewport);
+  retry();
+});
+
+test('WebGL loss suspends rendering and restoration reuses the view until unmount', () => {
+  const { view, canvas } = setup();
+  view.dispose();
+  const ready = vi.fn<(view?: Viewport) => void>((available) =>
+    available?.start()
+  );
+  const unmount = Viewport.mount(canvas, ready);
+  const initial = ready.mock.calls[0][0]!;
+  const render = vi.spyOn(initial.renderer, 'render').mockClear();
+  const dispose = vi.spyOn(initial.renderer, 'dispose');
+  initial.resetCamera();
+  const lost = new Event('webglcontextlost', { cancelable: true });
+  canvas.dispatchEvent(lost);
+  expect(lost.defaultPrevented).toBe(true);
+  expect(initial.animId).toBeNull();
+  expect(ready.mock.lastCall).toEqual([undefined]);
+  canvas.dispatchEvent(new Event('webglcontextrestored'));
+  expect(ready.mock.lastCall?.[0]).toBe(initial);
+  expect(render).toHaveBeenCalledTimes(1);
+  unmount();
+  canvas.dispatchEvent(new Event('webglcontextrestored'));
+  canvas.dispatchEvent(new Event('webglcontextlost'));
+  expect(ready).toHaveBeenCalledTimes(3);
+  expect(dispose).toHaveBeenCalledTimes(1);
 });

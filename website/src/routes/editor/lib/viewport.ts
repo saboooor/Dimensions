@@ -60,6 +60,35 @@ export class Viewport {
 
   constructor(canvasEl?: HTMLCanvasElement | null) {
     if (!canvasEl) return;
+    try {
+      this.initialize(canvasEl);
+    } catch (error) {
+      this.dispose();
+      throw error;
+    }
+  }
+
+  static mount(canvas: HTMLCanvasElement, ready: (view?: Viewport) => void): () => void {
+    let view: Viewport;
+    try {
+      view = new Viewport(canvas);
+    } catch (error) {
+      console.warn("Could not start the portal preview", error);
+      ready(undefined);
+      return () => {};
+    }
+    const { signal } = view.events;
+    canvas.addEventListener("webglcontextlost", (event) => {
+      event.preventDefault();
+      view.stop();
+      ready(undefined);
+    }, { signal });
+    canvas.addEventListener("webglcontextrestored", () => ready(view), { signal });
+    ready(view);
+    return () => view.dispose();
+  }
+
+  private initialize(canvasEl: HTMLCanvasElement): void {
     this.canvas = canvasEl;
 
     // 1. Scene setup

@@ -230,6 +230,9 @@ export default component$(() => {
   });
 
   const canvasRef = useSignal<HTMLCanvasElement>();
+  const viewport = useSignal<NoSerialize<ViewportCanvas>>();
+  const previewUnavailable = useSignal(false);
+  const canvasAttempt = useSignal(0);
   const yamlOutput = useSignal<HTMLTextAreaElement>();
 
   const published = useSignal(loaderSig.value.portalPublic === 1);
@@ -322,7 +325,7 @@ export default component$(() => {
       form.set('savePortal', JSON.stringify(buildProject(store, project)));
       if (loaderSig.value.original)
         form.set('original', loaderSig.value.original);
-      const thumbnail = portalPreview(canvasRef.value);
+      const thumbnail = portalPreview(viewport.value?.canvas);
       if (thumbnail) form.set('portalIMG', thumbnail);
       const response = await fetch(window.location.href, {
         method: 'POST',
@@ -406,7 +409,6 @@ export default component$(() => {
   });
 
   // The canvas owns one renderer for its lifetime, including across design edits.
-  const viewport = useSignal<NoSerialize<ViewportCanvas>>();
   const preview = useSignal<NoSerialize<ParticlePreview>>();
   const paused = useSignal(false);
 
@@ -414,15 +416,19 @@ export default component$(() => {
   useVisibleTask$(({ track, cleanup }) => {
     const canvas = track(() => canvasRef.value);
     if (!canvas) return;
-    const view = new ViewportCanvas(canvas);
-    viewport.value = noSerialize(view);
-    const playback = new ParticlePreview(view, () => store.particleLayers);
-    preview.value = noSerialize(playback);
+    const unmount = ViewportCanvas.mount(canvas, (view) => {
+      preview.value?.stop();
+      previewUnavailable.value = !view;
+      viewport.value = view ? noSerialize(view) : undefined;
+      preview.value = view
+        ? noSerialize(new ParticlePreview(view, () => store.particleLayers))
+        : undefined;
+    });
     cleanup(() => {
-      playback.stop();
+      preview.value?.stop();
       preview.value = undefined;
       viewport.value = undefined;
-      view.dispose();
+      unmount();
     });
   });
 
@@ -1392,11 +1398,30 @@ export default component$(() => {
           <div class="flex flex-col gap-4 lg:col-span-8">
             <div class="lum-card relative flex h-[500px] w-full flex-col justify-between overflow-hidden p-0 lg:h-[700px]">
               <canvas
+                key={canvasAttempt.value}
                 ref={canvasRef}
                 id="viewport"
                 class="block h-full w-full flex-1 bg-black"
                 style={{ imageRendering: 'pixelated' }}
               ></canvas>
+              {previewUnavailable.value && (
+                <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-gray-950 px-6 text-center">
+                  <p
+                    role="status"
+                    class="max-w-sm text-sm leading-relaxed text-gray-300"
+                  >
+                    The 3D preview needs WebGL. You can still edit, save your
+                    project and download YAML.
+                  </p>
+                  <button
+                    type="button"
+                    class="lum-btn text-xs"
+                    onClick$={() => canvasAttempt.value++}
+                  >
+                    <RotateCw size={14} /> Retry preview
+                  </button>
+                </div>
+              )}
               <div class="absolute top-4 right-4 left-4 z-10 flex flex-wrap items-center gap-2">
                 <span class="rounded-lg border border-gray-800/80 bg-black/60 px-2.5 py-1 text-[10px] font-bold tracking-wider text-gray-300 uppercase backdrop-blur-sm">
                   {store.width} x {store.height} blocks
