@@ -7,6 +7,7 @@ import AlertCircle from 'lucide-icons-qwik/icons/AlertCircle';
 import CheckCircle2 from 'lucide-icons-qwik/icons/CheckCircle2';
 import { getDB, users } from '~/util/db';
 import type { Session } from '@auth/qwik';
+import { linkMinecraft, username } from './link';
 import { unlinkMinecraft } from './unlink';
 
 /**
@@ -67,57 +68,23 @@ export const useLinkMinecraftAction = routeAction$(
       return { success: false, message: 'Authentication required.' };
     }
 
-    const { username } = formData;
-    const db = getDB();
-
     try {
-      // 1. Fetch UUID from Mojang API
-      const mojangRes = await fetch(
-        `https://api.mojang.com/users/profiles/minecraft/${encodeURIComponent(username)}`
+      return await linkMinecraft(
+        getDB(),
+        userId,
+        formData.username,
+        formData.account
       );
-
-      if (mojangRes.status === 204 || mojangRes.status === 404) {
-        return {
-          success: false,
-          message: 'Minecraft username not found. Please check spelling.',
-        };
-      }
-
-      if (!mojangRes.ok) {
-        return {
-          success: false,
-          message: 'Failed to connect to Mojang API. Please try again later.',
-        };
-      }
-
-      const profile: any = await mojangRes.json();
-      const uuid = profile.id; // Mojang returns UUID without dashes
-
-      // 2. Update user in the database
-      await db
-        .update(users)
-        .set({ minecraftAccount: uuid })
-        .where(eq(users.id, userId));
-
-      return {
-        success: true,
-        message: `Successfully linked Minecraft account: ${profile.name}`,
-        redirectUrl: '/profile?success=minecraft_linked',
-      };
-    } catch (err) {
-      console.error('Minecraft linking failed', err);
+    } catch {
       return {
         success: false,
-        message: 'An unexpected error occurred. Please try again.',
+        message: 'Could not save your linked account. Please try again.',
       };
     }
   },
   zod$({
-    username: z
-      .string()
-      .min(3)
-      .max(16)
-      .regex(/^[a-zA-Z0-9_]+$/),
+    username,
+    account: z.string().default(''),
   })
 );
 
@@ -193,6 +160,17 @@ export default component$(() => {
         </div>
 
         <Form action={actionSig} class="flex flex-col gap-6">
+          <input
+            type="hidden"
+            name="account"
+            value={loaderSig.value.minecraftAccount}
+          />
+          {loaderSig.value.minecraftAccount && !actionSig.value?.success && (
+            <p class="text-sm text-amber-300">
+              This will replace your current link to{' '}
+              <code class="break-all">{loaderSig.value.minecraftAccount}</code>.
+            </p>
+          )}
           <div>
             <label
               for="username"
@@ -209,6 +187,9 @@ export default component$(() => {
                 name="username"
                 id="username"
                 required
+                autocapitalize="off"
+                spellcheck={false}
+                aria-invalid={!!actionSig.value?.fieldErrors?.username}
                 placeholder="e.g. Saboooor"
                 bind:value={usernameVal}
                 class="w-full bg-gray-950/50 py-3 pr-4 pl-10 text-sm text-gray-200 placeholder-gray-600 transition-all duration-200 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/30 focus:outline-none"
@@ -220,9 +201,15 @@ export default component$(() => {
           </div>
 
           {actionSig.value && !actionSig.value.success && (
-            <div class="flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-400">
+            <div
+              role="alert"
+              class="flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-400"
+            >
               <AlertCircle class="h-4 w-4" />
-              <span>{actionSig.value.message}</span>
+              <span>
+                {actionSig.value.message ??
+                  actionSig.value.fieldErrors?.username}
+              </span>
             </div>
           )}
 
