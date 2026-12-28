@@ -2,70 +2,66 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import mcData from 'minecraft-data';
-//@ts-expect-error no types
-import mcAssets from 'minecraft-assets';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const projectRoot = path.resolve(__dirname, '..');
 
-let srcBlocksPath = path.join(
-  projectRoot,
-  'Minecraft-default-assets/assets/minecraft/textures/block'
-);
-let srcItemsPath = path.join(
-  projectRoot,
-  'Minecraft-default-assets/assets/minecraft/textures/item'
-);
+const fileOrder = new Intl.Collator('en');
 
-if (!fs.existsSync(srcBlocksPath)) {
-  try {
-    const latestVersion = mcData.versions.pc.find(
-      (v) => v.releaseType === 'release' && mcAssets(v.minecraftVersion)
-    )?.minecraftVersion;
-    const assetsObj = mcAssets(latestVersion);
-    srcBlocksPath = path.join(assetsObj.directory, 'blocks');
-    srcItemsPath = path.join(assetsObj.directory, 'items');
-  } catch {
-    // fallback to default paths
-  }
+function textures(blocksPath: string, itemsPath: string) {
+  if (!fs.existsSync(blocksPath) || !fs.existsSync(itemsPath)) return null;
+  const list = (dir: string) =>
+    fs
+      .readdirSync(dir)
+      .filter((file) => file.endsWith('.png'))
+      .sort((left, right) => fileOrder.compare(left, right));
+  const blocks = list(blocksPath);
+  const items = list(itemsPath);
+  if (!blocks.length || !items.length) return null;
+  return { blocksPath, itemsPath, blocks, items };
 }
 
-const publicBlocksPath = path.join(projectRoot, 'public/editor/Images/blocks');
-const publicFramesPath = path.join(projectRoot, 'public/editor/Images/frames');
-const publicItemsPath = path.join(projectRoot, 'public/editor/Images/items');
+async function findTextures() {
+  const local = path.join(
+    projectRoot,
+    'Minecraft-default-assets/assets/minecraft/textures'
+  );
+  const preferred = textures(
+    path.join(local, 'block'),
+    path.join(local, 'item')
+  );
+  if (preferred) return preferred;
 
-fs.mkdirSync(publicBlocksPath, { recursive: true });
-fs.mkdirSync(publicFramesPath, { recursive: true });
-fs.mkdirSync(publicItemsPath, { recursive: true });
-
-const copyPngFiles = (srcDir: string, destDirs: string[]): string[] => {
-  try {
-    const files = fs
-      .readdirSync(srcDir)
-      .filter((file) => file.endsWith('.png') && !file.endsWith('.mcmeta'));
-
-    for (const file of files) {
-      const srcFile = path.join(srcDir, file);
-      for (const destDir of destDirs) {
-        const destFile = path.join(destDir, file);
-        fs.copyFileSync(srcFile, destFile);
-      }
-    }
-
-    return files.map((file) => file.replace('.png', ''));
-  } catch (e) {
-    console.error('Failed to copy files from', srcDir, e);
-    return [];
+  const { default: mcAssets } = await import('minecraft-assets');
+  const checked = new Set<string>();
+  for (const release of mcData.versions.pc) {
+    if (release.releaseType !== 'release') continue;
+    const assets = mcAssets(release.minecraftVersion);
+    if (!assets || checked.has(assets.directory)) continue;
+    checked.add(assets.directory);
+    const files = textures(
+      path.join(assets.directory, 'blocks'),
+      path.join(assets.directory, 'items')
+    );
+    if (files) return files;
   }
-};
+  throw new Error(
+    'No complete set of Minecraft block and item textures found.'
+  );
+}
 
-const rawBlocks = copyPngFiles(srcBlocksPath, [
-  publicBlocksPath,
-  publicFramesPath,
-]);
-const rawItems = copyPngFiles(srcItemsPath, [publicItemsPath]);
+const source = await findTextures();
+const rawBlocks = source.blocks.map((file) => file.slice(0, -4));
+const rawItems = source.items.map((file) => file.slice(0, -4));
+
+function copyTextures(directory: string, files: string[], destination: string) {
+  const output = path.join(projectRoot, 'public/editor/Images', destination);
+  fs.mkdirSync(output, { recursive: true });
+  for (const file of files)
+    fs.copyFileSync(path.join(directory, file), path.join(output, file));
+}
 
 const texFiles = new Set(rawBlocks);
 
@@ -86,7 +82,6 @@ const getIconTexture = (name: string): string | null => {
   return null;
 };
 
-// Method 1: Switch to a Block Registry using minecraft-data (Latest supported version e.g. 26.2 / 26.1 / latest)
 const targetVersion =
   mcData.supportedVersions.pc.find((v) => v === '26.2') ||
   mcData.supportedVersions.pc[mcData.supportedVersions.pc.length - 1];
@@ -106,6 +101,13 @@ const blocksRegistry = mc.blocksArray
   })
   .filter(Boolean);
 
+// Keep the previous manifests if the registry or any copy fails.
+if (!blocksRegistry.length)
+  throw new Error('No Minecraft blocks matched the available textures.');
+copyTextures(source.blocksPath, source.blocks, 'blocks');
+copyTextures(source.blocksPath, source.blocks, 'frames');
+copyTextures(source.itemsPath, source.items, 'items');
+
 const manifest = {
   blocks: rawBlocks,
   frames: rawBlocks,
@@ -123,6 +125,5 @@ fs.writeFileSync(
 );
 
 console.log(
-  `Successfully generated Method 1 blocks.json with ${blocksRegistry.length} valid Minecraft blocks (1.21.4)`
+  `Generated ${blocksRegistry.length} blocks for Minecraft ${targetVersion} with ${rawBlocks.length} block and ${rawItems.length} item textures.`
 );
-console.log('Texture manifest and blocks.json generated successfully.');
