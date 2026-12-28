@@ -8,7 +8,10 @@
 ## Website
 
 The [Dimensions website](website/) includes the documentation and portal editor.
-It builds separately from the Gradle projects. Use Bun and Node.js 23.11 or newer.
+
+In the editor, use **Save file** to keep a local `.dimensions.json` project with your portal settings, add-ons and particle layers. **Open file** restores a draft without signing in or updating a saved portal. Use **Undo** to restore the previous draft. Project files can be up to 1 MiB. Use **Download** for the server's YAML configuration.
+
+The website builds separately from the Gradle projects. Use Bun and Node.js 23.11 or newer.
 
 ```sh
 cd website

@@ -1,5 +1,5 @@
 import type { LayerData } from './lib/types';
-import type { PortalProject } from './storage';
+import type { PortalProject } from './projectSchema';
 
 export function validPortalName(name: string) {
   return (
@@ -26,7 +26,9 @@ export function initialDesign(project: PortalProject | null, name: string) {
   };
 }
 
-type EditorDesign = ReturnType<typeof initialDesign> & {
+export type EditorDesign = ReturnType<typeof initialDesign> & {
+  // Preserve advanced settings from an opened file independently of the server's save token.
+  fileBase?: string | null;
   addons: { name: string; enabled: boolean }[];
   particleLayers: LayerData[];
   particleFreq: number;
@@ -34,8 +36,11 @@ type EditorDesign = ReturnType<typeof initialDesign> & {
 
 export function buildProject(
   store: EditorDesign,
-  original: PortalProject | null
+  loaded: PortalProject | null
 ) {
+  const original = store.fileBase
+    ? (JSON.parse(store.fileBase) as PortalProject)
+    : loaded;
   const id = store.portalID || 'testPortal';
   const previous = original?.data;
   const addons = store.addons

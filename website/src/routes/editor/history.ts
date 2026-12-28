@@ -1,22 +1,8 @@
-import type { LayerData } from './lib/types';
+import type { EditorDesign } from './project';
 
-interface Design {
-  portalID: string;
-  frameBlock: string;
-  portalBlock: string;
-  lighterBlock: string;
-  width: number;
-  height: number;
-  targetWorld: string;
-  teleportDelay: number;
-  enableParticles: boolean;
-  exitPortalEnable: boolean;
-  particleLayers: LayerData[];
-  particleFreq: number;
-}
+type Design = Omit<EditorDesign, 'addons'>;
 
-interface EditorState extends Design {
-  addons: { name: string; enabled: boolean }[];
+export interface EditorState extends EditorDesign {
   selectedParticleLayerId: string | null;
 }
 
@@ -24,13 +10,14 @@ export function createHistory() {
   return { past: [] as string[], present: '', future: [] as string[] };
 }
 
-type History = ReturnType<typeof createHistory>;
+export type History = ReturnType<typeof createHistory>;
 
 // Capture only editable values. Serializing here also tracks nested Qwik changes
 // and keeps history independent from live layer objects.
 export function snapshot(store: EditorState) {
   return JSON.stringify({
     portalID: store.portalID,
+    fileBase: store.fileBase ?? null,
     frameBlock: store.frameBlock,
     portalBlock: store.portalBlock,
     lighterBlock: store.lighterBlock,

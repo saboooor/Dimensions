@@ -21,6 +21,9 @@ import RotateCw from 'lucide-icons-qwik/icons/RotateCw';
 import CloudUpload from 'lucide-icons-qwik/icons/CloudUpload';
 import Lock from 'lucide-icons-qwik/icons/Lock';
 import Download from 'lucide-icons-qwik/icons/Download';
+import FolderOpen from 'lucide-icons-qwik/icons/FolderOpen';
+import { downloadFile } from './downloadFile';
+import { openProjectFile, projectFile, ProjectFileError } from './projectFile';
 import Clipboard from 'lucide-icons-qwik/icons/Clipboard';
 import Eye from 'lucide-icons-qwik/icons/Eye';
 import EyeOff from 'lucide-icons-qwik/icons/EyeOff';
@@ -259,12 +262,16 @@ export default component$(() => {
   const project = loaderSig.value.project;
   const unreadable = loaderSig.value.portalId > 0 && !project;
   const saving = useSignal(false);
+  const opening = useSignal(false);
+  const fileNotice = useSignal('');
+  const fileError = useSignal('');
   const saveError = useSignal('');
   const layers: LayerData[] =
     project?.particleLayers ?? Presets.definitions.Fireflies.layers;
 
   const store = useStore({
     ...initialDesign(project, loaderSig.value.portalName),
+    fileBase: null as string | null,
     activeTab: 'design' as 'design' | 'particles' | 'settings' | 'addons',
     direction: 'NORTH',
     frameSearch: '',
@@ -289,7 +296,7 @@ export default component$(() => {
   });
 
   const saveDesign = $(async () => {
-    if (saving.value || unreadable) return;
+    if (saving.value || opening.value || unreadable) return;
     saveError.value = '';
     const name = store.portalID;
     if (!validPortalName(name)) {
@@ -337,6 +344,7 @@ export default component$(() => {
   // Auto-update configYaml for sidebar preview
   // eslint-disable-next-line qwik/no-use-visible-task
   useVisibleTask$(({ track }) => {
+    track(() => store.fileBase);
     track(() => store.portalID);
     track(() => store.frameBlock);
     track(() => store.portalBlock);
@@ -355,13 +363,9 @@ export default component$(() => {
   const downloadYaml = $(async () => {
     await generateYaml();
     const id = store.portalID || 'testPortal';
-    const blob = new Blob([store.configYaml], { type: 'text/yaml' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${id}.yml`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadFile(
+      new File([store.configYaml], id + '.yml', { type: 'text/yaml' })
+    );
   });
 
   const copyYaml = $(async () => {
@@ -473,6 +477,42 @@ export default component$(() => {
   });
 
   const history = useStore(createHistory());
+
+  const saveFile = $(() => {
+    fileNotice.value = fileError.value = '';
+    try {
+      const file = projectFile(store, project);
+      downloadFile(file);
+      fileNotice.value = 'Project downloaded as ' + file.name;
+    } catch (error) {
+      fileError.value =
+        error instanceof ProjectFileError
+          ? error.message
+          : 'Could not download the project file.';
+    }
+  });
+
+  const openFile = $(async (input: HTMLInputElement) => {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || saving.value || opening.value) return;
+    opening.value = true;
+    fileNotice.value = fileError.value = '';
+    try {
+      await openProjectFile(file, store, history);
+      saveError.value = '';
+      fileNotice.value =
+        'Opened ' + file.name + '. Undo restores your previous draft.';
+    } catch (error) {
+      fileError.value =
+        error instanceof ProjectFileError
+          ? error.message
+          : 'Could not read the project file. Your draft is unchanged.';
+    } finally {
+      opening.value = false;
+    }
+  });
+
   useTask$(({ track }) => {
     record(
       history,
@@ -548,7 +588,7 @@ export default component$(() => {
               <button
                 type="button"
                 onClick$={saveDesign}
-                disabled={saving.value || unreadable}
+                disabled={saving.value || opening.value || unreadable}
                 class="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-gray-600 to-gray-500 px-4 text-xs font-bold tracking-wider text-white uppercase shadow-md transition-all hover:from-gray-500 hover:to-gray-400"
               >
                 <CloudUpload size={16} />
@@ -1216,6 +1256,59 @@ export default component$(() => {
                 )}
               </div>
             </div>
+            <section
+              class="lum-card flex flex-col gap-3 p-4"
+              aria-labelledby="project-file-title"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex min-w-48 flex-1 flex-col gap-1">
+                  <h2 id="project-file-title" class="text-sm font-semibold">
+                    Project file
+                  </h2>
+                  <p class="text-xs leading-relaxed text-gray-400">
+                    Keep settings, add-ons and particle layers in a local JSON
+                    file. Use YAML on your server.
+                  </p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    class="lum-btn text-xs"
+                    onClick$={saveFile}
+                    disabled={opening.value}
+                  >
+                    <Download size={15} /> Save file
+                  </button>
+                  <label class="lum-btn relative cursor-pointer text-xs focus-within:ring-2 focus-within:ring-emerald-400">
+                    <FolderOpen size={15} />{' '}
+                    {opening.value ? 'Opening…' : 'Open file'}
+                    <input
+                      type="file"
+                      class="sr-only"
+                      accept=".json,application/json"
+                      disabled={saving.value || opening.value}
+                      onChange$={(_, input) => openFile(input)}
+                    />
+                  </label>
+                </div>
+              </div>
+              {loaderSig.value.isOwner && (
+                <p class="text-xs text-gray-400">
+                  Opening a file changes this draft. Update saves the draft over{' '}
+                  {loaderSig.value.portalName}.
+                </p>
+              )}
+              {fileNotice.value && (
+                <p role="status" class="text-xs break-words text-emerald-300">
+                  {fileNotice.value}
+                </p>
+              )}
+              {fileError.value && (
+                <p role="alert" class="text-xs text-red-400">
+                  {fileError.value}
+                </p>
+              )}
+            </section>
           </div>
         </main>
       </div>
