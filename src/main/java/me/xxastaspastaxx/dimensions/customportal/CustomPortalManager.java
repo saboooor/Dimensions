@@ -8,6 +8,7 @@ import me.xxastaspastaxx.dimensions.settings.Oogabooga;
 public class CustomPortalManager {
 
   Dimensions pl;
+  private CustomPortalLoader.LoadReport loadReport;
 
   ArrayList<CustomPortal> customPortals = new ArrayList<CustomPortal>();
 
@@ -19,16 +20,19 @@ public class CustomPortalManager {
   public CustomPortalManager(Dimensions pl) {
     this.pl = pl;
 
-    ArrayList<CustomPortal> loaded = (new CustomPortalLoader()).loadAll();
-    customPortals.addAll(loaded);
+    customPortals.addAll(readDefinitions());
+  }
 
-    // customPortals.add(new CustomPortal("test", "", true,
-    // Material.DIAMOND_BLOCK.createBlockData(),
-    //		Material.BLACK_STAINED_GLASS_PANE.createBlockData(), new
-    // ItemStack(Material.FLINT_AND_STEEL), Sound.BLOCK_GLASS_BREAK, (byte) 4,
-    //		(byte) 15, (byte) 14, (byte) 3, "world_nether", (float) 1, (byte)  255, (byte) 1, true,
-    // false, new ArrayList<String>(), new HashMap<EntityType, EntityType>(),
-    //		10000, 10001, new HashMap<EntityType, Byte>()));
+  private ArrayList<CustomPortal> readDefinitions() {
+    var loader = new CustomPortalLoader();
+    var definitions = loader.loadAll();
+    loadReport = loader.getReport();
+    return definitions;
+  }
+
+  /** Results of the most recent portal definition load. */
+  public CustomPortalLoader.LoadReport getLoadReport() {
+    return loadReport;
   }
 
   /**
@@ -55,8 +59,8 @@ public class CustomPortalManager {
 
   /** Reload all custom portals */
   public void reload() {
+    ArrayList<CustomPortal> loaded = readDefinitions();
     customPortals.clear();
-    ArrayList<CustomPortal> loaded = (new CustomPortalLoader()).loadAll();
     if (Oogabooga.oogabooga() && loaded.size() > 2) {
       me.xxastaspastaxx.dimensions.DimensionsDebbuger.VERY_LOW.print(
           Oogabooga.boogaooga() + ": Limiting custom portal configs to 2.");

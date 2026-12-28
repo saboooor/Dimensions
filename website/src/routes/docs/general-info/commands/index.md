@@ -19,6 +19,14 @@ Search command names, aliases, or descriptions. The permission lists also match 
 
 Each page shows up to five matches. Press Tab after a filter to see the available pages.
 
+## Reload portal definitions
+
+Run `/dim reload` with `dimensions.command.reload` to reload the configuration and add-ons.
+The message counts enabled and disabled portal types. Saved portal locations restore separately as their regions load.
+A warning lists up to three skipped files and tells you how many more to check in the console.
+
+Check the YAML and filenames first. Names cannot contain spaces. If both `gate.yaml` and `gate.yaml.yml` exist, the plugin loads `gate.yaml` because both files use the same ID. Move the extra file out of the portal directory or give it a different ID, then reload.
+
 ## Check active add-ons
 
 Use `/dim addons [filter] [page]` in game or from the console with `dimensions.command.addons`. Results show each enabled add-on's name, target Dimensions version, priority and description. The version is the plugin compatibility target declared by the add-on.

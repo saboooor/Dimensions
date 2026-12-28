@@ -94,12 +94,24 @@ public class CustomPortalLoader {
     }
   }
 
-  /** Cunstructor of the loader */
-  public CustomPortalLoader() {}
+  /** Counts describe portal definitions, independently of asynchronous location restores. */
+  public record LoadReport(
+      boolean directoryAvailable, int enabled, int disabled, List<String> skippedFiles) {
+    public LoadReport {
+      skippedFiles = List.copyOf(skippedFiles);
+    }
+  }
+
+  private LoadReport report;
+
+  LoadReport getReport() {
+    return report;
+  }
 
   /** Load all the custom portals */
   public ArrayList<CustomPortal> loadAll() {
-    ArrayList<CustomPortal> res = new ArrayList<CustomPortal>();
+    ArrayList<CustomPortal> res = new ArrayList<>();
+    report = new LoadReport(false, 0, 0, List.of());
 
     PortalGeometry.instance = PortalGeometry.nullGeometry();
     if (!PORTALS_DIRECTORY.isDirectory() && !PORTALS_DIRECTORY.mkdirs()) {
@@ -125,17 +137,24 @@ public class CustomPortalLoader {
       return res;
     }
 
+    var skipped = new ArrayList<String>();
     var definitions =
         PortalConfiguration.selectFiles(
             files,
-            (file, reason) ->
-                Dimensions.getInstance()
-                    .getLogger()
-                    .warning("Skipping " + file + " (" + reason + ")"));
+            (file, reason) -> {
+              skipped.add(file.getName());
+              Dimensions.getInstance()
+                  .getLogger()
+                  .warning("Skipping " + file + " (" + reason + ")");
+            });
     for (var entry : definitions.entrySet()) {
       CustomPortal portal = loadPortal(entry.getValue(), entry.getKey());
       if (portal != null) res.add(portal);
+      else skipped.add(entry.getValue().getName());
     }
+    int enabled = (int) res.stream().filter(CustomPortal::isEnabled).count();
+    report =
+        new LoadReport(true, enabled, res.size() - enabled, skipped.stream().sorted().toList());
     return res;
   }
 
