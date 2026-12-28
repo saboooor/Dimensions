@@ -8,6 +8,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Axis;
 import org.bukkit.Bukkit;
+import org.bukkit.Keyed;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -141,9 +142,13 @@ public class DimensionsUtils {
     return face == BlockFace.WEST || face == BlockFace.EAST;
   }
 
-  @SuppressWarnings("removal")
   public static void cloneEntity(Entity en, Entity newEn) {
-    newEn.customName(en.name());
+    cloneEntity(en, newEn, Registry.ATTRIBUTE);
+  }
+
+  @SuppressWarnings("removal")
+  static void cloneEntity(Entity en, Entity newEn, Iterable<Attribute> attributes) {
+    newEn.customName(en.customName());
     newEn.setCustomNameVisible(en.isCustomNameVisible());
     newEn.setFallDistance(en.getFallDistance());
     newEn.setFireTicks(en.getFireTicks());
@@ -152,16 +157,13 @@ public class DimensionsUtils {
     newEn.setGravity(en.hasGravity());
     newEn.setInvulnerable(en.isInvulnerable());
     newEn.setLastDamageCause(en.getLastDamageCause());
-    newEn.setOp(en.isOp());
     newEn.setPersistent(en.isPersistent());
     newEn.setPortalCooldown(en.getPortalCooldown());
     newEn.setSilent(en.isSilent());
-    newEn.setTicksLived(en.getTicksLived());
+    newEn.setTicksLived(Math.max(1, en.getTicksLived()));
     newEn.setVelocity(en.getVelocity());
     newEn.setVisualFire(en.isVisualFire());
-    en.getPassengers().forEach(passenger -> newEn.addPassenger(passenger));
     en.getScoreboardTags().forEach(tag -> newEn.addScoreboardTag(tag));
-    if (en.getVehicle() != null) en.getVehicle().addPassenger(newEn);
     en.getPersistentDataContainer().copyTo(newEn.getPersistentDataContainer(), true);
 
     if (en instanceof LivingEntity && newEn instanceof LivingEntity) {
@@ -176,39 +178,56 @@ public class DimensionsUtils {
       newEn2.setCanPickupItems(en2.getCanPickupItems());
       newEn2.setCollidable(en2.isCollidable());
       newEn2.setGliding(en2.isGliding());
-      Attribute maxHealthAttribute =
-          Attribute.valueOf("MAX_HEALTH") == null
-              ? Attribute.valueOf("GENERIC_MAX_HEALTH")
-              : Attribute.valueOf("MAX_HEALTH");
-      newEn2.setHealth(
-          newEn2.getAttribute(maxHealthAttribute).getValue()
-              / (en2.getAttribute(maxHealthAttribute).getValue() / en2.getHealth()));
-
-      for (Attribute at : Attribute.values()) {
-        AttributeInstance enAt = en2.getAttribute(at);
-        AttributeInstance newEnAt = newEn2.getAttribute(at);
-        if (enAt == null || newEnAt == null) continue;
-
-        newEnAt.setBaseValue(enAt.getBaseValue());
-        enAt.getModifiers().forEach(m -> newEnAt.addModifier(m));
+      AttributeInstance sourceHealth = null;
+      AttributeInstance targetHealth = null;
+      // Paper has used both an enum and registry-backed attributes. Iterate the
+      // server's entries and identify health by its namespaced key.
+      for (Attribute attribute : attributes) {
+        AttributeInstance source = en2.getAttribute(attribute);
+        AttributeInstance target = newEn2.getAttribute(attribute);
+        if (source == null || target == null) continue;
+        target.setBaseValue(source.getBaseValue());
+        for (var modifier : source.getModifiers()) {
+          // Potion effects or the replacement's defaults may already supply it.
+          if (target.getModifier(modifier.getKey()) == null) target.addModifier(modifier);
+        }
+        if (isMaxHealth(attribute)) {
+          sourceHealth = source;
+          targetHealth = target;
+        }
       }
 
-      if (en2.getEquipment() != null && newEn2.getEquipment() != null) {
-        newEn2.getEquipment().setArmorContents(en2.getEquipment().getArmorContents());
-        newEn2.getEquipment().setItemInMainHand(en2.getEquipment().getItemInMainHand());
-        newEn2.getEquipment().setItemInOffHand(en2.getEquipment().getItemInOffHand());
-        newEn2.getEquipment().setHelmetDropChance(en2.getEquipment().getHelmetDropChance());
-        newEn2.getEquipment().setChestplateDropChance(en2.getEquipment().getChestplateDropChance());
-        newEn2.getEquipment().setLeggingsDropChance(en2.getEquipment().getLeggingsDropChance());
-        newEn2.getEquipment().setBootsDropChance(en2.getEquipment().getBootsDropChance());
-        newEn2
-            .getEquipment()
-            .setItemInMainHandDropChance(en2.getEquipment().getItemInMainHandDropChance());
-        newEn2
-            .getEquipment()
-            .setItemInOffHandDropChance(en2.getEquipment().getItemInOffHandDropChance());
+      var sourceEquipment = en2.getEquipment();
+      var targetEquipment = newEn2.getEquipment();
+      if (sourceEquipment != null && targetEquipment != null) {
+        targetEquipment.setArmorContents(sourceEquipment.getArmorContents());
+        targetEquipment.setItemInMainHand(sourceEquipment.getItemInMainHand());
+        targetEquipment.setItemInOffHand(sourceEquipment.getItemInOffHand());
+        targetEquipment.setHelmetDropChance(sourceEquipment.getHelmetDropChance());
+        targetEquipment.setChestplateDropChance(sourceEquipment.getChestplateDropChance());
+        targetEquipment.setLeggingsDropChance(sourceEquipment.getLeggingsDropChance());
+        targetEquipment.setBootsDropChance(sourceEquipment.getBootsDropChance());
+        targetEquipment.setItemInMainHandDropChance(sourceEquipment.getItemInMainHandDropChance());
+        targetEquipment.setItemInOffHandDropChance(sourceEquipment.getItemInOffHandDropChance());
+      }
+      if (sourceHealth != null && targetHealth != null) {
+        double max = sourceHealth.getValue();
+        double targetMax = targetHealth.getValue();
+        if (max > 0 && targetMax > 0) {
+          double fraction = Math.clamp(en2.getHealth() / max, 0d, 1d);
+          newEn2.setHealth(fraction * targetMax);
+        }
       }
     }
+
+    // Move riders only after all potentially failing state copies have finished.
+    en.getPassengers().forEach(newEn::addPassenger);
+    if (en.getVehicle() != null) en.getVehicle().addPassenger(newEn);
+  }
+
+  private static boolean isMaxHealth(Keyed attribute) {
+    String key = attribute.getKey().toString();
+    return key.equals("minecraft:max_health") || key.equals("minecraft:generic.max_health");
   }
 
   /**
