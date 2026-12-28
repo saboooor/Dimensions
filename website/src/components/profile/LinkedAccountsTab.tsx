@@ -29,9 +29,11 @@ export const LinkedAccountsTab = component$<LinkedAccountsTabProps>(
                 </p>
               </div>
             </div>
-            <span class="rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-1.5 text-[10px] font-bold text-emerald-400">
-              Active
-            </span>
+            {discordAccount && (
+              <span class="rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-1.5 text-[10px] font-bold text-emerald-400">
+                Active
+              </span>
+            )}
           </div>
 
           {/* Minecraft Link */}
@@ -65,7 +67,12 @@ export const LinkedAccountsTab = component$<LinkedAccountsTabProps>(
           </div>
 
           {/* PayPal Verification */}
-          {paypalVerified === false && (
+          {paypalVerified ? (
+            <div class="flex items-center gap-3 rounded-xl border border-gray-900 bg-gray-950/30 p-4 text-sm text-emerald-400">
+              <SiPaypal class="h-6 w-6 fill-[#0079C1]" />
+              PayPal purchase verified
+            </div>
+          ) : (
             <div class="flex items-center justify-between rounded-xl border border-gray-900 bg-gray-950/30 p-4">
               <div class="flex items-center gap-3">
                 <SiPaypal class="h-6 w-6 fill-[#003087]" />

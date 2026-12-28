@@ -1,3 +1,5 @@
+import { useLocation } from '@qwik.dev/router';
+import { linkNotice } from '~/routes/profile/linkNotice';
 import type { Badge } from '~/util/db';
 import type { PortalSummary } from '~/routes/profile/publicProfile';
 import { component$, useSignal } from '@qwik.dev/core';
@@ -50,8 +52,16 @@ export const ProfileView = component$<ProfileViewProps>(
     updateCosmeticsAction,
     changeUsernameAction,
   }) => {
+    const location = useLocation();
+    const notice = isSelf
+      ? linkNotice(location.url.searchParams, profileUser)
+      : null;
     const activeTab = useSignal(
-      isSelf && changeUsernameAction.value ? 'settings' : 'overview'
+      isSelf && changeUsernameAction.value
+        ? 'settings'
+        : notice
+          ? 'links'
+          : 'overview'
     );
 
     const tabButtonClass = (tab: string) =>
@@ -130,11 +140,21 @@ export const ProfileView = component$<ProfileViewProps>(
             )}
 
             {activeTab.value === 'links' && isSelf && (
-              <LinkedAccountsTab
-                discordAccount={profileUser.discordAccount}
-                minecraftAccount={profileUser.minecraftAccount}
-                paypalVerified={profileUser.paypalVerified}
-              />
+              <>
+                {notice && (
+                  <p
+                    role="status"
+                    class={`mb-4 text-sm ${notice.success ? 'text-emerald-400' : 'text-red-400'}`}
+                  >
+                    {notice.message}
+                  </p>
+                )}
+                <LinkedAccountsTab
+                  discordAccount={profileUser.discordAccount}
+                  minecraftAccount={profileUser.minecraftAccount}
+                  paypalVerified={profileUser.paypalVerified}
+                />
+              </>
             )}
 
             {activeTab.value === 'portals' && (
