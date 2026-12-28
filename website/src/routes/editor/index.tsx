@@ -73,7 +73,6 @@ import {
 import { loadPortal, parsePortalId, parseProject, savePortal } from './storage';
 import { Settings } from './lib/settings';
 import { Session } from '@auth/qwik';
-import textureManifest from '~/lib/texture-manifest.json';
 import blocksRegistry from '~/lib/blocks.json';
 import registeredAddons from '~/lib/registered-addons.json';
 import { Viewport as ViewportCanvas } from './lib/viewport';
@@ -93,6 +92,12 @@ import {
 } from './layers';
 import { Utils } from '~/routes/editor/lib/utils';
 import type { LayerData } from '~/routes/editor/lib/types';
+
+// The checklist needs labels only. Server configuration lives in the portal data.
+const addonChecklist = registeredAddons.map(({ name, description }) => ({
+  name,
+  description,
+}));
 
 type EditorTab = 'design' | 'particles' | 'settings' | 'addons';
 
@@ -125,9 +130,8 @@ export const usePortalEditorLoader = routeLoader$(async (requestEvent) => {
   const isOwner = !!userId && portalRow?.maker === userId;
   const project = portalRow ? parseProject(portalRow.data) : null;
   return {
-    textureManifest,
     tab: initialTab(requestEvent.url.searchParams.get('tab')),
-    addonsList: registeredAddons,
+    addonsList: addonChecklist,
     isLoggedIn: !!userId,
     isOwner,
     portalId,
@@ -326,7 +330,6 @@ export default component$(() => {
       name: a.name,
       description: a.description,
       enabled: project?.addons.includes(a.name) ?? false,
-      options: a.options,
     })),
     particleLayers: layers.map<LayerData>((layer, index) => ({
       ...Utils.deepClone(layer),

@@ -74,6 +74,8 @@ await checkPage('/editor/?tab=settings', {
 });
 await checkPage('/editor/?tab=addons', {
   '#portal-orientation': 1,
+  '#addon-Permissions': 1,
+  '#addon-HorizontalPortals': 1,
 });
 await checkPage('/editor/?tab=unknown', {
   '#portalWidth': 1,
