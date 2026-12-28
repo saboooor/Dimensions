@@ -141,8 +141,7 @@ class CompletePortalTeleporter {
           () -> {
             for (var listener : results) {
               try {
-                // An earlier listener can close the origin after its last use.
-                listener.accept(success && !portal.brokenPortal);
+                listener.accept(success);
               } catch (RuntimeException failure) {
                 Dimensions.getInstance()
                     .getLogger()
@@ -173,8 +172,8 @@ class CompletePortalTeleporter {
       CustomPortalUseEvent event = new CustomPortalUseEvent(portal, en, preview, attempt.results);
       Bukkit.getPluginManager().callEvent(event);
       // Keep accepting the one-shot tag from older add-ons.
-      boolean disabled = portal.takeTag("disableTP") != null || event.isTeleportDisabled();
-      if (event.isCancelled() || disabled) {
+      if (portal.takeTag("disableTP") != null) event.disableTeleport();
+      if (event.isCancelled() || event.isTeleportDisabled()) {
         if (DimensionsSettings.enableDebugLogging) {
           Bukkit.getLogger()
               .info("[Dimensions-Debug] Portal teleport cancelled for " + en.getName());

@@ -10,7 +10,7 @@ import org.bukkit.event.Event;
 import org.bukkit.event.HandlerList;
 
 /**
- * The event beign called when a portal is being used
+ * Fired when an entity uses a portal, before travel.
  *
  * @author astas
  */
@@ -54,13 +54,26 @@ public class CustomPortalUseEvent extends Event implements Cancellable {
   }
 
   /**
-   * Register during event dispatch to settle a use after travel succeeds or fails. A failed,
-   * cancelled or superseded attempt must release reservations. External dispatchers using the
-   * original constructor have no asynchronous result and retain the immediate event behavior.
+   * Register for travel that succeeded and still has a live source when this listener runs. A
+   * failed, cancelled or superseded attempt must release reservations. External dispatchers using
+   * the original constructor have no asynchronous result and retain the immediate event behavior.
    */
   public void onTeleportResult(Consumer<Boolean> listener) {
     if (results == null) listener.accept(!isCancelled());
-    else results.add(listener);
+    else results.add(success -> listener.accept(success && !completePortal.isBroken()));
+  }
+
+  /**
+   * Report a completed trip even if an earlier handler consumed the entrance on its last use.
+   * Uncancelled uses handed off via disableTeleport (commands or proxy transfers) also count. This
+   * acknowledges the handoff, not the outcome on the remote server. As with onTeleportResult,
+   * register during dispatch. The callback runs on the source region, or immediately for an
+   * external event without managed travel.
+   */
+  public void onUseResult(Consumer<Boolean> listener) {
+    if (results == null) listener.accept(!isCancelled());
+    else
+      results.add(success -> listener.accept(success || (isTeleportDisabled() && !isCancelled())));
   }
 
   /** Suppress movement for this use while still letting other listeners handle the event. */

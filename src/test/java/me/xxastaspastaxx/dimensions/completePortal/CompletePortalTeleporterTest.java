@@ -259,6 +259,66 @@ class CompletePortalTeleporterTest {
   }
 
   @Test
+  void closingTheEntranceOnLastUseDoesNotUndoAnAlreadyCompletedTrip() {
+    var uses = new ArrayList<Boolean>();
+    var manager = Bukkit.getPluginManager();
+    doAnswer(
+            i -> {
+              CustomPortalUseEvent event = i.getArgument(0);
+              event.onTeleportResult(success -> origin.brokenPortal = success);
+              event.onTeleportResult(outcomes::add);
+              event.onUseResult(uses::add);
+              return null;
+            })
+        .when(manager)
+        .callEvent(any(CustomPortalUseEvent.class));
+    origin.removeFromHold(entity);
+    origin.handleEntity(entity);
+    countdown.run();
+    loading.complete(mock(Chunk.class));
+    assertTrue(uses.isEmpty());
+    result.complete(true);
+    assertTrue(origin.isBroken());
+    assertEquals(List.of(false, false), outcomes);
+    assertEquals(List.of(true), uses);
+  }
+
+  @Test
+  void onlyUncancelledHandoffsCountAsUsesWithoutMovement() {
+    var uses = new ArrayList<Boolean>();
+    var manager = Bukkit.getPluginManager();
+    doAnswer(
+            i -> {
+              CustomPortalUseEvent event = i.getArgument(0);
+              event.onUseResult(uses::add);
+              event.onTeleportResult(outcomes::add);
+              if (uses.size() == 1) event.setCancelled(true);
+              if (uses.size() < 2) event.disableTeleport();
+              return null;
+            })
+        .when(manager)
+        .callEvent(any(CustomPortalUseEvent.class));
+    for (int i = 0; i < 3; i++) {
+      if (i == 2) origin.setTag("disableTP", true);
+      origin.removeFromHold(entity);
+      origin.handleEntity(entity);
+      countdown.run();
+    }
+    assertEquals(List.of(true, false, true), uses);
+    assertEquals(List.of(false, false, false), outcomes);
+    verify(entity, never()).teleportAsync(any(Location.class));
+  }
+
+  @Test
+  void externalUseKeepsItsImmediateCancellationSemantics() {
+    var event = new CustomPortalUseEvent(origin, entity, exit);
+    event.onUseResult(outcomes::add);
+    event.setCancelled(true);
+    event.onUseResult(outcomes::add);
+    assertEquals(List.of(true, false), outcomes);
+  }
+
+  @Test
   void aFailureInOneObserverDoesNotStrandLaterReservations() {
     origin.removeFromHold(entity);
     var manager = Bukkit.getPluginManager();

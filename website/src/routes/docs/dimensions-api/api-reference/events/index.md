@@ -9,9 +9,14 @@ description: Events reference
 
 ## [CustomPortalUseEvent](https://astaspasta.alwaysdata.net/javadocs/me/xxastaspastaxx/dimensions/events/CustomPortalUseEvent.html)
 
-The event is fired when an entity or a player uses a portal and is ready to be teleported
+Dimensions fires this event before travel. Cancel it to deny the use. Call `disableTeleport()` when an add-on handles the action itself, for example by issuing a command or sending a proxy request.
 
-If the event is cancelled the player will not be teleported
+Register a callback during the event if your add-on needs to wait for the result.
+
+- `onTeleportResult` reports success for travel while the entrance still exists. Use this when changing the entrance, such as decrementing its remaining uses.
+- `onUseResult` reports successful travel even if an earlier listener closed the entrance. It also counts an uncancelled command or proxy handoff. It cannot confirm arrival on another server.
+
+Both callbacks receive `false` for a cancelled use. Managed callbacks run on the source region. Schedule changes to a player on that player's entity scheduler if they may have moved. Events created by external dispatchers with the three-argument constructor report the current cancellation state immediately.
 
 ## [CustomPortalIgniteEvent](https://astaspasta.alwaysdata.net/javadocs/me/xxastaspastaxx/dimensions/events/CustomPortalIgniteEvent.html)
 

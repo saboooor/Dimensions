@@ -166,6 +166,11 @@ public class CompletePortal {
     return world;
   }
 
+  /** Whether this entrance has been removed, including while a trip was in progress. */
+  public boolean isBroken() {
+    return brokenPortal;
+  }
+
   /**
    * Get the portal geometry of the portal
    *
