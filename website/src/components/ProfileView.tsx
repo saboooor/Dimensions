@@ -1,6 +1,6 @@
 import type { Badge } from '~/util/db';
 import type { PortalSummary } from '~/routes/profile/publicProfile';
-import { component$, useSignal, $ } from '@qwik.dev/core';
+import { component$, useSignal } from '@qwik.dev/core';
 import { ProfileBanner } from './profile/ProfileBanner';
 import { OverviewTab } from './profile/OverviewTab';
 import { SettingsTab } from './profile/SettingsTab';
@@ -46,27 +46,11 @@ export const ProfileView = component$<ProfileViewProps>(
     availableCosmetics,
     currentCosmetics,
     updateAvatarAction,
-    removeAvatarAction: _removeAvatarAction,
+    removeAvatarAction,
     updateCosmeticsAction,
     changeUsernameAction,
   }) => {
     const activeTab = useSignal('overview');
-
-    const onAvatarFileChange = $((event: Event) => {
-      const file = (event.target as HTMLInputElement).files?.[0];
-      if (file) {
-        if (file.size > 1024 * 1024) {
-          alert('Image must be smaller than 1MB.');
-          return;
-        }
-        const reader = new FileReader();
-        reader.onload = async () => {
-          const base64 = reader.result as string;
-          await updateAvatarAction.submit({ avatarData: base64 });
-        };
-        reader.readAsDataURL(file);
-      }
-    });
 
     const tabButtonClass = (tab: string) =>
       `px-4 py-2 border-b-2 text-sm font-semibold whitespace-nowrap focus:outline-none transition-colors ${
@@ -86,7 +70,8 @@ export const ProfileView = component$<ProfileViewProps>(
           <ProfileBanner
             profileUser={profileUser}
             isSelf={isSelf}
-            onAvatarFileChange={onAvatarFileChange}
+            updateAvatarAction={updateAvatarAction}
+            removeAvatarAction={removeAvatarAction}
           />
 
           {/* Navigation Tabs */}
