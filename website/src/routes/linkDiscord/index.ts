@@ -1,7 +1,8 @@
 import { type RequestHandler } from '@qwik.dev/router';
 import { eq } from 'drizzle-orm';
 import { getDB, users } from '~/util/db';
-import { Session } from '@auth/qwik';
+import type { Session } from '@auth/qwik';
+import { discordLink } from './discord';
 
 export const onGet: RequestHandler = async (requestEvent) => {
   const { url, redirect, env, sharedMap } = requestEvent;
@@ -13,70 +14,34 @@ export const onGet: RequestHandler = async (requestEvent) => {
     throw redirect(302, '/login/');
   }
 
-  if (!code) {
-    throw redirect(302, '/profile?error=discord_no_code');
+  if (!code?.trim()) {
+    throw redirect(302, '/profile/?error=discord_no_code');
   }
 
-  const clientId = env.get('AUTH_DISCORD_ID') || '';
-  const clientSecret = env.get('AUTH_DISCORD_SECRET') || '';
-  const redirectUri = env.get('DISCORD_REDIRECT_URI') || '';
-
+  let linked = false;
   try {
-    // 1. Exchange code for token
-    const tokenResponse = await fetch('https://discord.com/api/oauth2/token', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: new URLSearchParams({
-        client_id: clientId,
-        client_secret: clientSecret,
-        grant_type: 'authorization_code',
-        code,
-        redirect_uri: redirectUri,
-      }),
+    const account = await discordLink(code, {
+      clientId: env.get('AUTH_DISCORD_ID'),
+      clientSecret: env.get('AUTH_DISCORD_SECRET'),
+      redirectUri: env.get('DISCORD_REDIRECT_URI'),
     });
-
-    if (!tokenResponse.ok) {
-      const errorData = await tokenResponse.text();
-      console.error('Discord token exchange failed', errorData);
-      throw new Error('Failed to exchange Discord code');
+    if (account) {
+      const [row] = await getDB()
+        .update(users)
+        .set({ discordAccount: account })
+        .where(eq(users.id, userId))
+        .returning({ id: users.id });
+      linked = !!row;
     }
-
-    const tokenData: { access_token: string } = await tokenResponse.json();
-    const accessToken = tokenData.access_token;
-
-    // 2. Fetch user profile
-    const userResponse = await fetch('https://discord.com/api/users/@me', {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-    });
-
-    if (!userResponse.ok) {
-      throw new Error('Failed to fetch Discord user profile');
-    }
-
-    const discordUser: {
-      username: string;
-      discriminator?: string;
-      id: string;
-    } = await userResponse.json();
-    const discordTag = `${discordUser.username}#${discordUser.discriminator || '0'}`;
-    const discordId = discordUser.id;
-
-    // 3. Update user's discord account in database
-    const db = getDB();
-    await db
-      .update(users)
-      .set({
-        discordAccount: `${discordTag} (${discordId})`,
-      })
-      .where(eq(users.id, userId));
-
-    throw redirect(302, '/profile?success=discord_linked');
-  } catch (err) {
-    console.error('Discord OAuth failed', err);
-    throw redirect(302, '/profile?error=discord_link_failed');
+  } catch {
+    console.error('Could not store the Discord account link.');
   }
+
+  // Qwik implements a redirect by throwing. Keep it outside the error handler.
+  throw redirect(
+    302,
+    linked
+      ? '/profile/?success=discord_linked'
+      : '/profile/?error=discord_link_failed'
+  );
 };
