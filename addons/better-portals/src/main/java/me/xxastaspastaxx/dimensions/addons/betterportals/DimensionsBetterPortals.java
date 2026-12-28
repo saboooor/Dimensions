@@ -17,6 +17,7 @@ import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPriority;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.completePortal.PortalEntity;
 import me.xxastaspastaxx.dimensions.completePortal.PortalGeometry;
+import me.xxastaspastaxx.dimensions.completePortal.PortalLinks;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause;
@@ -221,8 +222,15 @@ public class DimensionsBetterPortals extends DimensionsAddon implements Listener
       outbound.remove(false);
       return false;
     }
-    origin.setLinkedPortal(linked);
-    linked.setLinkedPortal(origin);
+    // Creating either renderer can run other plugin code. The peer may have changed meanwhile.
+    if (!PortalLinks.connect(origin, linked)) {
+      try {
+        outbound.remove(false);
+      } finally {
+        inbound.remove(false);
+      }
+      return false;
+    }
     showView(origin, outbound, mirrored);
     showView(linked, inbound, mirrored);
     return true;

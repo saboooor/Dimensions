@@ -119,6 +119,25 @@ class BetterViewsTest {
   }
 
   @Test
+  void aLinkClaimedDuringRenderingWinsAndBothTemporaryViewsAreRemoved() {
+    var winner = portal(40);
+    when(api.createPortal(any(), any(), any(), any(), eq("dimensions")))
+        .thenReturn(forward)
+        .thenAnswer(
+            call -> {
+              when(second.getLinkedPortal()).thenReturn(winner);
+              return reverse;
+            });
+    assertFalse(addon.installViews(first, second, false));
+    verify(forward).remove(false);
+    verify(reverse).remove(false);
+    verify(first, never()).setLinkedPortal(any());
+    verify(second, never()).setLinkedPortal(any());
+    verify(first, never()).setTag(any(), any());
+    verify(second, never()).setTag(any(), any());
+  }
+
+  @Test
   void aFailedReverseRendererCannotLeaveHalfAView() {
     when(api.createPortal(any(), any(), any(), any(), eq("dimensions")))
         .thenReturn(forward, (BetterPortal) null);
