@@ -23,6 +23,7 @@ import Lock from 'lucide-icons-qwik/icons/Lock';
 import Download from 'lucide-icons-qwik/icons/Download';
 import FolderOpen from 'lucide-icons-qwik/icons/FolderOpen';
 import { downloadFile } from './downloadFile';
+import { copyConfig, type ConfigCopy } from './configCopy';
 import { particleBundle, ParticlePackError } from './particlePack';
 import { openProjectFile, projectFile, ProjectFileError } from './projectFile';
 import Clipboard from 'lucide-icons-qwik/icons/Clipboard';
@@ -222,6 +223,7 @@ export default component$(() => {
   });
 
   const canvasRef = useSignal<HTMLCanvasElement>();
+  const yamlOutput = useSignal<HTMLTextAreaElement>();
 
   const published = useSignal(loaderSig.value.portalPublic === 1);
   const publishing = useSignal(false);
@@ -295,7 +297,8 @@ export default component$(() => {
     showAddParticleLayerModal: false,
     showConfigModal: false,
     configYaml: '',
-    copiedConfig: false,
+    copyStatus: 'ready' as ConfigCopy['copyStatus'],
+    copyId: 0,
   });
 
   const saveDesign = $(async () => {
@@ -341,7 +344,11 @@ export default component$(() => {
 
   const generateYaml = $(() => {
     const { data } = buildProject(store, project);
-    store.configYaml = YamlConverter.convert(Settings.toNested(data));
+    const yaml = YamlConverter.convert(Settings.toNested(data));
+    if (store.configYaml !== yaml) {
+      store.copyStatus = 'ready';
+      store.configYaml = yaml;
+    }
   });
 
   // Auto-update configYaml for sidebar preview
@@ -373,12 +380,21 @@ export default component$(() => {
 
   const copyYaml = $(async () => {
     await generateYaml();
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      await navigator.clipboard.writeText(store.configYaml);
-      store.copiedConfig = true;
-      setTimeout(() => {
-        store.copiedConfig = false;
+    await copyConfig(store, navigator);
+  });
+
+  // eslint-disable-next-line qwik/no-use-visible-task
+  useVisibleTask$(({ track, cleanup }) => {
+    const status = track(() => store.copyStatus);
+    if (status === 'manual') {
+      const output = track(() => yamlOutput.value);
+      output?.focus();
+      output?.select();
+    } else if (status === 'copied') {
+      const timer = setTimeout(() => {
+        store.copyStatus = 'ready';
       }, 2000);
+      cleanup(() => clearTimeout(timer));
     }
   });
 
@@ -1276,14 +1292,17 @@ export default component$(() => {
                   <button
                     class="flex h-6 cursor-pointer items-center gap-1 rounded bg-gray-900 px-2 text-[11px] font-semibold text-gray-300 transition-colors hover:bg-gray-800 hover:text-white"
                     title="Copy YAML"
-                    onClick$={() => void copyYaml()}
+                    disabled={store.copyStatus === 'pending'}
+                    onClick$={copyYaml}
                   >
-                    {store.copiedConfig ? (
+                    {store.copyStatus === 'copied' ? (
                       <Check size={12} class="text-emerald-400" />
                     ) : (
                       <Clipboard size={12} />
                     )}
-                    <span>{store.copiedConfig ? 'Copied' : 'Copy'}</span>
+                    <span>
+                      {store.copyStatus === 'copied' ? 'Copied' : 'Copy'}
+                    </span>
                   </button>
                   <button
                     class="flex h-6 cursor-pointer items-center gap-1 rounded bg-gray-900 px-2 text-[11px] font-semibold text-gray-300 transition-colors hover:bg-gray-800 hover:text-white"
@@ -1484,7 +1503,11 @@ export default component$(() => {
               </div>
               <button
                 class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-gray-500 transition-colors hover:text-gray-300"
-                onClick$={() => (store.showConfigModal = false)}
+                aria-label="Close configuration preview"
+                onClick$={() => {
+                  store.copyStatus = 'ready';
+                  store.showConfigModal = false;
+                }}
               >
                 <X size={16} />
               </button>
@@ -1497,14 +1520,17 @@ export default component$(() => {
               <div class="flex items-center gap-2">
                 <button
                   class="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-gray-800 bg-gray-900 px-3 text-xs font-semibold text-gray-200 transition-all hover:border-gray-700 hover:bg-gray-800"
-                  onClick$={() => void copyYaml()}
+                  disabled={store.copyStatus === 'pending'}
+                  onClick$={copyYaml}
                 >
-                  {store.copiedConfig ? (
+                  {store.copyStatus === 'copied' ? (
                     <Check size={14} class="text-emerald-400" />
                   ) : (
                     <Clipboard size={14} />
                   )}
-                  <span>{store.copiedConfig ? 'Copied!' : 'Copy'}</span>
+                  <span>
+                    {store.copyStatus === 'copied' ? 'Copied!' : 'Copy'}
+                  </span>
                 </button>
                 <button
                   class="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white shadow-md transition-all hover:bg-emerald-500"
@@ -1515,9 +1541,21 @@ export default component$(() => {
                 </button>
               </div>
             </div>
-            <pre class="lum-card max-h-[420px] overflow-x-auto overflow-y-auto rounded-xl border border-gray-800 bg-gray-950 p-4 font-mono text-xs leading-relaxed whitespace-pre text-emerald-400 select-all">
-              {store.configYaml}
-            </pre>
+            {store.copyStatus === 'manual' && (
+              <p role="status" class="text-sm text-amber-200">
+                Automatic copy is unavailable. Copy the selected YAML with
+                Ctrl+C or ⌘C, use your device’s Copy action, or download the
+                file.
+              </p>
+            )}
+            <textarea
+              ref={yamlOutput}
+              readOnly
+              aria-label="Generated portal YAML"
+              wrap="off"
+              class="lum-card h-80 max-h-[50vh] resize-y overflow-auto rounded-xl border border-gray-800 bg-gray-950 p-4 font-mono text-xs leading-relaxed text-emerald-400 focus:ring-2 focus:ring-emerald-400"
+              value={store.configYaml}
+            />
           </div>
         </div>
       )}
