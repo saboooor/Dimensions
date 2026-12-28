@@ -1,5 +1,6 @@
 package me.xxastaspastaxx.dimensions;
 
+import java.util.Locale;
 import org.bukkit.Axis;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.BlockData;
@@ -26,61 +27,39 @@ public class AxisOrFace {
    */
   public AxisOrFace(String axisOrFace) {
 
+    String name = axisOrFace.trim().toUpperCase(Locale.ROOT);
+    if (name.equals("ALL")) return;
     try {
-      axis = Axis.valueOf(axisOrFace.toUpperCase());
-    } catch (IllegalArgumentException e) {
+      axis = Axis.valueOf(name);
+    } catch (IllegalArgumentException notAxis) {
+      try {
+        face = BlockFace.valueOf(name);
+      } catch (IllegalArgumentException notFace) {
+        // Retain unrestricted matching for legacy values that name neither enum.
+      }
     }
-
-    try {
-      face = BlockFace.valueOf(axisOrFace.toUpperCase());
-    } catch (IllegalArgumentException e) {
-    }
   }
 
-  private Axis getAxis() {
-    return axis;
+  /** Whether this block can be placed with the requested orientation. */
+  public boolean supports(BlockData blockData) {
+    if (axis != null) return blockData instanceof Orientable data && data.getAxes().contains(axis);
+    if (face != null)
+      return blockData instanceof Directional data && data.getFaces().contains(face);
+    return true;
   }
 
-  private boolean isAxis() {
-    return axis != null;
-  }
-
-  private BlockFace getFace() {
-    return face;
-  }
-
-  private boolean isFace() {
-    return face != null;
-  }
-
-  /**
-   * Changes the block data to be placed either along the set Axis or facing the set BlockFace
-   *
-   * @param blockData the BlockData that is going to be corrected
-   * @return the BlockData with the correct Axis/Face
-   */
+  /** Apply a supported orientation, leaving other blocks unchanged. */
   public BlockData getNewData(BlockData blockData) {
-    if (isAxis()) {
-      ((Orientable) blockData).setAxis(getAxis());
-    } else if (isFace()) {
-      ((Directional) blockData).setFacing(getFace());
-    }
-
+    if (!supports(blockData)) return blockData;
+    if (axis != null) ((Orientable) blockData).setAxis(axis);
+    else if (face != null) ((Directional) blockData).setFacing(face);
     return blockData;
   }
 
-  /**
-   * Check if the block data has the correct Axis/Face
-   *
-   * @param blockData the blockdata that is going to be checkd
-   * @return true if the block data has the correct Axis/Face
-   */
+  /** Match the actual orientation without assuming all materials are directional. */
   public boolean isData(BlockData blockData) {
-    if (isAxis() && !((Orientable) blockData).getAxis().equals(getAxis())) return false;
-    if (isFace()
-        && !((Directional) blockData).getFacing().equals(getFace())
-        && ((Directional) blockData).getFaces().contains(getFace())) return false;
-
+    if (axis != null) return blockData instanceof Orientable data && data.getAxis() == axis;
+    if (face != null) return blockData instanceof Directional data && data.getFacing() == face;
     return true;
   }
 }

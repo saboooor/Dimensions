@@ -174,8 +174,16 @@ public class CustomPortalLoader {
       if (outsideMaterial == null || !outsideMaterial.isBlock()) {
         throw new IllegalArgumentException("Portal.Frame.Material must be a block");
       }
-      AxisOrFace outsideBlockDir =
-          new AxisOrFace(portalConfig.getString("Portal.Frame.Face", "all"));
+      String frameFace = portalConfig.getString("Portal.Frame.Face", "all");
+      AxisOrFace outsideBlockDir = new AxisOrFace(frameFace);
+      if (!frameFace.equalsIgnoreCase("all")
+          && !outsideBlockDir.supports(outsideMaterial.createBlockData()))
+        throw new IllegalArgumentException(
+            "Portal.Frame.Face "
+                + frameFace
+                + " is not supported by "
+                + outsideMaterial
+                + ". Use all for unrestricted frames.");
 
       String inside = portalConfig.getString("Portal.InsideMaterial", "NETHER_PORTAL");
       Material insideMaterial =
