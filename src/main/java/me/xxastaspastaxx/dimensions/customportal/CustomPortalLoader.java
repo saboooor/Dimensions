@@ -27,7 +27,6 @@ import org.bukkit.block.data.Directional;
 import org.bukkit.block.data.MultipleFacing;
 import org.bukkit.block.data.Orientable;
 import org.bukkit.configuration.InvalidConfigurationException;
-import org.bukkit.entity.EntityType;
 
 /** Loads all the custom portals */
 public class CustomPortalLoader {
@@ -200,19 +199,10 @@ public class CustomPortalLoader {
               "Options.EnableEntitiesTeleport", DimensionsSettings.enableEntitiesTeleport);
       boolean enableMobsTeleport = portalConfig.getBoolean("Options.EnableMobsTeleport", true);
 
-      HashMap<EntityType, EntityType> entityTransformation = new HashMap<EntityType, EntityType>();
-      for (String entity : portalConfig.getStringList("Entities.Transformation")) {
-        String[] spl = entity.toUpperCase().split("->");
-        entityTransformation.put(EntityType.valueOf(spl[0]), EntityType.valueOf(spl[1]));
-      }
-
+      var entityTransformation = EntityRules.transformations(portalConfig);
       SpawnDelay spawningDelay =
           SpawnDelay.parse(portalConfig.getString("Entities.Spawning.Delay", "5000-10000"));
-      HashMap<EntityType, Integer> entitySpawning = new HashMap<EntityType, Integer>();
-      for (String entity : portalConfig.getStringList("Entities.Spawning.List")) {
-        String[] spl = entity.toUpperCase().split(";");
-        entitySpawning.put(EntityType.valueOf(spl[0]), Integer.parseInt(spl[1]));
-      }
+      var entitySpawning = EntityRules.spawnChances(portalConfig);
       CustomPortal portal =
           new CustomPortal(
               portalID,
@@ -392,8 +382,8 @@ public class CustomPortalLoader {
     commentsMap.put(
         "Entities.Spawning.List",
         Arrays.asList(
-            "List of entities that can spawn from the portal and their weight/chance (format:"
-                + " ENTITY;WEIGHT)"));
+            "Roll each ENTITY;PERCENT entry in order until one succeeds. Percent must be 0 to"
+                + " 100."));
 
     return Map.copyOf(commentsMap);
   }

@@ -1,7 +1,7 @@
 ---
 title: Portal configuration
 date_created: 08-08-2022
-last_updated: 12-27-2026
+last_updated: 12-28-2026
 description: Choose materials, frame limits, destinations and exit behavior for a portal
 ---
 
@@ -87,6 +87,30 @@ The resulting frame must fit the configured minimum and maximum sizes. Horizonta
 - `Options.LightLevel` ranges from 0 to 15. Zero disables the light.
 - `Options.EnableParticles` defaults to `true`. `Portal.ParticlesColor` uses red, green and blue values from 0 to 255, such as `92;196;253`.
 - `Portal.BreakEffect` selects the break sound and defaults to `BLOCK_GLASS_BREAK`.
+
+## Entity rules
+
+Merge these keys into your existing `Options` and `Entities` sections to let mobs travel, transform cows into pigs and occasionally spawn a mob at the entrance.
+
+```yaml
+Options:
+  EnableEntitiesTeleport: true
+  EnableMobsTeleport: true
+Entities:
+  Transformation:
+    - "COW -> PIG"
+  Spawning:
+    Delay: 30s
+    List:
+      - "ZOMBIE;10"
+      - "SKELETON;20"
+```
+
+Each spawn attempt rolls the entries in file order and stops at the first success. In this example, zombies have a 10% chance. Skeletons get a 20% roll only when the zombie roll fails, giving an overall 18% chance. Percentages must be whole numbers from 0 to 100. For repeated entity types, the last value wins and the first position is kept.
+
+Use Bukkit entity names, with or without the `minecraft:` prefix. A replacement or spawn target must be spawnable. Players cannot be transformed. On Folia, a transformation requires the same region to own the original entity and destination. If the replacement cannot be created safely, the original stays in place.
+
+Invalid entries prevent that portal definition from loading. Check the file and entry number in the server log.
 
 ## Entities.Spawning.Delay
 
