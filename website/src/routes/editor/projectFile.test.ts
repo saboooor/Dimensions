@@ -91,11 +91,11 @@ test('opening a file is a single undoable edit and replaces hidden settings only
   );
   expect(history.past).toEqual([before]);
   step(history, store, 'undo');
-  expect(snapshot(store)).toBe(before);
+  expect(snapshot(store)).toEqual(before);
   expect(store.selectedParticleLayerId).toBeNull();
   expect(buildProject(store, source).data).toMatchObject(source.data);
   step(history, store, 'redo');
-  expect(snapshot(store)).toBe(after);
+  expect(snapshot(store)).toEqual(after);
   expect(store.selectedParticleLayerId).toBe('green');
 });
 
@@ -133,7 +133,7 @@ test('invalid versions, settings, names, nested unsafe keys and malformed files 
     await expect(
       openProjectFile(new File([content], 'bad.json'), store, history)
     ).rejects.toThrow(ProjectFileError);
-    expect(snapshot(store)).toBe(before);
+    expect(snapshot(store)).toEqual(before);
     expect(history).toEqual(createHistory());
   }
   expect(() => projectFile({ ...store, portalID: '../bad' }, null)).toThrow(
@@ -219,9 +219,9 @@ test('opening a server YAML replaces the draft once, keeps add-ons and round tri
   expect(history.past).toEqual([before]);
   const imported = snapshot(store);
   step(history, store, 'undo');
-  expect(snapshot(store)).toBe(before);
+  expect(snapshot(store)).toEqual(before);
   step(history, store, 'redo');
-  expect(snapshot(store)).toBe(imported);
+  expect(snapshot(store)).toEqual(imported);
   store.targetWorld = 'sun';
   const reopened = draft();
   await openProjectFile(projectFile(store, null), reopened, createHistory());
@@ -301,7 +301,7 @@ test('invalid or unrelated YAML cannot replace a draft or change history', async
       openProjectFile(new File([content], 'bad.yml'), store, history),
       content.slice(-65)
     ).rejects.toThrow(ProjectFileError);
-    expect(snapshot(store)).toBe(before);
+    expect(snapshot(store)).toEqual(before);
     expect(history).toEqual(createHistory());
   }
   for (const name of ['.hidden.yml', '../file.yml', 'bad name.yml']) {

@@ -1,4 +1,4 @@
-import { type EditorState, snapshot } from './history';
+import { type EditorState, sameSnapshot, snapshot } from './history';
 import { buildProject } from './project';
 import { savedProject, type PortalProject } from './projectSchema';
 
@@ -56,5 +56,5 @@ export async function saveDraft(
     );
 
   // Preserve edits made while either the request or the response body was pending.
-  return { id, original, changed: before !== snapshot(store) };
+  return { id, original, changed: !sameSnapshot(before, snapshot(store)) };
 }

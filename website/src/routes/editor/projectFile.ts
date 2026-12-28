@@ -1,6 +1,12 @@
 import { maxFrameSize } from './frameSize';
 import { load, YAML11_SCHEMA } from 'js-yaml';
-import { type EditorState, type History, record, snapshot } from './history';
+import {
+  type EditorState,
+  type History,
+  record,
+  sameSnapshot,
+  snapshot,
+} from './history';
 import {
   buildProject,
   initialDesign,
@@ -135,7 +141,7 @@ export async function openProjectFile(
   const { particleLayers, particleFreq, ...base } = /\.ya?ml$/i.test(file.name)
     ? decodePortal(raw, file.name)
     : decode(raw);
-  if (before !== snapshot(store))
+  if (!sameSnapshot(before, snapshot(store)))
     throw new ProjectFileError(
       'The design changed while opening the file. Open it again to replace the draft.'
     );

@@ -59,7 +59,7 @@ test('only design edits enter history and nested values round trip', () => {
   const changed = snapshot(store);
   record(history, changed);
   step(history, store, 'undo');
-  expect(snapshot(store)).toBe(initial);
+  expect(snapshot(store)).toEqual(initial);
   expect(store.portalEnabled).toBe(true);
   expect(store.orientation).toBe('vertical');
   expect(store.exitWidth).toBeNull();
@@ -69,7 +69,7 @@ test('only design edits enter history and nested values round trip', () => {
   expect(store.showConfigModal).toBe(true);
   record(history, snapshot(store));
   step(history, store, 'redo');
-  expect(snapshot(store)).toBe(changed);
+  expect(snapshot(store)).toEqual(changed);
   expect(store.portalEnabled).toBe(false);
   expect(store.orientation).toBe('horizontal');
   expect(store.exitWidth).toBe(8);
@@ -141,4 +141,31 @@ test('particle position and animation edits survive undo and redo', () => {
   expect(store.particleLayers[0].animation.rotate).toBe(false);
   step(history, store, 'redo');
   expect(store.particleLayers[0]).toEqual(changed);
+});
+
+test('history reuses imported settings but distinguishes files even with identical visible fields', () => {
+  const base = JSON.stringify({
+    data: { Addon: { Script: 'x'.repeat(900 * 1024) } },
+  });
+  const store = { ...design(), fileBase: base };
+  const history = createHistory();
+  for (let i = 0; i < 30; i++) {
+    store.width = i + 4;
+    record(history, snapshot(store));
+  }
+  expect(history.past).toHaveLength(29);
+  for (const entry of history.past) {
+    expect(entry.fileBase).toBe(base);
+    expect(entry.design.length).toBeLessThan(4096);
+  }
+  record(history, snapshot(store));
+  expect(history.past).toHaveLength(29);
+  const other = JSON.stringify({ data: { Addon: { Script: 'other' } } });
+  store.fileBase = other;
+  step(history, store, 'undo');
+  expect(store.fileBase).toBe(base);
+  expect(store.width).toBe(33);
+  step(history, store, 'redo');
+  expect(store.fileBase).toBe(other);
+  expect(store.width).toBe(33);
 });
