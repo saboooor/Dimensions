@@ -2,6 +2,7 @@ import { QwikAuth$ } from '@auth/qwik';
 import { DrizzleAdapter } from '@auth/drizzle-adapter';
 import Discord, { type DiscordProfile } from '@auth/qwik/providers/discord';
 import { getDB } from '~/util/db';
+import { createMember } from '~/util/createMember';
 import { discordAvatar } from '~/util/discordAvatar';
 
 import {
@@ -38,13 +39,16 @@ export const { onRequest, useSession, useSignIn, useSignOut } = QwikAuth$(
           },
         }),
       ],
-      adapter: DrizzleAdapter(db, {
-        usersTable: users,
-        accountsTable: accounts,
-        sessionsTable: sessions,
-        verificationTokensTable: verificationTokens,
-        authenticatorsTable: undefined,
-      }),
+      adapter: {
+        ...DrizzleAdapter(db, {
+          usersTable: users,
+          accountsTable: accounts,
+          sessionsTable: sessions,
+          verificationTokensTable: verificationTokens,
+          authenticatorsTable: undefined,
+        }),
+        createUser: (data) => createMember(db, data),
+      },
       trustHost: true,
       secret,
       callbacks: {
