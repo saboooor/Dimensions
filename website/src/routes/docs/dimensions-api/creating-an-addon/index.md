@@ -1,7 +1,7 @@
 ---
 title: Creating an addon
 date_created: 07-23-2022
-last_updated: 12-27-2026
+last_updated: 12-28-2026
 description: Register a Dimensions service provider and check the packaged add-on
 ---
 
@@ -16,6 +16,10 @@ Create a public class extending [DimensionsAddon](https://github.com/saboooor/Di
 - Register listeners in `onEnable(Dimensions plugin)`. The plugin calls this again on reload.
 - Read per-portal YAML in `registerPortal(YamlConfiguration config, CustomPortal portal)`.
 - Cancel your own tasks and release resources in `onDisable()`.
+
+Dimensions enables providers and calls `registerPortal` in priority order, from `HIGHEST` to `LOWEST`. Equal priorities keep their discovery order. Use `NORMAL` unless another add-on depends on your setup. Bukkit event handlers have their own event priorities.
+
+Replacing an add-on JAR requires a server restart. A configuration reload reuses the same provider instances, so clear per-run state in `onDisable()`.
 
 ## Service descriptor
 

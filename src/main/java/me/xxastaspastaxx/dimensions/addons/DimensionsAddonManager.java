@@ -7,10 +7,12 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
 import java.util.Set;
@@ -136,8 +138,32 @@ public class DimensionsAddonManager {
     }
   }
 
+  private void orderProviders() {
+    // Read each provider once, outside the comparator, so a broken dependency only affects
+    // its own add-on. The enum runs from HIGHEST to LOWEST and List.sort preserves ties.
+    var priorities = new IdentityHashMap<DimensionsAddon, DimensionsAddonPriority>();
+    for (var iter = loadedAddons.iterator(); iter.hasNext(); ) {
+      var addon = iter.next();
+      try {
+        priorities.put(
+            addon,
+            Objects.requireNonNullElse(addon.getAddonPriority(), DimensionsAddonPriority.NORMAL));
+      } catch (RuntimeException | LinkageError | ServiceConfigurationError error) {
+        pl.getLogger()
+            .log(
+                Level.WARNING,
+                "Could not determine priority for " + addon.getClass().getName(),
+                error);
+        disable(addon);
+        iter.remove();
+      }
+    }
+    loadedAddons.sort(Comparator.comparing(priorities::get));
+  }
+
   /** Enable all the addons */
   public void enableAddons() {
+    orderProviders();
     for (var iter = loadedAddons.iterator(); iter.hasNext(); ) {
       DimensionsAddon addon = iter.next();
       if (active.containsKey(addon)) continue;

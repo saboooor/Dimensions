@@ -129,6 +129,44 @@ class DimensionsAddonManagerTest {
   }
 
   @Test
+  void enableAndPortalRegistrationRespectPriorityWithoutReorderingTies() {
+    var manager = new DimensionsAddonManager(plugin);
+    var first = mock(DimensionsAddon.class);
+    var second = mock(DimensionsAddon.class);
+    var world = mock(DimensionsAddon.class);
+    var geometry = mock(DimensionsAddon.class);
+    when(geometry.getAddonPriority()).thenReturn(DimensionsAddonPriority.LOW);
+    when(first.getAddonPriority()).thenReturn(DimensionsAddonPriority.NORMAL);
+    when(world.getAddonPriority()).thenReturn(DimensionsAddonPriority.HIGHEST);
+    // Older providers can report null. Treat them like other normal-priority providers.
+    manager.getAddons().addAll(List.of(geometry, first, second, world));
+    var expected = List.of(world, first, second, geometry);
+    var sequence = inOrder(world, first, second, geometry);
+    for (int i = 0; i < 2; i++) {
+      manager.enableAddons();
+      assertEquals(expected, manager.getAddons());
+      for (var addon : expected) sequence.verify(addon).onEnable(plugin);
+      manager.unloadAll();
+    }
+    manager.onDisable();
+  }
+
+  @Test
+  void oneIncompatiblePriorityCannotStopOtherProviders() {
+    var manager = new DimensionsAddonManager(plugin);
+    var bad = mock(DimensionsAddon.class);
+    var good = mock(DimensionsAddon.class);
+    when(bad.getAddonPriority()).thenThrow(new NoClassDefFoundError("incompatible add-on"));
+    manager.getAddons().addAll(List.of(bad, good));
+    manager.enableAddons();
+    verify(good).onEnable(plugin);
+    verify(bad, never()).onEnable(plugin);
+    assertEquals(List.of(good), manager.getAddons());
+    verify(log).log(eq(Level.WARNING), anyString(), any(NoClassDefFoundError.class));
+    manager.onDisable();
+  }
+
+  @Test
   void unloadingOneProviderKeepsOtherListenersAndCommands() {
     var manager = new DimensionsAddonManager(plugin);
     var first = mock(DimensionsAddon.class);
