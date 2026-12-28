@@ -19,6 +19,12 @@ Open [Settings in the editor](/editor/?tab=settings) to configure a new portal.
 - **Enable Particles** controls the portal’s built-in particle effect.
 - **Auto-Build Exit Portal** controls whether Dimensions can build an exit frame at the destination.
 
+### Non-player travel
+
+Use **Server default** to follow `enableEntitiesTeleport` in the server configuration. **Block** restricts the entrance to players. **Allow** enables other entities such as dropped items. Switch off **Include mobs** to keep mobs out even when other non-player entities can travel.
+
+These choices leave player travel and [entity spawning rules](/docs/configuring-dimensions/portal-configuration/#entity-rules) unchanged.
+
 ### Allowed source worlds
 
 This list controls where players can ignite a portal. Leave it blank for every world or enter one exact world name per line. Names are case-sensitive. To allow all worlds except two, enter the following lines.

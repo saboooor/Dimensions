@@ -1,4 +1,5 @@
 import { addonFields, editAddons } from './addonSettings';
+import { entityTravel, editEntityTravel } from './entityTravel';
 import { exitSide, frameMaximum } from './frameSize';
 import { sourceWorlds, sourceWorldsText } from './sourceWorlds';
 import { isSection } from '../../util/portalSettings';
@@ -79,6 +80,7 @@ export function initialDesign(project: PortalProject | null, name: string) {
     maxHeight: null as number | null,
     targetWorld: data?.['World.Name'] ?? 'world_nether',
     allowedWorlds: sourceWorldsText(data?.['Options.AllowedWorlds']),
+    entityTravel: entityTravel(data),
     teleportDelay: data?.['Options.TeleportDelay'] ?? 4,
     enableParticles: data?.['Options.EnableParticles'] ?? true,
     exitPortalEnable: data?.['Options.ExitPortal.Enable'] ?? true,
@@ -151,6 +153,10 @@ export function buildProject(
   const original = baseProject(store, loaded);
   const id = store.portalID || 'testPortal';
   const previous = original?.data;
+  const settings = editAddons(
+    { ...previous, ...orientationEdit(store.orientation, previous) },
+    store
+  );
   const addons = store.addons
     .filter((addon) => addon.enabled)
     .map((addon) => addon.name);
@@ -168,10 +174,7 @@ export function buildProject(
       'Entities.Transformation': [],
       'Entities.Spawning.Delay': 0,
       'Entities.Spawning.List': [],
-      ...editAddons(
-        { ...previous, ...orientationEdit(store.orientation, previous) },
-        store
-      ),
+      ...editEntityTravel(settings, store.entityTravel),
       ...(store.lightLevel === portalLight(previous)
         ? {}
         : { 'Options.LightLevel': store.lightLevel }),

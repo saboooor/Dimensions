@@ -77,6 +77,9 @@ await checkPage('/editor/?tab=settings', {
   '#targetDimension': 1,
   '#lightLevel': 1,
   '#portalEnabled': 1,
+  '#include-mobs': 1,
+  '[role="group"][aria-labelledby="entity-travel"] button': 3,
+  '[role="group"][aria-labelledby="entity-travel"] button[aria-pressed="true"]': 1,
 });
 await checkPage('/editor/?tab=addons', {
   '#portal-orientation': 1,

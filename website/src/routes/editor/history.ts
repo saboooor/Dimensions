@@ -45,6 +45,7 @@ export function snapshot(store: EditorState): Snapshot {
       targetWorld: store.targetWorld,
       allowedWorlds: store.allowedWorlds,
       teleportDelay: store.teleportDelay,
+      entityTravel: store.entityTravel,
       enableParticles: store.enableParticles,
       exitPortalEnable: store.exitPortalEnable,
       exitWidth: store.exitWidth,

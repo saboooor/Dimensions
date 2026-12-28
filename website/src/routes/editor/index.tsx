@@ -58,6 +58,7 @@ import FileText from 'lucide-icons-qwik/icons/FileText';
 
 import { sourceWorldsHint } from './sourceWorlds';
 import { maxFrameSize } from './frameSize';
+import { EntityTravelPanel } from './EntityTravelPanel';
 import { ExitDimension } from './ExitDimension';
 import { EditorNumber } from './EditorNumber';
 import { ParticleTransform } from './ParticleTransform';
@@ -413,6 +414,8 @@ export default component$(() => {
     track(() => store.targetWorld);
     track(() => store.allowedWorlds);
     track(() => store.teleportDelay);
+    track(() => store.entityTravel?.mode);
+    track(() => store.entityTravel?.mobs);
     track(() => store.enableParticles);
     track(() => store.exitPortalEnable);
     track(() => store.exitWidth);
@@ -1429,6 +1432,7 @@ export default component$(() => {
                       />
                     </Label>
                   </div>
+                  <EntityTravelPanel rule={store.entityTravel} />
                   <div class="lum-card flex flex-col gap-3 p-4">
                     <div class="border-b border-gray-800/60 pb-2 text-[11px] font-bold tracking-wider text-gray-400 uppercase">
                       Lighting, particles &amp; exit
