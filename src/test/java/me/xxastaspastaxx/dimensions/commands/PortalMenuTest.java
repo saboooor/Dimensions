@@ -3,10 +3,14 @@ package me.xxastaspastaxx.dimensions.commands;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import me.xxastaspastaxx.dimensions.Dimensions;
+import me.xxastaspastaxx.dimensions.DimensionsScheduler;
+import me.xxastaspastaxx.dimensions.customportal.CustomPortalManager;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -14,6 +18,7 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.PluginManager;
@@ -120,5 +125,83 @@ class PortalMenuTest {
     when(event.getInventory()).thenReturn(mock(Inventory.class));
     command.onDrag(event);
     verify(event).setCancelled(true);
+  }
+
+  private final ArrayDeque<Runnable> pending = new ArrayDeque<>();
+  private final InventoryView view = mock(InventoryView.class);
+
+  private void enableNavigation(MockedStatic<DimensionsScheduler> scheduler) {
+    when(player.isOnline()).thenReturn(true);
+    when(player.getOpenInventory()).thenReturn(view);
+    when(player.hasPermission("dimensions.command.portals")).thenReturn(true);
+    when(player.hasPermission("dimensions.forceupdatebrowser")).thenReturn(true);
+    var plugin = mock(Dimensions.class);
+    dimensions.when(Dimensions::getInstance).thenReturn(plugin);
+    scheduler
+        .when(
+            () ->
+                DimensionsScheduler.runEntityDelayed(
+                    same(player), same(plugin), any(), isNull(), eq(1L)))
+        .thenAnswer(
+            call -> {
+              pending.add(call.getArgument(2));
+              return null;
+            });
+  }
+
+  private void select(Inventory inventory, int slot) {
+    when(view.getTopInventory()).thenReturn(inventory);
+    var event = click(inventory, slot);
+    when(event.getCurrentItem()).thenReturn(mock(ItemStack.class));
+    command.onClick(event);
+    verify(event).setCancelled(true);
+  }
+
+  @Test
+  void homeDoesNotReplaceAClosedMenuOrReopenAfterReload() {
+    var portals = mock(CustomPortalManager.class);
+    dimensions.when(Dimensions::getCustomPortalManager).thenReturn(portals);
+    when(portals.getCustomPortals()).thenReturn(new ArrayList<>());
+    try (var scheduler = mockStatic(DimensionsScheduler.class)) {
+      enableNavigation(scheduler);
+      var home = open();
+      select(home, 3);
+      assertEquals(1, inventories.size());
+      when(view.getTopInventory()).thenReturn(mock(Inventory.class));
+      pending.remove().run();
+      select(home, 3);
+      dimensions
+          .when(Dimensions::getCommandManager)
+          .thenReturn(mock(DimensionsCommandManager.class));
+      pending.remove().run();
+      assertEquals(1, inventories.size());
+      select(home, 3);
+      pending.remove().run();
+      assertEquals(2, inventories.size());
+      verify(player).openInventory(inventories.getLast());
+    }
+  }
+
+  @Test
+  void browseNavigationWaitsForTheViewerAndRechecksPermissions() {
+    try (var scheduler = mockStatic(DimensionsScheduler.class)) {
+      enableNavigation(scheduler);
+      command.showBrowsePage(player, 0, Collections.nCopies(46, mock(CachedPortal.class)));
+      var first = inventories.getLast();
+      select(first, 53);
+      assertEquals(1, inventories.size());
+      when(player.hasPermission("dimensions.forceupdatebrowser")).thenReturn(false);
+      pending.remove().run();
+      when(player.hasPermission("dimensions.forceupdatebrowser")).thenReturn(true);
+      select(first, 53);
+      when(player.isOnline()).thenReturn(false);
+      pending.remove().run();
+      assertEquals(1, inventories.size());
+      when(player.isOnline()).thenReturn(true);
+      select(first, 53);
+      pending.remove().run();
+      assertEquals(2, inventories.size());
+      verify(player).openInventory(inventories.getLast());
+    }
   }
 }

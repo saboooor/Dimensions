@@ -252,11 +252,38 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
         || slot < 0
         || slot >= current.getSize()
         || e.getCurrentItem() == null) return;
+    // Open inventories only after the click completes, on this player's region.
+    boolean shift = e.isShiftClick();
+    var commands = Dimensions.getCommandManager();
+    DimensionsScheduler.runEntityDelayed(
+        p,
+        Dimensions.getInstance(),
+        () -> {
+          if (commands == Dimensions.getCommandManager() && stillViewing(p, menu))
+            select(p, menu, slot, shift);
+        },
+        null,
+        1);
+  }
+
+  private boolean stillViewing(Player player, Menu menu) {
+    return player.isOnline()
+        && menu.getInventory().equals(player.getOpenInventory().getTopInventory())
+        && ("none".equals(getPermission()) || player.hasPermission(getPermission()));
+  }
+
+  private void select(Player p, Menu menu, int slot, boolean shift) {
     if (menu instanceof MainMenu) {
       if (slot == 3) updatePortalsMenu(p, 0);
       if (slot == 5) {
         if (p.hasPermission("dimensions.forceupdatebrowser")) {
-          catalog.show(p, e.isShiftClick(), portals -> showBrowsePage(p, 0, portals));
+          catalog.show(
+              p,
+              shift,
+              portals -> {
+                if (stillViewing(p, menu) && p.hasPermission("dimensions.forceupdatebrowser"))
+                  showBrowsePage(p, 0, portals);
+              });
         } else {
           p.sendMessage(
               DimensionsSettings.getPrefix()
@@ -269,16 +296,7 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
     } else if (menu instanceof LocalPage local) {
       if (slot >= LocalPage.SIZE) {
         int target = local.target(slot);
-        if (target != local.page)
-          DimensionsScheduler.runEntityDelayed(
-              p,
-              Dimensions.getInstance(),
-              () -> {
-                if (current.equals(p.getOpenInventory().getTopInventory()))
-                  updatePortalsMenu(p, target);
-              },
-              null,
-              1);
+        if (target != local.page) updatePortalsMenu(p, target);
         return;
       }
       String name = local.portalIds[slot];
@@ -290,6 +308,7 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
             DimensionsSettings.getPrefix()
                 .append(Component.text("That portal is no longer available.")));
     } else if (menu instanceof BrowsePage page) {
+      if (!p.hasPermission("dimensions.forceupdatebrowser")) return;
       if (slot >= Page.SIZE) {
         int target = page.target(slot);
         if (target != page.page) showBrowsePage(p, target, page.portals);
@@ -298,7 +317,7 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
       int index = page.page * Page.SIZE + slot;
       if (index >= page.portals.size()) return;
       CachedPortal cached = page.portals.get(index);
-      if (e.isShiftClick()) {
+      if (shift) {
         try {
           if (cached.download(p)) {
             p.sendMessage(
