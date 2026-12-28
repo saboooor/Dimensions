@@ -298,7 +298,6 @@ export default component$(() => {
     ...initialDesign(project, loaderSig.value.portalName),
     fileBase: null as string | null,
     activeTab: 'design' as 'design' | 'particles' | 'settings' | 'addons',
-    direction: 'NORTH',
     frameSearch: '',
     portalSearch: '',
     addons: loaderSig.value.addonsList.map((a) => ({
@@ -420,6 +419,15 @@ export default component$(() => {
   // The canvas owns one renderer for its lifetime, including across design edits.
   const preview = useSignal<NoSerialize<ParticlePreview>>();
   const paused = useSignal(false);
+  const previewFloor = useSignal(false);
+  const horizontal = useComputed$(
+    () =>
+      store.orientation === 'horizontal' ||
+      (store.orientation === 'both' && previewFloor.value)
+  );
+  const previewHeight = useComputed$(() =>
+    horizontal.value ? store.width : store.height
+  );
 
   // eslint-disable-next-line qwik/no-use-visible-task
   useVisibleTask$(({ track, cleanup }) => {
@@ -449,8 +457,9 @@ export default component$(() => {
       track(() => store.frameBlock),
       track(() => store.portalBlock),
       track(() => store.width),
-      track(() => store.height)
+      track(() => previewHeight.value)
     );
+    view.setHorizontal(track(() => horizontal.value));
     view.start();
   });
 
@@ -470,7 +479,7 @@ export default component$(() => {
     const freeze = track(() => paused.value);
     if (freeze)
       track(() =>
-        JSON.stringify([store.width, store.height, store.particleLayers])
+        JSON.stringify([store.width, previewHeight.value, store.particleLayers])
       );
     playback.sync(freeze);
   });
@@ -1593,8 +1602,19 @@ export default component$(() => {
               )}
               <div class="absolute top-4 right-4 left-4 z-10 flex flex-wrap items-center gap-2">
                 <span class="rounded-lg border border-gray-800/80 bg-black/60 px-2.5 py-1 text-[10px] font-bold tracking-wider text-gray-300 uppercase backdrop-blur-sm">
-                  {store.width} x {store.height} blocks
+                  {horizontal.value ? 'Floor' : 'Upright'} · {store.width} ×{' '}
+                  {previewHeight.value} blocks
                 </span>
+                {store.orientation === 'both' && (
+                  <button
+                    type="button"
+                    class="lum-btn bg-black/70 text-xs"
+                    disabled={!viewport.value}
+                    onClick$={() => (previewFloor.value = !previewFloor.value)}
+                  >
+                    {horizontal.value ? 'Preview upright' : 'Preview floor'}
+                  </button>
+                )}
                 {!store.portalEnabled && (
                   <button
                     type="button"

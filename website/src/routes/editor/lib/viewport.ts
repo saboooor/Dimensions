@@ -38,6 +38,7 @@ export class Viewport {
   width = 0;
   height = 0;
 
+  private horizontal = false;
   portalWidth = 4;
   portalHeight = 5;
   frameMat = "stone";
@@ -288,6 +289,17 @@ export class Viewport {
     }
   }
 
+  setHorizontal(horizontal: boolean): void {
+    if (this.events.signal.aborted || this.horizontal === horizontal) return;
+    this.horizontal = horizontal;
+    // Rotate the groups together. The exported points remain in the local
+    // (right, up, depth) coordinates used by the server's playLocal command.
+    const angle = horizontal ? -Math.PI / 2 : 0;
+    this.portalGroup.rotation.x = angle;
+    this.particleGroup.rotation.x = angle;
+    this.resetCamera();
+  }
+
   setDimensions(pw: number, ph: number): void {
     this.setPortal(this.frameMat, this.insideMat, pw, ph);
   }
@@ -400,7 +412,7 @@ export class Viewport {
     for (const x of [-this.portalWidth / 2, this.portalWidth / 2]) {
       for (const y of [-this.portalHeight / 2, this.portalHeight / 2]) {
         for (const z of [-0.5, 0.5]) {
-          corner.set(x, y, z).applyQuaternion(inverse);
+          corner.set(x, y, z).applyQuaternion(this.portalGroup.quaternion).applyQuaternion(inverse);
           const extent = Math.max(Math.abs(corner.y), Math.abs(corner.x) / this.camera.aspect);
           distance = Math.max(distance, corner.z + extent / slope);
         }
@@ -427,7 +439,7 @@ export class Viewport {
 
   resetCamera(): void {
     this.cameraAngleY = 0.4;
-    this.cameraAngleX = 0.3;
+    this.cameraAngleX = this.horizontal ? 0.95 : 0.3;
     this.cameraDistance = this.fittedDistance = 12;
     this._updateCameraPosition();
     this.fitPortal(true);

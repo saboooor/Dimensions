@@ -229,7 +229,9 @@ function expectFrameVisible(view: Viewport) {
   for (const x of [-view.portalWidth / 2, view.portalWidth / 2]) {
     for (const y of [-view.portalHeight / 2, view.portalHeight / 2]) {
       for (const z of [-0.5, 0.5]) {
-        const point = new Vector3(x, y, z).project(view.camera);
+        const point = new Vector3(x, y, z)
+          .applyQuaternion(view.portalGroup.quaternion)
+          .project(view.camera);
         expect(Math.abs(point.x)).toBeLessThan(0.91);
         expect(Math.abs(point.y)).toBeLessThan(0.91);
         expect(Math.abs(point.z)).toBeLessThan(1);
@@ -345,5 +347,50 @@ test('a maximum-size frame stays visible through the full zoom range on a narrow
   expect(inside.count).toBe(126 * 126 * 2);
   view.zoomBy(10000);
   expectFrameVisible(view);
+  view.dispose();
+});
+
+test('horizontal previews turn the frame and particles together while exporting local offsets', () => {
+  const { view, canvas } = setup();
+  Object.assign(canvas.parentElement!, { clientWidth: 248, clientHeight: 640 });
+  view.resize();
+  view.setDimensions(42, 42);
+  view.updateParticles(
+    [
+      {
+        name: 'ring',
+        enabled: true,
+        section: 'portal',
+        particle: { type: 'REDSTONE', color: { r: 1, g: 2, b: 3 }, size: 1 },
+        shape: { type: 'ring', params: { density: 12, radius: 2 } },
+        position: { x: 1, y: 2, z: 3 },
+        animation: { rotate: false, rotateSpeed: 0, float: false },
+      },
+    ],
+    0
+  );
+  const original = view.captureParticles();
+  const batches = [...view.portalGroup.children];
+  view.setHorizontal(true);
+  expectFrameVisible(view);
+  for (const group of [view.portalGroup, view.particleGroup]) {
+    const point = group.localToWorld(new Vector3(1, 2, 3));
+    expect(point.x).toBeCloseTo(1);
+    expect(point.y).toBeCloseTo(3);
+    expect(point.z).toBeCloseTo(-2);
+  }
+  expect(view.captureParticles()).toEqual(original);
+  const distance = view.cameraDistance;
+  view.zoomBy(-1);
+  view.setHorizontal(true);
+  expect(view.cameraDistance).toBe(distance - 1);
+  view.resetCamera();
+  expectFrameVisible(view);
+  view.setHorizontal(false);
+  expectFrameVisible(view);
+  expect(view.portalGroup.rotation.x).toBe(0);
+  expect(view.particleGroup.rotation.x).toBe(0);
+  expect(view.portalGroup.children[0]).toBe(batches[0]);
+  expect(view.portalGroup.children[1]).toBe(batches[1]);
   view.dispose();
 });

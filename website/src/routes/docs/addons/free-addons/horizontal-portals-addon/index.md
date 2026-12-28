@@ -28,4 +28,6 @@ Addon:
 
 Flat frames use the width limits on both sides. A width range of 4–8 blocks allows a 4 × 7 floor portal. With no fixed exit width, a new horizontal exit keeps both lengths. A fixed width makes a square horizontal exit. Upright portals use both width and height.
 
+The editor previews the smallest permitted floor frame as a square. In **Both** mode, use **Preview floor** and **Preview upright** to switch views. These buttons leave the YAML unchanged. The particle layer moves with the frame.
+
 When matching size is required, both lengths must agree. Matching the axis also separates horizontal and upright portals. On a proxy network, check that the destination server accepts the incoming orientation.
