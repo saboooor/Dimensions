@@ -1,4 +1,4 @@
-import { claimAdPoints, toggleAds } from './adPoints';
+import { claimAdPoints, pointsSummary, toggleAds } from './adPoints';
 import { component$ } from '@qwik.dev/core';
 import {
   routeAction$,
@@ -12,7 +12,6 @@ import { redeemPoints } from './redeemPoints';
 import Coins from 'lucide-icons-qwik/icons/Coins';
 import {
   getDB,
-  users,
   subscriptionCoupons,
   claimRewards,
   claimRequests,
@@ -31,10 +30,7 @@ export const usePointsLoader = routeLoader$(async (requestEvent) => {
 
   const db = getDB();
 
-  // Fetch current user details
-  const user = await db.query.users.findFirst({
-    where: eq(users.id, session?.user?.id),
-  });
+  const user = await pointsSummary(db, session.user.id);
 
   if (!user) {
     throw requestEvent.redirect(302, '/logout');
@@ -90,16 +86,28 @@ export const useRedeemCodeAction = routeAction$(
 /**
  * Action to toggle rewarded ads on/off.
  */
-export const useToggleAdsAction = routeAction$(async (_, requestEvent) => {
-  const session = requestEvent.sharedMap.get('session') as Session | undefined;
-  if (!session?.user?.id) return { success: false, message: 'Not logged in.' };
-  try {
-    return await toggleAds(getDB(), session.user.id);
-  } catch (err) {
-    console.error('Toggle ads error:', err);
-    return { success: false, message: 'Failed to update ad settings.' };
-  }
-});
+export const useToggleAdsAction = routeAction$(
+  async ({ enabled, cost }, requestEvent) => {
+    const session = requestEvent.sharedMap.get('session') as
+      | Session
+      | undefined;
+    if (!session?.user?.id)
+      return { success: false, message: 'Not logged in.' };
+    try {
+      return await toggleAds(getDB(), session.user.id, {
+        enabled: Number(enabled),
+        cost: Number(cost),
+      });
+    } catch (err) {
+      console.error('Toggle ads error:', err);
+      return { success: false, message: 'Failed to update ad settings.' };
+    }
+  },
+  zod$({
+    enabled: z.enum(['0', '1']),
+    cost: z.string().regex(/^\d+$/).max(16),
+  })
+);
 
 /**
  * Action to claim daily rewarded ad points.
@@ -230,6 +238,7 @@ export default component$(() => {
           <RedeemCodeCard redeemSig={redeemSig} />
           <EarnPointsCard
             enabledAds={user.enabledAds}
+            disableCost={user.disableCost}
             hasClaimedToday={hasClaimedToday}
             toggleAdsSig={toggleAdsSig}
             claimAdsSig={claimAdsSig}
