@@ -240,14 +240,10 @@ public class CompletePortalManager {
       if (!complete.getCustomPortal().equals(sample.getCustomPortal())
           || !complete.getCenter().getWorld().equals(teleportLocation.getWorld())) continue;
       if (DimensionsSettings.ignoreLinkedPortals && complete.getLinkedPortal() != null) continue;
-      if (sameAxis
-          && sample.getPortalGeometry().iszAxis() != complete.getPortalGeometry().iszAxis())
-        continue;
-      if (sameSize
-          && (sample.getPortalGeometry().getPortalWidth()
-                  != complete.getPortalGeometry().getPortalWidth()
-              || sample.getPortalGeometry().getPortalHeight()
-                  != complete.getPortalGeometry().getPortalHeight())) continue;
+      if ((sameAxis || sameSize)
+          && !sample
+              .getPortalGeometry()
+              .matchesFrame(complete.getPortalGeometry(), sameAxis, sameSize)) continue;
       if (!predicate.test(complete)) continue;
       Location temp = complete.getCenter();
       double dist =

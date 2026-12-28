@@ -75,6 +75,20 @@ public class PortalGeometry {
     return zAxis;
   }
 
+  /** Compare physical frames, independently of any fixed destination settings. */
+  boolean matchesFrame(PortalGeometry other, boolean sameAxis, boolean sameSize) {
+    boolean flat = getMin().getY() == getMax().getY();
+    boolean otherFlat = other.getMin().getY() == other.getMax().getY();
+    if (flat != otherFlat) return false;
+    if (sameAxis && iszAxis() != other.iszAxis()) return false;
+    if (!sameSize) return true;
+    if (getPortalWidth() != other.getPortalWidth()) return false;
+    // Both horizontal frames have zero height. Compare the second edge along Z.
+    return flat
+        ? getMax().getZ() - getMin().getZ() == other.getMax().getZ() - other.getMin().getZ()
+        : getPortalHeight() == other.getPortalHeight();
+  }
+
   /** Get the center of the portal */
   public Vector getCenter() {
     return center;

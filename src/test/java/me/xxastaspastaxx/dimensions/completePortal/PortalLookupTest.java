@@ -63,6 +63,44 @@ class PortalLookupTest {
     assertSame(portal, manager.createNew(portal, null, LOAD_PORTAL, null));
   }
 
+  private CompletePortal shapedPortal(Vector min, Vector max) {
+    var candidate = mock(CompletePortal.class);
+    var shape = new PortalGeometry(min, max);
+    when(candidate.getCustomPortal()).thenReturn(type);
+    when(candidate.getWorld()).thenReturn(world);
+    when(candidate.getCenter()).thenReturn(shape.getCenter().toLocation(world));
+    when(candidate.getPortalGeometry()).thenReturn(shape);
+    return candidate;
+  }
+
+  @Test
+  void sameAxisDistinguishesFloorPortalsFromBothVerticalPlanes() {
+    var min = new Vector(0, 64, 0);
+    var horizontal = shapedPortal(min, new Vector(4, 64, 6));
+    var verticalX = shapedPortal(min, new Vector(4, 70, 0));
+    var verticalZ = shapedPortal(min, new Vector(0, 70, 4));
+    register(horizontal);
+    var at = horizontal.getCenter();
+    assertNull(manager.getNearestPortal(at, verticalX, 1, true, false));
+    assertNull(manager.getNearestPortal(at, verticalZ, 1, true, false));
+    assertSame(horizontal, manager.getNearestPortal(at, verticalX, 1, false, false));
+    register(verticalX);
+    assertSame(verticalX, manager.getNearestPortal(at, verticalZ, 1, false, true));
+    assertNull(manager.getNearestPortal(at, verticalZ, 1, true, true));
+  }
+
+  @Test
+  void sameSizeChecksTheDepthOfRectangularHorizontalPortals() {
+    var sample = shapedPortal(new Vector(0, 64, 0), new Vector(4, 64, 8));
+    var shortPortal = shapedPortal(new Vector(0, 64, 0), new Vector(4, 64, 4));
+    var exact = shapedPortal(new Vector(10, 64, 1), new Vector(14, 64, 9));
+    register(shortPortal);
+    register(exact);
+    var at = sample.getCenter();
+    assertSame(exact, manager.getNearestPortal(at, sample, 1, true, true));
+    assertSame(shortPortal, manager.getNearestPortal(at, sample, 1, true, false));
+  }
+
   @Test
   void membershipTracksRegistrationAndRemovalAcrossFallbackTransitions() {
     var local = portal(world, 0, 4, 0);
