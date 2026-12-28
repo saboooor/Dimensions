@@ -47,12 +47,7 @@ public class TpToClosestCommand extends DimensionsCommand {
 
     CompletePortal completePortal =
         Dimensions.getCompletePortalManager()
-            .getNearestPortal(
-                targetPlayer.getLocation(),
-                new CompletePortal(customPortal, null, null),
-                1,
-                false,
-                false);
+            .getNearestPortal(targetPlayer.getLocation(), customPortal);
     if (completePortal == null) {
       sender.sendMessage("§7[§cDimensions§7] §cCould not find a portal");
       return;

@@ -220,7 +220,7 @@ public class CompletePortalManager {
   /**
    * Get the nearest portal
    *
-   * @param teleportLocation the cetner of the search
+   * @param teleportLocation the center of the search
    * @param sample the portal to check for similarities
    * @param ratio the world ratio
    * @param sameAxis true to allow only portals with the same axis
@@ -234,16 +234,36 @@ public class CompletePortalManager {
       boolean sameAxis,
       boolean sameSize,
       Predicate<CompletePortal> predicate) {
-    double closestDistance = Math.pow(DimensionsSettings.searchRadius * ratio, 2);
+    if (sameAxis || sameSize) {
+      PortalGeometry frame = sample.getPortalGeometry();
+      return findNearestPortal(
+          teleportLocation,
+          sample.getCustomPortal(),
+          ratio,
+          candidate ->
+              frame.matchesFrame(candidate.getPortalGeometry(), sameAxis, sameSize)
+                  && predicate.test(candidate));
+    }
+    return findNearestPortal(teleportLocation, sample.getCustomPortal(), ratio, predicate);
+  }
+
+  /** Find the nearest entrance of a type without building a placeholder portal. */
+  public CompletePortal getNearestPortal(Location location, CustomPortal type) {
+    return findNearestPortal(location, type, 1, candidate -> true);
+  }
+
+  private CompletePortal findNearestPortal(
+      Location teleportLocation,
+      CustomPortal type,
+      double ratio,
+      Predicate<CompletePortal> predicate) {
+    double closestDistance = NumberConversions.square(DimensionsSettings.searchRadius * ratio);
+    World world = teleportLocation.getWorld();
     CompletePortal closestPortal = null;
     for (CompletePortal complete : completePortals) {
-      if (!complete.getCustomPortal().equals(sample.getCustomPortal())
-          || !complete.getCenter().getWorld().equals(teleportLocation.getWorld())) continue;
+      if (!complete.getCustomPortal().equals(type) || !complete.getWorld().equals(world)) continue;
       if (DimensionsSettings.ignoreLinkedPortals && complete.getLinkedPortal() != null) continue;
-      if ((sameAxis || sameSize)
-          && !sample
-              .getPortalGeometry()
-              .matchesFrame(complete.getPortalGeometry(), sameAxis, sameSize)) continue;
+      // Keep user predicates in registration order, including candidates outside the radius.
       if (!predicate.test(complete)) continue;
       Location temp = complete.getCenter();
       double dist =
@@ -262,7 +282,7 @@ public class CompletePortalManager {
   /**
    * Get the nearest portal
    *
-   * @param teleportLocation the cetner of the search
+   * @param teleportLocation the center of the search
    * @param sample the portal to check for similarities
    * @param ratio the world ratio
    * @param sameAxis true to allow only portals with the same axis

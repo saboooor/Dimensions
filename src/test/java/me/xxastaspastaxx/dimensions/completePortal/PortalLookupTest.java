@@ -5,6 +5,7 @@ import static me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause.
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.util.ArrayList;
 import java.util.List;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.events.CustomPortalIgniteEvent;
@@ -71,6 +72,40 @@ class PortalLookupTest {
     when(candidate.getCenter()).thenReturn(shape.getCenter().toLocation(world));
     when(candidate.getPortalGeometry()).thenReturn(shape);
     return candidate;
+  }
+
+  @Test
+  void nearestCreatesACenterOnlyForAcceptedCandidatesAndKeepsPredicateOrder() {
+    var remote = portal(other, 0, 4, 0);
+    var distant = shapedPortal(new Vector(4000, 60, 0), new Vector(4004, 65, 0));
+    var local = shapedPortal(new Vector(10, 60, 0), new Vector(14, 65, 0));
+    var sample = portal(world, 0, 4, 0);
+    register(remote);
+    register(distant);
+    register(local);
+    clearInvocations(remote, distant, local);
+    var position = new Location(world, 0, 70, 0);
+    var seen = new ArrayList<CompletePortal>();
+    assertSame(
+        local,
+        manager.getNearestPortal(
+            position,
+            sample,
+            1,
+            false,
+            false,
+            candidate -> {
+              seen.add(candidate);
+              return candidate != distant;
+            }));
+    assertEquals(List.of(distant, local), seen);
+    verify(remote, never()).getCenter();
+    verify(distant, never()).getCenter();
+    verify(local).getCenter();
+    assertSame(local, manager.getNearestPortal(position, type));
+    verify(remote, never()).getCenter();
+    verify(distant).getCenter();
+    verify(local, times(2)).getCenter();
   }
 
   @Test
