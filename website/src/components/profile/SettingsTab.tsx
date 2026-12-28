@@ -56,7 +56,7 @@ export const SettingsTab = component$<SettingsTabProps>(
               role="alert"
               class="text-xs text-red-400 empty:hidden"
             >
-              {changeUsernameAction.value?.fieldErrors?.newUsername?.[0]}
+              {changeUsernameAction.value?.fieldErrors?.newUsername}
             </p>
             <p id="username-hint" class="text-[10px] text-gray-500">
               3–32 characters, letters, numbers and underscores only.

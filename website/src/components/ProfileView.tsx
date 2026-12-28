@@ -50,7 +50,9 @@ export const ProfileView = component$<ProfileViewProps>(
     updateCosmeticsAction,
     changeUsernameAction,
   }) => {
-    const activeTab = useSignal('overview');
+    const activeTab = useSignal(
+      isSelf && changeUsernameAction.value ? 'settings' : 'overview'
+    );
 
     const tabButtonClass = (tab: string) =>
       `px-4 py-2 border-b-2 text-sm font-semibold whitespace-nowrap focus:outline-none transition-colors ${
