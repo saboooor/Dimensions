@@ -12,7 +12,6 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
@@ -22,7 +21,6 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.command.CommandSender;
@@ -32,6 +30,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
@@ -40,12 +39,6 @@ import org.bukkit.inventory.meta.ItemMeta;
 
 public class PortalsCommand extends DimensionsCommand implements Listener {
 
-  private Inventory mainInventory;
-  private HashMap<Player, Inventory> portalsInventory = new HashMap<Player, Inventory>();
-
-  private record BrowsePage(Inventory inventory, int page, List<CachedPortal> portals) {}
-
-  private final ConcurrentHashMap<Player, BrowsePage> browseInventory = new ConcurrentHashMap<>();
   private final PortalCatalog catalog = new PortalCatalog();
 
   public PortalsCommand(
@@ -57,8 +50,6 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
       boolean adminCommand) {
     super(command, args, aliases, description, permission, adminCommand);
 
-    setupMenu();
-
     Bukkit.getPluginManager().registerEvents(this, Dimensions.getInstance());
   }
 
@@ -66,7 +57,7 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
   public void execute(CommandSender sender, String[] args) {
 
     if (sender instanceof Player) {
-      ((Player) sender).openInventory(mainInventory);
+      ((Player) sender).openInventory(new MainMenu().getInventory());
     } else {
       net.kyori.adventure.text.TextComponent.Builder builder =
           Component.text()
@@ -88,51 +79,60 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
     }
   }
 
-  private void setupMenu() {
+  // Keep the state on the inventory, so a reload still recognizes an open menu.
+  private interface Menu extends InventoryHolder {}
 
-    mainInventory =
-        Bukkit.createInventory(null, 9, Component.text("Dimensions", NamedTextColor.RED));
+  private static final class MainMenu implements Menu {
+    private final Inventory mainInventory =
+        Bukkit.createInventory(this, 9, Component.text("Dimensions", NamedTextColor.RED));
 
-    ItemStack decor = new ItemStack(Material.BLACK_STAINED_GLASS_PANE);
-    ItemMeta decorMeta = decor.getItemMeta();
-    decorMeta.displayName(Component.text(" "));
-    decor.setItemMeta(decorMeta);
+    @Override
+    public Inventory getInventory() {
+      return mainInventory;
+    }
 
-    for (int i = 0; i < 9; i++) mainInventory.setItem(i, decor);
+    MainMenu() {
+      ItemStack decor = new ItemStack(Material.BLACK_STAINED_GLASS_PANE);
+      ItemMeta decorMeta = decor.getItemMeta();
+      decorMeta.displayName(Component.text(" "));
+      decor.setItemMeta(decorMeta);
 
-    ItemStack myPortals = new ItemStack(Material.PAPER);
-    ItemMeta myPortalsMeta = myPortals.getItemMeta();
-    myPortalsMeta.displayName(Component.text("My Portals", NamedTextColor.GOLD));
-    myPortalsMeta.lore(
-        Arrays.asList(Component.text("Click to view your portals", NamedTextColor.GRAY)));
-    myPortals.setItemMeta(myPortalsMeta);
+      for (int i = 0; i < 9; i++) mainInventory.setItem(i, decor);
 
-    mainInventory.setItem(3, myPortals);
+      ItemStack myPortals = new ItemStack(Material.PAPER);
+      ItemMeta myPortalsMeta = myPortals.getItemMeta();
+      myPortalsMeta.displayName(Component.text("My Portals", NamedTextColor.GOLD));
+      myPortalsMeta.lore(
+          Arrays.asList(Component.text("Click to view your portals", NamedTextColor.GRAY)));
+      myPortals.setItemMeta(myPortalsMeta);
 
-    ItemStack browsePortals = new ItemStack(Material.CHEST);
-    ItemMeta browsePortalsMeta = browsePortals.getItemMeta();
-    browsePortalsMeta.displayName(Component.text("Browse Portals", NamedTextColor.BLUE));
-    browsePortalsMeta.lore(
-        Arrays.asList(
-            Component.text("Click to browse portals online", NamedTextColor.GRAY),
-            Component.text("Use Shift+Click to forcefully load portals", NamedTextColor.GRAY)));
-    browsePortals.setItemMeta(browsePortalsMeta);
+      mainInventory.setItem(3, myPortals);
 
-    mainInventory.setItem(5, browsePortals);
+      ItemStack browsePortals = new ItemStack(Material.CHEST);
+      ItemMeta browsePortalsMeta = browsePortals.getItemMeta();
+      browsePortalsMeta.displayName(Component.text("Browse Portals", NamedTextColor.BLUE));
+      browsePortalsMeta.lore(
+          Arrays.asList(
+              Component.text("Click to browse portals online", NamedTextColor.GRAY),
+              Component.text("Use Shift+Click to forcefully load portals", NamedTextColor.GRAY)));
+      browsePortals.setItemMeta(browsePortalsMeta);
+
+      mainInventory.setItem(5, browsePortals);
+    }
   }
 
-  static final class LocalPage implements InventoryHolder {
+  private abstract static class Page implements Menu {
     static final int SIZE = 45;
-    private final int page;
+    final int page;
     private final int lastPage;
     private final Inventory inventory;
 
-    LocalPage(int requested, int portalCount) {
+    Page(String title, int requested, int portalCount) {
       lastPage = Math.max(0, (portalCount - 1) / SIZE);
       page = Math.clamp(requested, 0, lastPage);
       inventory =
           Bukkit.createInventory(
-              this, 54, Component.text("My portals | Page " + (page + 1) + "/" + (lastPage + 1)));
+              this, 54, Component.text(title + " | Page " + (page + 1) + "/" + (lastPage + 1)));
     }
 
     @Override
@@ -147,6 +147,45 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
         default -> page;
       };
     }
+
+    final void drawNavigation() {
+      ItemStack decor = new ItemStack(Material.BLACK_STAINED_GLASS_PANE);
+      ItemMeta decorMeta = decor.getItemMeta();
+      decorMeta.displayName(Component.text(" "));
+      decor.setItemMeta(decorMeta);
+
+      for (int i = 46; i <= 52; i++) inventory.setItem(i, decor);
+
+      for (int slot : new int[] {45, 53}) {
+        int target = target(slot);
+        ItemStack button = new ItemStack(target == page ? Material.BARRIER : Material.ARROW);
+        ItemMeta meta = button.getItemMeta();
+        meta.displayName(
+            Component.text(slot == 45 ? "Previous page" : "Next page", NamedTextColor.GOLD));
+        if (target != page)
+          meta.lore(
+              Arrays.asList(Component.text("Go to page " + (target + 1), NamedTextColor.GRAY)));
+        button.setItemMeta(meta);
+        inventory.setItem(slot, button);
+      }
+    }
+  }
+
+  static final class LocalPage extends Page {
+    private final String[] portalIds = new String[SIZE];
+
+    LocalPage(int requested, int portalCount) {
+      super("My portals", requested, portalCount);
+    }
+  }
+
+  private static final class BrowsePage extends Page {
+    private final List<CachedPortal> portals;
+
+    BrowsePage(int page, List<CachedPortal> portals) {
+      super("Browse portals", page, portals.size());
+      this.portals = portals;
+    }
   }
 
   private void updatePortalsMenu(Player p, int requested) {
@@ -156,7 +195,9 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
     int first = local.page * LocalPage.SIZE;
     for (int i = first; i < portals.size() && i - first < LocalPage.SIZE; i++) {
       CustomPortal portal = portals.get(i);
-      ItemStack portalItem = new ItemStack(portal.getOutsideMaterial());
+      Material material = portal.getOutsideMaterial();
+      if (!material.isItem() || material.isAir()) material = Material.STONE;
+      ItemStack portalItem = new ItemStack(material);
       ItemMeta itemMeta = portalItem.getItemMeta();
       itemMeta.displayName(Component.text(portal.getPortalId(), NamedTextColor.GOLD));
       itemMeta.lore(
@@ -165,71 +206,23 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
                   .decoration(TextDecoration.BOLD, true),
               Component.text("Click for more details", NamedTextColor.GRAY)));
       portalItem.setItemMeta(itemMeta);
-      inv.addItem(portalItem);
+      local.portalIds[i - first] = portal.getPortalId();
+      inv.setItem(i - first, portalItem);
     }
 
-    ItemStack decor = new ItemStack(Material.BLACK_STAINED_GLASS_PANE);
-    ItemMeta decorMeta = decor.getItemMeta();
-    decorMeta.displayName(Component.text(" "));
-    decor.setItemMeta(decorMeta);
-
-    for (int i = 46; i <= 52; i++) inv.setItem(i, decor);
-
-    for (int slot : new int[] {45, 53}) {
-      int target = local.target(slot);
-      ItemStack button = new ItemStack(target == local.page ? Material.BARRIER : Material.ARROW);
-      ItemMeta meta = button.getItemMeta();
-      meta.displayName(
-          Component.text(slot == 45 ? "Previous page" : "Next page", NamedTextColor.GOLD));
-      if (target != local.page)
-        meta.lore(Arrays.asList(Component.text("Go to page " + (target + 1), NamedTextColor.GRAY)));
-      button.setItemMeta(meta);
-      inv.setItem(slot, button);
-    }
-
-    portalsInventory.put(p, inv);
+    local.drawNavigation();
     p.openInventory(inv);
   }
 
   void showBrowsePage(Player p, int page, List<CachedPortal> cachedPortals) {
-    int pages = Math.max(1, (cachedPortals.size() + 44) / 45);
-    if (page < 0 || page >= pages) return;
-    Inventory inv =
-        Bukkit.createInventory(
-            null, 54, Component.text("Browse portals | Page " + (page + 1) + "/" + pages));
-
-    for (int i = page * 45; i < (page + 1) * 45; i++) {
-      if (i >= cachedPortals.size()) break;
-      CachedPortal portal = cachedPortals.get(i);
-      inv.setItem(i - page * 45, portal.getItemStack());
-    }
-
-    ItemStack decor = new ItemStack(Material.BLACK_STAINED_GLASS_PANE);
-    ItemMeta decorMeta = decor.getItemMeta();
-    decorMeta.displayName(Component.text(" "));
-    decor.setItemMeta(decorMeta);
-
-    for (int i = 46; i <= 52; i++) inv.setItem(i, decor);
-
-    ItemStack goBack = new ItemStack(page == 0 ? Material.BARRIER : Material.ARROW);
-    ItemMeta goBackMeta = goBack.getItemMeta();
-    goBackMeta.displayName(Component.text("Previous page", NamedTextColor.GOLD));
-    goBackMeta.lore(
-        Arrays.asList(
-            Component.text("Go to page " + ((int) Math.max(1, page)), NamedTextColor.GRAY)));
-    goBack.setItemMeta(goBackMeta);
-    inv.setItem(45, goBack);
-
-    ItemStack goMprosta =
-        new ItemStack((page + 1) * 45 >= cachedPortals.size() ? Material.BARRIER : Material.ARROW);
-    ItemMeta goMprostaMeta = goMprosta.getItemMeta();
-    goMprostaMeta.displayName(Component.text("Next page", NamedTextColor.GOLD));
-    goMprostaMeta.lore(Arrays.asList(Component.text("Go to page " + Math.min(pages, page + 2))));
-    goMprosta.setItemMeta(goMprostaMeta);
-    inv.setItem(53, goMprosta);
-
+    if (page < 0 || page > Math.max(0, (cachedPortals.size() - 1) / Page.SIZE)) return;
+    var browse = new BrowsePage(page, cachedPortals);
+    Inventory inv = browse.getInventory();
+    int first = page * Page.SIZE;
+    for (int i = first; i < cachedPortals.size() && i - first < Page.SIZE; i++)
+      inv.setItem(i - first, cachedPortals.get(i).getItemStack());
+    browse.drawNavigation();
     p.openInventory(inv);
-    browseInventory.put(p, new BrowsePage(inv, page, cachedPortals));
   }
 
   public static String readStringFromURL(String requestURL) throws IOException {
@@ -241,39 +234,39 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
     }
   }
 
-  @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
-  public void onClick(InventoryClickEvent e) {
-    if (e.getCurrentItem() == null
-        || e.getInventory() == null
-        || !(e.getWhoClicked() instanceof Player)) return;
-    ItemStack item = e.getCurrentItem();
-    Player p = (Player) e.getWhoClicked();
-    BrowsePage page = browseInventory.get(p);
-    if (e.getInventory().equals(mainInventory)) {
+  @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGH)
+  public void onDrag(InventoryDragEvent e) {
+    Inventory top = e.getInventory();
+    if (top.getHolder(false) instanceof Menu
+        && e.getRawSlots().stream().anyMatch(slot -> slot >= 0 && slot < top.getSize()))
       e.setCancelled(true);
-      if (e.getClickedInventory() != e.getInventory()) return;
-      if (item.getType() == Material.PAPER) updatePortalsMenu(p, 0);
-      if (item.getType() == Material.CHEST)
+  }
+
+  @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGH)
+  public void onClick(InventoryClickEvent e) {
+    Inventory current = e.getInventory();
+    if (!(current.getHolder(false) instanceof Menu menu)) return;
+    e.setCancelled(true);
+    int slot = e.getRawSlot();
+    if (!(e.getWhoClicked() instanceof Player p)
+        || slot < 0
+        || slot >= current.getSize()
+        || e.getCurrentItem() == null) return;
+    if (menu instanceof MainMenu) {
+      if (slot == 3) updatePortalsMenu(p, 0);
+      if (slot == 5) {
         if (p.hasPermission("dimensions.forceupdatebrowser")) {
           catalog.show(p, e.isShiftClick(), portals -> showBrowsePage(p, 0, portals));
         } else {
           p.sendMessage(
               DimensionsSettings.getPrefix()
-                  .append(Component.text("You do not have the ", NamedTextColor.RED))
                   .append(
-                      Component.text("dimensions.forceupdatebrowser", NamedTextColor.RED)
-                          .decorate(TextDecoration.UNDERLINED))
-                  .append(
-                      Component.text(" permission to do perform that action", NamedTextColor.RED)));
+                      Component.text(
+                          "You need dimensions.forceupdatebrowser to browse online portals.",
+                          NamedTextColor.RED)));
         }
-      ;
-    } else if (portalsInventory.containsKey(p)
-        && e.getInventory().equals(portalsInventory.get(p))) {
-      e.setCancelled(true);
-      Inventory current = e.getInventory();
-      if (!(current.getHolder() instanceof LocalPage local)) return;
-      int slot = e.getRawSlot();
-      if (slot < 0 || slot >= current.getSize()) return;
+      }
+    } else if (menu instanceof LocalPage local) {
       if (slot >= LocalPage.SIZE) {
         int target = local.target(slot);
         if (target != local.page)
@@ -288,32 +281,23 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
               1);
         return;
       }
-      var displayName = item.getItemMeta().displayName();
-      if (displayName == null) return;
-      String name = PlainTextComponentSerializer.plainText().serialize(displayName);
-      if (name.isBlank()) {
-        return;
-      } else {
-        CustomPortal portal = Dimensions.getCustomPortalManager().getCustomPortal(name);
-        if (portal != null) {
-          p.sendMessage(PortalCommand.describe(portal, null));
-        } else {
-          p.sendMessage(
-              DimensionsSettings.getPrefix()
-                  .append(Component.text("There was a problem, please try reloading the plugin.")));
-        }
-      }
-    } else if (page != null && e.getInventory().equals(page.inventory())) {
-      e.setCancelled(true);
-      if (e.getClickedInventory() != e.getInventory()) return;
-      int slot = e.getRawSlot();
-      if (slot == 45 || slot == 53) {
-        showBrowsePage(p, page.page() + (slot == 45 ? -1 : 1), page.portals());
+      String name = local.portalIds[slot];
+      if (name == null) return;
+      CustomPortal portal = Dimensions.getCustomPortalManager().getCustomPortal(name);
+      if (portal != null) p.sendMessage(PortalCommand.describe(portal, null));
+      else
+        p.sendMessage(
+            DimensionsSettings.getPrefix()
+                .append(Component.text("That portal is no longer available.")));
+    } else if (menu instanceof BrowsePage page) {
+      if (slot >= Page.SIZE) {
+        int target = page.target(slot);
+        if (target != page.page) showBrowsePage(p, target, page.portals);
         return;
       }
-      int index = page.page() * 45 + slot;
-      if (slot < 0 || slot >= 45 || index >= page.portals().size()) return;
-      CachedPortal cached = page.portals().get(index);
+      int index = page.page * Page.SIZE + slot;
+      if (index >= page.portals.size()) return;
+      CachedPortal cached = page.portals.get(index);
       if (e.isShiftClick()) {
         try {
           if (cached.download(p)) {
@@ -349,25 +333,15 @@ public class PortalsCommand extends DimensionsCommand implements Listener {
     }
   }
 
-  @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
+  @EventHandler(priority = EventPriority.MONITOR)
   public void onClose(InventoryCloseEvent e) {
-    if (e.getInventory().equals(portalsInventory.get(e.getPlayer()))) {
-      portalsInventory.remove(e.getPlayer());
-    }
-
-    if (e.getInventory().equals(mainInventory)) catalog.cancel(e.getPlayer().getUniqueId());
-    BrowsePage page = browseInventory.get(e.getPlayer());
-    if (page != null && e.getInventory().equals(page.inventory())) {
-      browseInventory.remove(e.getPlayer(), page);
-    }
+    if (e.getInventory().getHolder(false) instanceof MainMenu)
+      catalog.cancel(e.getPlayer().getUniqueId());
   }
 
   @EventHandler
   public void onQuit(PlayerQuitEvent event) {
-    Player player = event.getPlayer();
-    catalog.forget(player.getUniqueId());
-    browseInventory.remove(player);
-    portalsInventory.remove(player);
+    catalog.forget(event.getPlayer().getUniqueId());
   }
 }
 
