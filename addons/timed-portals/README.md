@@ -28,4 +28,5 @@ after nine seconds. Omit `Effects` if you only need a timer.
 
 The original `DestroyAfter: 200` example also works and uses server ticks.
 When both are set, `DestroyAfterMillis` takes precedence. A value of zero disables
-the timer. Positive delays shorter than one tick run on the next tick.
+the timer. Millisecond delays round up to a full tick. Without Particles, the
+timer runs and skips the optional effects.

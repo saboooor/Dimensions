@@ -1,25 +1,23 @@
 ---
-title: Random location addon
+title: Random location
 date_created: 08-08-2022
-last_updated: 08-08-2022
-description: Gives the chance to spawn portals at a random range away from the location it would normally spawn
+last_updated: 12-28-2026
+description: Choose a random horizontal offset for each trip or reuse a linked exit
 ---
 
-# Random location addon
+# Random location
 
-## What does it do?
-
-The addon will give you the chance to spawn portals at a random range away from the location it would normally spawn. Why would you want to use this? Well, you will find something ;)
-
-## How is it configured?
+Install RandomLocation in `plugins/Dimensions/Addons/` and restart. Add these settings to the portal file.
 
 ```yaml
 Addon:
   RandomLocation:
-    Range: "<input>"
-    AllowLinkTp: "<input2>"
+    Range: 500
+    AllowLinkTp: false
 ```
 
-\<input> = any number
+Use a positive whole number for `Range`. The add-on chooses X and Z offsets independently between `-Range` and `+Range`, including both endpoints. It applies the offsets before [destination scaling](/docs/general-info/worlds-dimensions/#control-exit-coordinates) and the normal landing search. Zero disables the feature.
 
-\<input2> = 'false' if you want to override linked portals and always random tp
+With `AllowLinkTp: false`, each trip ignores any existing link and leaves it intact. Set it to `true` to reuse a linked exit or let a newly found exit become the destination for future trips. The older `AllowLink` spelling also works. If both are set, `AllowLinkTp` wins.
+
+To skip building a frame at the new destination, turn off **Auto-Build Exit Portal** in [Settings](/editor/?tab=settings) or set `Options.ExitPortal.Enable` to `false`.
