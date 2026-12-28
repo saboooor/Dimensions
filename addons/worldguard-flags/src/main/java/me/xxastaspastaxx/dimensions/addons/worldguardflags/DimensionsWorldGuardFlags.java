@@ -2,7 +2,6 @@ package me.xxastaspastaxx.dimensions.addons.worldguardflags;
 
 import com.sk89q.worldguard.protection.flags.StateFlag;
 import me.xxastaspastaxx.dimensions.Dimensions;
-import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
 import me.xxastaspastaxx.dimensions.addons.DimensionsAddonPriority;
 import me.xxastaspastaxx.dimensions.events.CustomPortalBreakEvent;
@@ -19,8 +18,6 @@ import org.bukkit.plugin.Plugin;
 
 public class DimensionsWorldGuardFlags extends DimensionsAddon implements Listener {
 
-  private Plugin pl;
-
   private WorldGuardFlags worldGuardFlags;
 
   public DimensionsWorldGuardFlags() {
@@ -33,8 +30,6 @@ public class DimensionsWorldGuardFlags extends DimensionsAddon implements Listen
 
   @Override
   public boolean onLoad(Dimensions main) {
-    this.pl = main;
-
     Plugin worldGuardPlugin = Bukkit.getPluginManager().getPlugin("WorldGuard");
     if (worldGuardPlugin != null) {
       worldGuardFlags = new WorldGuardFlags();
@@ -46,22 +41,15 @@ public class DimensionsWorldGuardFlags extends DimensionsAddon implements Listen
 
   @Override
   public void onEnable(Dimensions main) {
-    DimensionsScheduler.runDelayed(
-        main,
-        new Runnable() {
+    // WorldGuard loads before Dimensions. Activate the checks before the first event.
+    worldGuardFlags.enablePlatform();
+    Bukkit.getPluginManager().registerEvents(this, main);
+  }
 
-          @Override
-          public void run() {
-            try {
-              if (worldGuardFlags != null) worldGuardFlags.enablePlatform();
-            } catch (Exception e) {
-              e.printStackTrace();
-            }
-          }
-        },
-        20);
-
-    Bukkit.getPluginManager().registerEvents(this, pl);
+  @Override
+  public void onDisable() {
+    WorldGuardFlags.enabled = false;
+    WorldGuardFlags.worldGuard = null;
   }
 
   @EventHandler(ignoreCancelled = true, priority = EventPriority.NORMAL)
@@ -93,14 +81,4 @@ public class DimensionsWorldGuardFlags extends DimensionsAddon implements Listen
 
     return !worldGuardFlags.testState((Player) entity, center, flag);
   }
-
-  /*
-  @Override
-  public void registerPortal(YamlConfiguration portalConfig, CustomPortal portal) {
-
-  	if (Bukkit.getPluginManager().getPlugin("WorldGuard")==null) return;
-
-  	return;
-  }*/
-
 }

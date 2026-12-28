@@ -26,54 +26,39 @@ public class WorldGuardFlags {
   public static StateFlag DestroyCustomPortal;
 
   public WorldGuardFlags() {
-    enabled = true;
-
-    // WORLD GUARD\\
     FlagRegistry registry = WorldGuard.getInstance().getFlagRegistry();
-    try {
-      StateFlag ignite = new StateFlag("ignite-custom-portal", true);
-      registry.register(ignite);
-      IgniteCustomPortal = ignite;
+    IgniteCustomPortal = register(registry, "ignite-custom-portal");
+    UseCustomPortal = register(registry, "use-custom-portal");
+    DestroyCustomPortal = register(registry, "destroy-custom-portal");
+    enabled = true;
+  }
 
-      StateFlag use = new StateFlag("use-custom-portal", true);
-      registry.register(use);
-      UseCustomPortal = use;
-
-      StateFlag destroy = new StateFlag("destroy-custom-portal", true);
-      registry.register(destroy);
-      DestroyCustomPortal = destroy;
-    } catch (FlagConflictException e) {
-      Flag<?> igniteExisting = registry.get("ignite-custom-portal");
-      if (igniteExisting instanceof StateFlag) {
-        IgniteCustomPortal = (StateFlag) igniteExisting;
-      } else {
-        System.out.println(
-            "Some other plugin is using dimensions' custom flags. This could cause errors. Please"
-                + " remove this plugin.");
-      }
-
-      Flag<?> useExisting = registry.get("use-custom-portal");
-      if (useExisting instanceof StateFlag) {
-        UseCustomPortal = (StateFlag) useExisting;
-      } else {
-        System.out.println(
-            "Some other plugin is using dimensions' custom flags. This could cause errors. Please"
-                + " remove this plugin.");
-      }
-
-      Flag<?> destroyExisting = registry.get("destroy-custom-portal");
-      if (destroyExisting instanceof StateFlag) {
-        DestroyCustomPortal = (StateFlag) destroyExisting;
-      } else {
-        System.out.println(
-            "Some other plugin is using dimensions' custom flags. This could cause errors. Please"
-                + " remove this plugin.");
+  private static StateFlag register(FlagRegistry registry, String name) {
+    Flag<?> existing = registry.get(name);
+    if (existing == null) {
+      StateFlag flag = new StateFlag(name, true);
+      try {
+        registry.register(flag);
+        return flag;
+      } catch (FlagConflictException conflict) {
+        existing = registry.get(name);
+        if (existing == null) throw conflict;
       }
     }
+    if (existing instanceof StateFlag state) return state;
+
+    java.util.logging.Logger.getLogger(WorldGuardFlags.class.getName())
+        .warning(
+            "Cannot check "
+                + name
+                + " because another plugin registered it with an incompatible type.");
+    return null;
   }
 
   public void enablePlatform() {
     worldGuard = WorldGuard.getInstance().getPlatform();
+    if (worldGuard == null) throw new IllegalStateException("WorldGuard platform is unavailable");
+    enabled = true;
   }
 
   public boolean testState(Player p, Location loc, Object flag) {
