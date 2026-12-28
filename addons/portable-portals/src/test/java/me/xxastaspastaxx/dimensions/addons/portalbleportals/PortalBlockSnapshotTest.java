@@ -136,6 +136,20 @@ class PortalBlockSnapshotTest {
 
   @Test
   void rejectedIgnitionRollsBackEvenAPublicBuild() {
+    assertRejectedBuild(false, false);
+  }
+
+  @Test
+  void registrationExceptionsRestoreTheFrameAndPropagateTheOriginalFailure() {
+    assertRejectedBuild(true, false);
+  }
+
+  @Test
+  void registrationExceptionsPreserveAReplacementPortal() {
+    assertRejectedBuild(true, true);
+  }
+
+  private void assertRejectedBuild(boolean throwsError, boolean replacement) {
     var manager = mock(CompletePortalManager.class);
     var player = mock(Player.class);
     var factory = PortalGeometry.nullGeometry();
@@ -145,23 +159,35 @@ class PortalBlockSnapshotTest {
       bukkit.when(() -> Bukkit.createBlockData("minecraft:stone")).thenReturn(stone);
       dimensions.when(Dimensions::getCompletePortalManager).thenReturn(manager);
       geometry.when(() -> PortalGeometry.getPortalGeometry(portal)).thenReturn(factory);
-      new DimensionsPortablePortals()
-          .buildPortal(
-              portal,
-              player,
-              new Location(world, 2, 0, 0),
-              false,
-              2,
-              4,
-              true,
-              0,
-              List.of(),
-              0,
-              null,
-              null);
+      var failure = new IllegalStateException("registration failed");
+      if (throwsError)
+        when(manager.createNew(any(), eq(player), eq(CustomPortalIgniteCause.PLUGIN), isNull()))
+            .thenThrow(failure);
+      if (replacement)
+        when(manager.getCompletePortal(any(Location.class), eq(false), eq(false)))
+            .thenReturn(mock(CompletePortal.class));
+      Runnable build =
+          () ->
+              new DimensionsPortablePortals()
+                  .buildPortal(
+                      portal,
+                      player,
+                      new Location(world, 2, 0, 0),
+                      false,
+                      2,
+                      4,
+                      true,
+                      0,
+                      List.of(),
+                      0,
+                      null,
+                      null);
+      if (throwsError) assertSame(failure, assertThrows(IllegalStateException.class, build::run));
+      else build.run();
       verify(manager).createNew(any(), eq(player), eq(CustomPortalIgniteCause.PLUGIN), isNull());
       assertEquals(24, contents.size());
-      contents.values().forEach(d -> assertSame(stone, d));
+      if (replacement) assertTrue(contents.containsValue(frame));
+      else contents.values().forEach(d -> assertSame(stone, d));
     }
   }
 

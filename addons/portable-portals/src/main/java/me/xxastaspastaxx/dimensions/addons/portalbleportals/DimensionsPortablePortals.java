@@ -258,11 +258,23 @@ public class DimensionsPortablePortals extends DimensionsAddon implements Listen
     var changes = snapshot.changes();
     if (keepRestore) tempPortal.setTag("restoreBlocks", changes);
 
-    CompletePortal created =
-        Dimensions.getCompletePortalManager()
-            .createNew(tempPortal, target, CustomPortalIgniteCause.PLUGIN, null);
+    var manager = Dimensions.getCompletePortalManager();
+    CompletePortal created;
+    try {
+      created = manager.createNew(tempPortal, target, CustomPortalIgniteCause.PLUGIN, null);
+    } catch (RuntimeException failure) {
+      try {
+        if (manager.getCompletePortal(tempPortal.getCenter(), false, false) == null)
+          PortalBlockSnapshot.restore(world, changes);
+      } catch (RuntimeException cleanup) {
+        if (cleanup != failure) failure.addSuppressed(cleanup);
+      }
+      throw failure;
+    }
     if (created == null) {
-      PortalBlockSnapshot.restore(world, changes);
+      // A listener may have registered a replacement before rejecting this attempt.
+      if (manager.getCompletePortal(tempPortal.getCenter(), false, false) == null)
+        PortalBlockSnapshot.restore(world, changes);
     } else if (keepRestore && created != tempPortal) {
       created.setTag("restoreBlocks", changes);
     }
