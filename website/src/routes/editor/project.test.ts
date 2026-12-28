@@ -428,3 +428,56 @@ test('light settings respect the server range and leave new portals unlit by def
   expect(read({ 'Addon.LightAPI.Level': 6 })).toBe(6);
   expect(read({ 'Addon.LightAPI.Level': 6, 'Options.LightLevel': 0 })).toBe(0);
 });
+
+test('malformed imported frame limits cannot break the design or export', () => {
+  for (const raw of [
+    { toString: 0 },
+    [24],
+    true,
+    'Infinity',
+    21.5,
+    -1,
+    'oops',
+  ]) {
+    const imported = parseProject(
+      JSON.stringify({
+        data: { Portal: { MaximumWidth: raw, MaximumHeight: raw } },
+      })
+    );
+    expect(imported).not.toBeNull();
+    const store = {
+      ...initialDesign(imported, 'legacy'),
+      addons: [],
+      particleLayers: [],
+      particleFreq: 20,
+    };
+    expect(exitSettings(store, imported)).toMatchObject({
+      width: { max: 14 },
+      height: { max: 15 },
+    });
+    expect(buildProject(store, imported).data).toMatchObject({
+      'Portal.MaximumWidth': 14,
+      'Portal.MaximumHeight': 15,
+    });
+  }
+});
+
+test('legacy numeric limits match the maximum shown by the controls', () => {
+  const store = {
+    ...initialDesign(null, 'gate'),
+    addons: [],
+    particleLayers: [],
+    particleFreq: 20,
+    fileBase: JSON.stringify({
+      data: { 'Portal.MaximumWidth': ' 24 ', 'Portal.MaximumHeight': 500 },
+    }),
+  };
+  expect(exitSettings(store, null)).toMatchObject({
+    width: { max: 24 },
+    height: { max: 128 },
+  });
+  expect(buildProject(store, null).data).toMatchObject({
+    'Portal.MaximumWidth': 24,
+    'Portal.MaximumHeight': 128,
+  });
+});
