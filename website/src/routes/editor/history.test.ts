@@ -1,23 +1,20 @@
 import { expect, test } from 'vite-plus/test';
 import { createHistory, record, shortcut, snapshot, step } from './history';
+import { initialDesign } from './project';
 import type { LayerData } from './lib/types';
 
 function design() {
   return {
-    portalID: 'gate',
-    portalEnabled: true,
+    ...initialDesign(null, 'gate'),
     frameBlock: 'OBSIDIAN',
     portalBlock: 'WATER',
     lighterBlock: 'STICK',
     width: 4,
     height: 5,
-    maxWidth: null as number | null,
-    maxHeight: null as number | null,
     targetWorld: 'end',
     teleportDelay: 0,
     enableParticles: true,
     exitPortalEnable: false,
-    exitWidth: null as number | null,
     exitHeight: 6,
     particleFreq: 20,
     selectedParticleLayerId: 'first' as string | null,
@@ -53,6 +50,7 @@ test('only design edits enter history and nested values round trip', () => {
   store.particleLayers[0].particle.color.g = 99;
   store.addons[0].enabled = true;
   store.portalEnabled = false;
+  store.orientation = 'horizontal';
   store.exitWidth = 8;
   store.exitHeight = 12;
   store.targetWorld = 'new world';
@@ -61,6 +59,7 @@ test('only design edits enter history and nested values round trip', () => {
   step(history, store, 'undo');
   expect(snapshot(store)).toBe(initial);
   expect(store.portalEnabled).toBe(true);
+  expect(store.orientation).toBe('vertical');
   expect(store.exitWidth).toBeNull();
   expect(store.exitHeight).toBe(6);
   expect(store.activeTab).toBe('particles');
@@ -70,6 +69,7 @@ test('only design edits enter history and nested values round trip', () => {
   step(history, store, 'redo');
   expect(snapshot(store)).toBe(changed);
   expect(store.portalEnabled).toBe(false);
+  expect(store.orientation).toBe('horizontal');
   expect(store.exitWidth).toBe(8);
   expect(store.exitHeight).toBe(12);
   expect(store.particleLayers[0].particle.color.g).toBe(99);

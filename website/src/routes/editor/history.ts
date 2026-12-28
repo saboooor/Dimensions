@@ -18,6 +18,7 @@ export function snapshot(store: EditorState) {
   return JSON.stringify({
     portalID: store.portalID,
     portalEnabled: store.portalEnabled,
+    orientation: store.orientation,
     fileBase: store.fileBase ?? null,
     frameBlock: store.frameBlock,
     portalBlock: store.portalBlock,

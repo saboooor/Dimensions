@@ -1,27 +1,31 @@
 ---
-title: Horizontal portals addon
+title: Horizontal Portals add-on
 date_created: 08-07-2022
-last_updated: 08-07-2022
-description: Gives you the option to make horizontal portals
+last_updated: 12-27-2026
+description: Allow floor frames and upright frames for the same portal type
 ---
 
-# Horizontal portals addon
+# Horizontal Portals add-on
 
-## What does it do?
+Install [Horizontal Portals](/docs/addons/what-are-addons/) on each server that needs floor portals. Use standard frame blocks. Custom frames are unsupported with this add-on.
 
-It gives you the option to make horizontal portals
+In the [editor](/editor/), open **Addons → Portal orientation**. The selection updates the portal YAML. The separate checklist only records the add-ons you plan to install.
 
-Horizontal portals do not work custom blocks as frame. (custom portal inside and lighter works fine)
+| Selection | `Addon.HorizontalPortal` | Allowed frames |
+| --- | --- | --- |
+| Vertical | omitted or `"false"` | Upright only |
+| Horizontal | `"true"` | Flat only |
+| Both | `"both"` | Upright or flat |
 
-## How is it configured?
+To allow both orientations, include this section in the portal file.
 
 ```yaml
 Addon:
-  HorizontalPortal: "<input>"
+  HorizontalPortal: "both"
 ```
 
-You can use "false", "true" and "both"
+## Frame sizes
 
-- false: no horizontal portal
-- true: the portal is now horizontal
-- both: this portal can be built as vertical and as horizontal and they can link with each other
+Flat frames use the width limits on both sides. A width range of 4–8 blocks allows a 4 × 7 floor portal. With no fixed exit width, a new horizontal exit keeps both lengths. A fixed width makes a square horizontal exit. Upright portals use both width and height.
+
+When matching size is required, both lengths must agree. Matching the axis also separates horizontal and upright portals. On a proxy network, check that the destination server accepts the incoming orientation.

@@ -320,10 +320,12 @@ test('incompatible sizes remain editable and report the server limits for each p
   store.fileBase = JSON.stringify({
     data: { ...source.data, Addon: { HorizontalPortal: 'true' } },
   });
+  store.orientation = 'horizontal';
   expect(options()).toMatchObject({ flat: true, invalid: false });
   store.fileBase = JSON.stringify({
     data: { ...source.data, 'Addon.HorizontalPortal': 'both' },
   });
+  store.orientation = 'both';
   expect(options()).toMatchObject({ mixed: true, invalid: true });
   store.exitHeight = null;
   store.exitWidth = 129;
@@ -352,4 +354,54 @@ test('exit controls immediately follow changes to maximum frame limits', () => {
   store.maxWidth = 6;
   store.maxHeight = 10;
   expect(exitSettings(store, null).invalid).toBe(false);
+});
+
+test('orientation updates only the server flag and keeps independent add-on settings', () => {
+  for (const data of [
+    { Addon: { HorizontalPortal: true, Weather: { Rain: false } } },
+    { 'Addon.HorizontalPortal': 'true', 'Addon.Weather.Rain': false },
+  ]) {
+    const saved = { data, addons: ['Custom'] };
+    const store = {
+      ...initialDesign(saved, 'gate'),
+      particleFreq: 20,
+      particleLayers: [],
+      addons: [],
+    };
+    expect(store.orientation).toBe('horizontal');
+    expect(buildProject(store, saved).data).toMatchObject(data);
+    for (const mode of ['both', 'vertical'] as const) {
+      store.orientation = mode;
+      const updated = buildProject(store, saved);
+      expect(updated.addons).toEqual(['Custom']);
+      expect(Settings.toNested(updated.data)).toMatchObject({
+        Addon: {
+          HorizontalPortal: mode === 'both' ? 'both' : 'false',
+          Weather: { Rain: false },
+        },
+      });
+      expect(initialDesign(updated, 'gate').orientation).toBe(mode);
+    }
+  }
+});
+
+test('a new design needs no add-on until horizontal frames are requested', () => {
+  const store = {
+    ...initialDesign(null, 'gate'),
+    addons: [{ name: 'HorizontalPortals', enabled: true }],
+    particleFreq: 20,
+    particleLayers: [],
+  };
+  expect(Settings.toNested(buildProject(store, null).data)).not.toHaveProperty(
+    'Addon'
+  );
+  store.orientation = 'horizontal';
+  const updated = buildProject(store, null);
+  expect(Settings.toNested(updated.data)).toMatchObject({
+    Addon: { HorizontalPortal: 'true' },
+  });
+  expect(
+    exitSettings(store, { data: { Addon: 'custom' }, addons: [] })
+      .canEditOrientation
+  ).toBe(false);
 });

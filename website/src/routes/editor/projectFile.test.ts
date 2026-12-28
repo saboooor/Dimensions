@@ -195,6 +195,7 @@ test('opening a server YAML replaces the draft once, keeps add-ons and round tri
   expect(store).toMatchObject({
     portalID: 'moon.gate',
     portalEnabled: false,
+    orientation: 'horizontal',
     frameBlock: 'minecraft:glowstone',
     portalBlock: 'water',
     lighterBlock: 'water_bucket',

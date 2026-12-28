@@ -6,8 +6,8 @@
       {
         "name": "horizontalPortal",
         "type": "select-single",
-        "default": "both",
-        "list": ["both", "top", "bottom"]
+        "default": "false",
+        "list": ["false", "true", "both"]
       }
     ]
   },

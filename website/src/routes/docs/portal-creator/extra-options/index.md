@@ -30,6 +30,8 @@ Choose **Particles** and add a preset or a layer. Hide layers you want to omit. 
 
 ## Addons
 
-The **Addons** tab saves a checklist with your project. Install the corresponding server add-ons separately. Check each [add-on’s configuration](/docs/addons/what-are-addons/) for the YAML settings it reads. Existing add-on settings are preserved when you open a server portal file.
+Use **Portal orientation** to choose **Vertical**, **Horizontal** or **Both**. The last two modes require the [Horizontal Portals add-on](/docs/addons/free-addons/horizontal-portals-addon/). This choice goes into the portal YAML.
+
+The **Addons** tab also saves a checklist with your project. Install the corresponding server add-ons separately. Check each [add-on’s configuration](/docs/addons/what-are-addons/) for the YAML settings it reads. Existing add-on settings are preserved when you open a server portal file.
 
 Finish by [downloading the portal](/docs/portal-creator/downloading-the-file/).

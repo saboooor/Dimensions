@@ -369,6 +369,7 @@ export default component$(() => {
     track(() => store.fileBase);
     track(() => store.portalID);
     track(() => store.portalEnabled);
+    track(() => store.orientation);
     track(() => store.frameBlock);
     track(() => store.portalBlock);
     track(() => store.lighterBlock);
@@ -1425,6 +1426,62 @@ export default component$(() => {
               {/* Addons Tab */}
               {store.activeTab === 'addons' && (
                 <div class="flex flex-col gap-3">
+                  <div class="lum-card flex flex-col gap-2 p-4">
+                    <h2 id="portal-orientation" class="text-sm font-bold">
+                      Portal orientation
+                    </h2>
+                    {exit.value.canEditOrientation ? (
+                      <>
+                        <ButtonContainer
+                          role="group"
+                          aria-labelledby="portal-orientation"
+                          class="[&>button]:lum-btn-p-1! flex-wrap text-xs"
+                        >
+                          {(['vertical', 'horizontal', 'both'] as const).map(
+                            (mode) => (
+                              <button
+                                type="button"
+                                key={mode}
+                                aria-pressed={store.orientation === mode}
+                                class={{
+                                  'lum-grad-bg-blue!':
+                                    store.orientation === mode,
+                                  capitalize: true,
+                                }}
+                                onClick$={() => (store.orientation = mode)}
+                              >
+                                {mode}
+                              </button>
+                            )
+                          )}
+                        </ButtonContainer>
+                        <p class="text-xs leading-relaxed text-gray-400">
+                          Horizontal and Both require the{' '}
+                          <a
+                            class="underline"
+                            href="/docs/addons/free-addons/horizontal-portals-addon/"
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Horizontal Portals add-on
+                          </a>
+                          . Both allows upright and floor frames.
+                        </p>
+                      </>
+                    ) : (
+                      <p class="text-xs text-amber-300">
+                        Check the Addon section in the original file before
+                        changing orientation.
+                      </p>
+                    )}
+                  </div>
+                  <div class="px-1">
+                    <h2 class="text-sm font-bold">Add-on checklist</h2>
+                    <p class="text-xs text-gray-400">
+                      These reminders stay in your project. Configure and
+                      install each add-on separately.
+                    </p>
+                  </div>
                   {store.addons.length === 0 ? (
                     <div class="p-8 text-center text-xs text-gray-500">
                       No addons registered.
@@ -1439,10 +1496,14 @@ export default component$(() => {
                         }
                       >
                         <div class="flex items-center justify-between gap-2">
-                          <span class="text-xs font-bold text-gray-200">
+                          <label
+                            for={'addon-' + addon.name}
+                            class="text-xs font-bold text-gray-200"
+                          >
                             {addon.name}
-                          </span>
+                          </label>
                           <Toggle
+                            id={'addon-' + addon.name}
                             checked={addon.enabled}
                             onChange$={(e, el) => {
                               addon.enabled = el.checked;

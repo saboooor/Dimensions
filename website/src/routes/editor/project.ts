@@ -22,11 +22,35 @@ function exitOffset(blocks: number | null, previous: unknown) {
   return previous === 'skip' ? 'skip' : -1;
 }
 
+export type PortalOrientation = 'vertical' | 'horizontal' | 'both';
+
+function orientationOf(data?: PortalProject['data']): PortalOrientation {
+  const flag =
+    data?.['Addon.HorizontalPortal'] ??
+    (isSection(data?.Addon) ? data.Addon.HorizontalPortal : undefined);
+  if (flag === 'both') return 'both';
+  return flag === true || flag === 'true' ? 'horizontal' : 'vertical';
+}
+
+function orientationEdit(
+  orientation: PortalOrientation,
+  data?: PortalProject['data']
+) {
+  // Leave unedited YAML alone, including booleans and absence of the add-on.
+  if (orientationOf(data) === orientation) return {};
+  const value =
+    orientation === 'both' ? 'both' : String(orientation === 'horizontal');
+  if (isSection(data?.Addon) && !Object.hasOwn(data, 'Addon.HorizontalPortal'))
+    return { Addon: { ...data.Addon, HorizontalPortal: value } };
+  return { 'Addon.HorizontalPortal': value };
+}
+
 export function initialDesign(project: PortalProject | null, name: string) {
   const data = project?.data;
   return {
     portalID: name || project?.portalID || 'testPortal',
     portalEnabled: data?.Enable ?? true,
+    orientation: orientationOf(data),
     frameBlock: data?.['Portal.Frame.Material'] ?? 'OBSIDIAN',
     portalBlock: data?.['Portal.InsideMaterial'] ?? 'NETHER_PORTAL',
     lighterBlock: data?.['Portal.LighterMaterial'] ?? 'FLINT_AND_STEEL',
@@ -71,10 +95,7 @@ export function exitSettings(
   loaded: PortalProject | null
 ) {
   const data = baseProject(store, loaded)?.data;
-  const orientation =
-    data?.['Addon.HorizontalPortal'] ??
-    (isSection(data?.Addon) ? data.Addon.HorizontalPortal : undefined);
-  const flat = orientation === true || orientation === 'true';
+  const flat = store.orientation === 'horizontal';
   const width = exitSide(
     store.exitWidth,
     store.width,
@@ -97,7 +118,8 @@ export function exitSettings(
     width,
     height,
     flat,
-    mixed: orientation === 'both',
+    mixed: store.orientation === 'both',
+    canEditOrientation: data?.Addon === undefined || isSection(data.Addon),
     invalid:
       store.exitPortalEnable && (width.invalid || (!flat && height.invalid)),
   };
@@ -129,6 +151,7 @@ export function buildProject(
       'Entities.Spawning.Delay': 0,
       'Entities.Spawning.List': [],
       ...previous,
+      ...orientationEdit(store.orientation, previous),
       Enable: store.portalEnabled,
       DisplayName:
         previous?.DisplayName && previous.DisplayName !== original?.portalID
