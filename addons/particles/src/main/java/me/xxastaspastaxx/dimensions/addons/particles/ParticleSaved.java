@@ -1,10 +1,78 @@
 package me.xxastaspastaxx.dimensions.addons.particles;
 
+import java.util.Locale;
+import java.util.function.ToDoubleFunction;
+import java.util.regex.Pattern;
+import org.bukkit.Color;
 import org.bukkit.Particle;
 import org.bukkit.Particle.DustOptions;
 import org.bukkit.World;
 
 public class ParticleSaved {
+
+  private static final Pattern SEPARATOR = Pattern.compile("\\s+");
+  private static final Pattern DUST_OPTIONS =
+      Pattern.compile("DustOptions\\(\\s*Color\\(([^,]+),([^,]+),([^,]+)\\)\\s*,([^,]+)\\)");
+
+  static ParticleSaved parse(String line, World world, ToDoubleFunction<String> evaluate) {
+    String[] fields = SEPARATOR.split(line.trim(), 10);
+    if (world == null || fields.length < 9 || !fields[0].equals("play")) return null;
+    String name = fields[1].toUpperCase(Locale.ROOT);
+    Particle particle;
+    try {
+      particle =
+          Particle.valueOf(
+              switch (name) {
+                case "REDSTONE" -> "DUST";
+                case "SMOKE_LARGE" -> "LARGE_SMOKE";
+                default -> name;
+              });
+    } catch (IllegalArgumentException unknown) {
+      return null;
+    }
+
+    DustOptions dust = null;
+    if (particle.getDataType() == DustOptions.class) {
+      if (fields.length == 9) {
+        dust = new DustOptions(Color.RED, 1);
+      } else {
+        var match = DUST_OPTIONS.matcher(fields[9]);
+        if (!match.matches()) return null;
+        double r = evaluate.applyAsDouble(match.group(1));
+        double g = evaluate.applyAsDouble(match.group(2));
+        double b = evaluate.applyAsDouble(match.group(3));
+        float size = (float) evaluate.applyAsDouble(match.group(4));
+        if (!channel(r) || !channel(g) || !channel(b) || !Float.isFinite(size) || size <= 0)
+          return null;
+        dust = new DustOptions(Color.fromRGB((int) r, (int) g, (int) b), size);
+      }
+    } else if (fields.length != 9 || particle.getDataType() != Void.class) {
+      // Other particle data types (for example block or item data) need additional arguments.
+      return null;
+    }
+
+    double[] values = new double[7];
+    for (int i = 0; i < values.length; i++) {
+      values[i] = evaluate.applyAsDouble(fields[i + 2]);
+      if (!Double.isFinite(values[i]) || values[i] == Double.MAX_VALUE) return null;
+    }
+    if (values[3] < 0 || values[3] > Integer.MAX_VALUE) return null;
+    return new ParticleSaved(
+        particle,
+        values[0],
+        values[1],
+        values[2],
+        (int) values[3],
+        values[4],
+        values[5],
+        values[6],
+        dust,
+        world);
+  }
+
+  private static boolean channel(double color) {
+    return color >= 0 && color <= 255;
+  }
 
   Particle valueOf;
   double eval;
@@ -42,7 +110,6 @@ public class ParticleSaved {
   }
 
   public void play() {
-    // DimensionsDebbuger.DEBUG.print(eval,eval2,eval3);
     world.spawnParticle(valueOf, eval, eval2, eval3, eval4, eval5, eval6, eval7, dustOptions);
   }
 }

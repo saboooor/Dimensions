@@ -12,9 +12,7 @@ import me.xxastaspastaxx.dimensions.DimensionsDebbuger;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.completePortal.PortalEntity;
-import org.bukkit.Color;
 import org.bukkit.Location;
-import org.bukkit.Particle;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 public class ParticlePack {
@@ -24,6 +22,7 @@ public class ParticlePack {
       new HashMap<CompletePortal, ArrayList<ParticleSaved>>();
 
   private final HashMap<String, ParticleScript> scripts = new HashMap<>();
+  private final AtomicBoolean reportedInvalid = new AtomicBoolean();
   private final AtomicBoolean reportedLimit = new AtomicBoolean();
   final ConcurrentHashMap<String, Double> vars = new ConcurrentHashMap<>();
   private final String name;
@@ -143,47 +142,15 @@ public class ParticlePack {
 
   private void playParticle(
       CompletePortal complete, Location loc, String st, HashMap<String, Double> tempVars) {
-    String[] spl = st.split(" ");
-
-    if (ready.get(complete) == null) return;
-    if (st.contains("DustOptions")) {
-      String[] particlesColorString =
-          spl[9].replace("DustOptions(Color(", "").replace(")", "").replaceAll(" ", "").split(",");
-      Color color =
-          Color.fromBGR(
-              (int) eval(particlesColorString[2], tempVars),
-              (int) eval(particlesColorString[1], tempVars),
-              (int) eval(particlesColorString[0], tempVars));
-
-      ready
-          .get(complete)
-          .add(
-              new ParticleSaved(
-                  Particle.valueOf(spl[1]),
-                  eval(spl[2], tempVars),
-                  eval(spl[3], tempVars),
-                  eval(spl[4], tempVars),
-                  (int) eval(spl[5], tempVars),
-                  eval(spl[6], tempVars),
-                  eval(spl[7], tempVars),
-                  eval(spl[8], tempVars),
-                  new Particle.DustOptions(color, 2),
-                  loc.getWorld()));
-    } else {
-      ready
-          .get(complete)
-          .add(
-              new ParticleSaved(
-                  Particle.valueOf(spl[1]),
-                  eval(spl[2], tempVars),
-                  eval(spl[3], tempVars),
-                  eval(spl[4], tempVars),
-                  (int) eval(spl[5], tempVars),
-                  eval(spl[6], tempVars),
-                  eval(spl[7], tempVars),
-                  eval(spl[8], tempVars),
-                  null,
-                  loc.getWorld()));
+    var particles = ready.get(complete);
+    if (particles == null) return;
+    ParticleSaved particle =
+        ParticleSaved.parse(st, loc.getWorld(), expression -> eval(expression, tempVars));
+    if (particle != null) particles.add(particle);
+    else if (reportedInvalid.compareAndSet(false, true)) {
+      Dimensions.getInstance()
+          .getLogger()
+          .warning("Ignoring invalid particle command in " + name + ": " + st);
     }
   }
 
