@@ -63,6 +63,11 @@ public class DimensionsPortablePortals extends DimensionsAddon implements Listen
   @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGH)
   public void onPortalIgnite(CustomPortalIgniteEvent e) {
     CompletePortal portal = e.getCompletePortal();
+    if (e.getCause() == CustomPortalIgniteCause.LOAD_PORTAL
+        && !PortableLimits.restore(portal, System.currentTimeMillis())) {
+      e.setCancelled(true);
+      return;
+    }
     Object world = portal.getTag("portableForceWorld");
     Object position = portal.getTag("portableForceLocation");
     if (world == null && position == null) return;
@@ -103,7 +108,8 @@ public class DimensionsPortablePortals extends DimensionsAddon implements Listen
   public void onPortalUse(CustomPortalUseEvent e) {
     CompletePortal complete = e.getCompletePortal();
     Object owner = complete.getTag("soloUse");
-    if (owner != null && !e.getEntity().getUniqueId().toString().equals(owner)) {
+    if (PortableLimits.expired(complete, System.currentTimeMillis())
+        || (owner != null && !e.getEntity().getUniqueId().toString().equals(owner))) {
       e.setCancelled(true);
       return;
     }
@@ -231,18 +237,8 @@ public class DimensionsPortablePortals extends DimensionsAddon implements Listen
       keepRestore = true;
     }
 
-    if (time != 0) {
-      DimensionsAddon.setOption(tempPortal, "timedPortalsDestroyAfter", time);
-      DimensionsAddon.setOption(tempPortal, "timedPortalsAction", "Close");
-
-      // 5000->timer1,6000->timer1,7000->timer1,8000->timer1,9000->timer1,10000->timer2,15000->timer3
-      DimensionsAddon.setOption(tempPortal, "timedPortalsEffects", timeEffects);
-      keepRestore = true;
-    }
-
-    if (maxUses != 0) {
-      DimensionsAddon.setOption(tempPortal, "limitedUses", maxUses);
-      DimensionsAddon.setOption(tempPortal, "limitedUsesAction", "Close");
+    if (time > 0 || maxUses > 0) {
+      PortableLimits.save(tempPortal, maxUses, time, timeEffects, System.currentTimeMillis());
       keepRestore = true;
     }
 
