@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -178,6 +179,24 @@ class PortalRedrawTest {
     portal.fill(viewer);
     assertEquals(1, redraws.size());
     verify(first, never()).summon(viewer);
+  }
+
+  @Test
+  void hidingOneViewDoesNotBroadcastBreakEffects() {
+    portal.destroy(viewer);
+    verify(first).destroy(viewer);
+    verify(second).destroy(viewer);
+    verify(first, never()).destroyBroadcast();
+    verify(second, never()).destroyBroadcast();
+    utils.verifyNoInteractions();
+    verify(type, never()).getBreakSound();
+    verify(world, never()).spawnParticle(any(), any(Location.class), eq(10), any(BlockData.class));
+
+    portal.destroy(null);
+    verify(first).destroyBroadcast();
+    verify(second).destroyBroadcast();
+    verify(type).getBreakSound();
+    verify(world, times(2)).spawnParticle(any(), any(Location.class), eq(10), any(BlockData.class));
   }
 
   @Test

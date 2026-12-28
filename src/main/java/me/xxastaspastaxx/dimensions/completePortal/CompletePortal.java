@@ -517,7 +517,7 @@ public class CompletePortal {
   }
 
   /**
-   * Despawn the entities or change the block to air inside the portal
+   * Hide the portal for one viewer, or tear it down and broadcast break effects for everyone.
    *
    * @param p null to stop the running tasks or the player to play the destroy packet
    */
@@ -549,6 +549,8 @@ public class CompletePortal {
 
           } else {
             DimensionsScheduler.cancel(pendingRedraws.remove(p));
+            for (PortalEntity en : spawnedEntities) en.destroy(p);
+            return;
           }
 
           Object soundOpt =
@@ -568,8 +570,7 @@ public class CompletePortal {
                 customPortal.getInsideBlockData(false) == null
                     ? customPortal.getOutsideMaterial().createBlockData()
                     : customPortal.getInsideBlockData(false));
-            if (p == null) en.destroyBroadcast();
-            else en.destroy(p);
+            en.destroyBroadcast();
           }
         };
 
