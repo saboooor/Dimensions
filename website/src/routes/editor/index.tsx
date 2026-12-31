@@ -98,7 +98,7 @@ import {
   serverParticleType,
 } from './layers';
 import { Utils } from '~/routes/editor/lib/utils';
-import type { LayerData } from '~/routes/editor/lib/types';
+import type { LayerData, ParticleConfig } from '~/routes/editor/lib/types';
 
 // The checklist needs labels only. Server configuration lives in the portal data.
 const addonChecklist = registeredAddons.map(({ name, description }) => ({
@@ -112,6 +112,14 @@ function initialTab(value: string | null): EditorTab {
   return value === 'particles' || value === 'settings' || value === 'addons'
     ? value
     : 'design';
+}
+
+function layerHex({ r, g, b }: ParticleConfig['color'], picked: string) {
+  const hex = Utils.rgbToHex(r, g, b);
+  const same = Utils.hexToRgb(picked);
+  return picked && Utils.rgbToHex(same.r, same.g, same.b) === hex
+    ? picked
+    : hex;
 }
 
 function savedEditorUrl(portalId: number, tab: EditorTab) {
@@ -674,6 +682,12 @@ export default component$(() => {
   const selectedParticleLayer = store.particleLayers.find(
     (l) => l.id === store.selectedParticleLayerId
   );
+  // The picker replaces its text whenever this changes, so hand back exactly
+  // what was picked or typed for as long as it is still the layer's color.
+  const pickedHex = useSignal('');
+  const particleHex =
+    selectedParticleLayer &&
+    layerHex(selectedParticleLayer.particle.color, pickedHex.value);
   const particleType =
     selectedParticleLayer &&
     serverParticleType(selectedParticleLayer.particle.type);
@@ -1217,12 +1231,12 @@ export default component$(() => {
                       <Label for="particleColor" label="Color">
                         <ColorPicker
                           id="particleColor"
-                          value={Utils.rgbToHex(
-                            selectedParticleLayer.particle.color.r,
-                            selectedParticleLayer.particle.color.g,
-                            selectedParticleLayer.particle.color.b
-                          )}
+                          value={particleHex}
                           onInput$={(newHex) => {
+                            // Half-typed colors wait until they are complete.
+                            if (!/^#([\da-f]{3}|[\da-f]{6})$/i.test(newHex))
+                              return;
+                            pickedHex.value = newHex;
                             selectedParticleLayer.particle.color =
                               Utils.hexToRgb(newHex);
                           }}
