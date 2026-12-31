@@ -271,6 +271,19 @@ public class DimensionsSettings {
         || name.equalsIgnoreCase(config.getString("fallbackWorld"))) fallbackWorld = world;
   }
 
+  /** Match startup fallback selection while the configured world is unavailable. */
+  public static synchronized void worldUnloaded(World world) {
+    if (fallbackWorld != world) return;
+    World replacement = Bukkit.getWorld(world.getName());
+    fallbackWorld =
+        replacement != null
+            ? replacement
+            : Bukkit.getWorlds().stream()
+                .filter(candidate -> candidate != world)
+                .findFirst()
+                .orElse(null);
+  }
+
   private static WorldConfiguration readWorldConfiguration(
       ConfigurationSection section, String name, World world) {
     double size = worldSize(section.get(name + ".Size", world.getWorldBorder().getSize()));

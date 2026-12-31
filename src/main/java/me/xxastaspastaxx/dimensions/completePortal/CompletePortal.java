@@ -48,7 +48,7 @@ public class CompletePortal {
   // We store the last linked world in case the plugin needs to return the player to the world he
   // came from but for some reason the portal is broken
   private volatile CompletePortal linkedPortal;
-  volatile World lastLinkedWorld;
+  volatile String lastLinkedWorldName;
 
   String destinationWorldName;
   Vector destinationPosition;
@@ -205,7 +205,10 @@ public class CompletePortal {
    */
   public void setLinkedPortal(CompletePortal complete) {
     synchronized (PortalLinks.LOCK) {
-      if (complete != null) lastLinkedWorld = complete.getWorld();
+      if (complete != null) {
+        World destination = complete.getWorld();
+        lastLinkedWorldName = destination == null ? null : destination.getName();
+      }
       linkedPortal = complete;
     }
   }

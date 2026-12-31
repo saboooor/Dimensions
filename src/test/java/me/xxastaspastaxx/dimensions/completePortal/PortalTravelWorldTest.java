@@ -207,6 +207,20 @@ class PortalTravelWorldTest {
   }
 
   @Test
+  void aReturnTripRemembersTheWorldNameAfterTheLinkedFrameIsRemoved() {
+    when(type.getWorld()).thenReturn(origin.getWorld());
+    assertTrue(PortalLinks.connect(origin, exit));
+    assertTrue(PortalLinks.disconnect(origin));
+    loaded.remove("destination");
+    assertNull(origin.getDestinationPortal(false, null, null));
+    assertNull(fallback.getLinkedPortal());
+    var replacement = portal("destination");
+    assertSame(replacement, origin.getDestinationPortal(false, null, null));
+    assertSame(origin, replacement.getLinkedPortal());
+    assertNull(exit.getLinkedPortal());
+  }
+
+  @Test
   void anUnavailableExplicitPairStaysReservedUntilTheBorderReopens() {
     PortalLinks.connect(origin, exit);
     var border = exit.getWorld().getWorldBorder();

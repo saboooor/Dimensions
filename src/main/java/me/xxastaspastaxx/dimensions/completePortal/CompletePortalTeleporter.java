@@ -44,8 +44,9 @@ class CompletePortalTeleporter {
   }
 
   private static World returnWorld(CompletePortal portal) {
-    World last = portal.lastLinkedWorld;
-    World fallback = last != null ? last : DimensionsSettings.fallbackWorld;
+    String last = portal.lastLinkedWorldName;
+    if (last != null) return Bukkit.getWorld(last);
+    World fallback = DimensionsSettings.fallbackWorld;
     return fallback != null ? fallback : portal.world;
   }
 
@@ -548,6 +549,9 @@ class CompletePortalTeleporter {
       destinationWorld = portal.customPortal.getWorld();
       if (destinationWorld == null || portal.world.equals(destinationWorld))
         destinationWorld = returnWorld(portal);
+      // The public coordinate calculator also serves previews. Managed travel
+      // rejects unavailable return worlds in travelTarget before reaching here.
+      if (destinationWorld == null) destinationWorld = portal.world;
     }
     newLocation.setWorld(destinationWorld);
 

@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.logging.Logger;
 import me.xxastaspastaxx.dimensions.Dimensions;
+import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortalLoader;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortalManager;
@@ -21,6 +22,7 @@ import org.bukkit.World;
 import org.bukkit.WorldBorder;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.event.world.WorldLoadEvent;
+import org.bukkit.event.world.WorldUnloadEvent;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.AfterEach;
@@ -138,6 +140,31 @@ class WorldSettingsLoadTest {
     assertEquals(128, loaded.getMaxHeight());
     assertEquals(500, loaded.getSize());
     assertSame(replacement, DimensionsSettings.fallbackWorld);
+  }
+
+  @Test
+  void unavailableConfiguredFallbackUsesTheFirstRemainingWorldUntilItReturns() {
+    var home = world("home", -64, 320, 4000);
+    var lobby = world("lobby", 0, 128, 500);
+    config.set("fallbackWorld", "lobby");
+    start();
+    assertSame(lobby, DimensionsSettings.fallbackWorld);
+    try (var scheduler = mockStatic(DimensionsScheduler.class)) {
+      scheduler
+          .when(() -> DimensionsScheduler.run(eq(plugin), any(Runnable.class)))
+          .thenAnswer(
+              call -> {
+                worlds.remove("lobby");
+                call.<Runnable>getArgument(1).run();
+                return null;
+              });
+      listener.onWorldUnload(new WorldUnloadEvent(lobby));
+    }
+    assertSame(home, DimensionsSettings.fallbackWorld);
+    var replacement = world("lobby", 0, 128, 900);
+    announce(replacement);
+    assertSame(replacement, DimensionsSettings.fallbackWorld);
+    verify(plugin, never()).saveConfig();
   }
 
   @Test

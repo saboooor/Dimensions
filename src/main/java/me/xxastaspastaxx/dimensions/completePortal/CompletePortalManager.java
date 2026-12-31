@@ -432,6 +432,7 @@ public class CompletePortalManager {
   }
 
   private void suspendWorld(World world) {
+    DimensionsSettings.worldUnloaded(world);
     var retired = loader.worldUnloaded(this, world);
     for (CompletePortal portal : retired) portal.stopTasks();
     if (!retired.isEmpty()) requestSave();
