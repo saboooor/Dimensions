@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import me.xxastaspastaxx.dimensions.completePortal.CompletePortalManager;
 import me.xxastaspastaxx.dimensions.completePortal.PortalFrame;
 import me.xxastaspastaxx.dimensions.completePortal.PortalGeometry;
 import org.bukkit.Bukkit;
@@ -70,6 +71,13 @@ final class PortalBlockSnapshot {
     return true;
   }
 
+  boolean overlapsPortal(CompletePortalManager manager) {
+    for (Block block : originals.keySet()) {
+      if (manager.getCompletePortal(block.getLocation(), true, true) != null) return true;
+    }
+    return false;
+  }
+
   List<Map<String, Object>> changes() {
     List<Map<String, Object>> changes = new ArrayList<>();
     originals.forEach(
@@ -94,7 +102,7 @@ final class PortalBlockSnapshot {
     return changes;
   }
 
-  static void restore(World world, List<?> changes) {
+  static void restore(World world, List<?> changes, CompletePortalManager manager) {
     for (Object entry : changes) {
       if (!(entry instanceof Map<?, ?> change)
           || !(change.get("x") instanceof Number x)
@@ -102,10 +110,16 @@ final class PortalBlockSnapshot {
           || !(change.get("z") instanceof Number z)
           || !(change.get("before") instanceof String before)
           || !(change.get("placed") instanceof String placed)
+          || x.doubleValue() != x.intValue()
+          || y.doubleValue() != y.intValue()
+          || z.doubleValue() != z.intValue()
           || y.intValue() < world.getMinHeight()
           || y.intValue() >= world.getMaxHeight()) continue;
       Block block = world.getBlockAt(x.intValue(), y.intValue(), z.intValue());
-      if (!block.getBlockData().getAsString().equals(placed)) continue;
+      // An unchanged material can now hold an inventory or support a new entrance.
+      if (!block.getBlockData().getAsString().equals(placed)
+          || block.getState(false) instanceof TileState
+          || manager.getCompletePortal(block.getLocation(), true, true) != null) continue;
       try {
         block.setBlockData(Bukkit.createBlockData(before), false);
       } catch (IllegalArgumentException ignored) {

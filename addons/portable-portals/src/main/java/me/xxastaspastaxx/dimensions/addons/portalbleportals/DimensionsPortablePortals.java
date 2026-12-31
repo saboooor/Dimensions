@@ -143,6 +143,8 @@ public class DimensionsPortablePortals extends DimensionsAddon implements Listen
   public void postPortalDestroy(CustomPortalBreakEvent e) {
     CompletePortal complete = e.getCompletePortal();
     if (!(complete.getTag("restoreBlocks") instanceof List<?> changes)) return;
+    var manager = Dimensions.getCompletePortalManager();
+    World world = complete.getWorld();
 
     // The break event precedes destroy(), which may itself be queued on the portal's region.
     DimensionsScheduler.runDelayed(
@@ -150,10 +152,10 @@ public class DimensionsPortablePortals extends DimensionsAddon implements Listen
         complete.getCenter(),
         () -> {
           if (!e.isCancelled()
-              && Dimensions.getCompletePortalManager()
-                      .getCompletePortal(complete.getCenter(), false, false)
-                  == null) {
-            PortalBlockSnapshot.restore(complete.getWorld(), changes);
+              && manager == Dimensions.getCompletePortalManager()
+              && Bukkit.getWorld(world.getName()) == world
+              && manager.getCompletePortal(complete.getCenter(), false, false) == null) {
+            PortalBlockSnapshot.restore(world, changes, manager);
           }
         },
         2);
@@ -229,6 +231,11 @@ public class DimensionsPortablePortals extends DimensionsAddon implements Listen
       return;
     }
 
+    var manager = Dimensions.getCompletePortalManager();
+    if (snapshot.overlapsPortal(manager)) {
+      target.sendMessage("§7[§cDimensions§7] §cAnother portal is already using this space.");
+      return;
+    }
     CompletePortal tempPortal = new CompletePortal(portal, world, geom);
 
     boolean keepRestore = false;
@@ -253,20 +260,19 @@ public class DimensionsPortablePortals extends DimensionsAddon implements Listen
     try {
       geom.buildEntrance(min, world, portal);
     } catch (RuntimeException failure) {
-      PortalBlockSnapshot.restore(world, snapshot.changes());
+      PortalBlockSnapshot.restore(world, snapshot.changes(), manager);
       throw failure;
     }
     var changes = snapshot.changes();
     if (keepRestore) tempPortal.setTag("restoreBlocks", changes);
 
-    var manager = Dimensions.getCompletePortalManager();
     CompletePortal created;
     try {
       created = manager.createNew(tempPortal, target, CustomPortalIgniteCause.PLUGIN, null);
     } catch (RuntimeException failure) {
       try {
         if (manager.getCompletePortal(tempPortal.getCenter(), false, false) == null)
-          PortalBlockSnapshot.restore(world, changes);
+          PortalBlockSnapshot.restore(world, changes, manager);
       } catch (RuntimeException cleanup) {
         if (cleanup != failure) failure.addSuppressed(cleanup);
       }
@@ -275,7 +281,7 @@ public class DimensionsPortablePortals extends DimensionsAddon implements Listen
     if (created == null) {
       // A listener may have registered a replacement before rejecting this attempt.
       if (manager.getCompletePortal(tempPortal.getCenter(), false, false) == null)
-        PortalBlockSnapshot.restore(world, changes);
+        PortalBlockSnapshot.restore(world, changes, manager);
     } else if (keepRestore && created != tempPortal) {
       created.setTag("restoreBlocks", changes);
     }

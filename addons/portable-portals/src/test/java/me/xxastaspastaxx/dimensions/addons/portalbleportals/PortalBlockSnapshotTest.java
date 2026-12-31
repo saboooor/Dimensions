@@ -49,6 +49,7 @@ class PortalBlockSnapshotTest {
 
   @BeforeEach
   void setup() {
+    when(world.getName()).thenReturn("build");
     when(world.getMinHeight()).thenReturn(-64);
     when(world.getMaxHeight()).thenReturn(320);
     when(world.getBlockAt(anyInt(), anyInt(), anyInt()))
@@ -104,7 +105,10 @@ class PortalBlockSnapshotTest {
         var later = data("minecraft:gold_block");
         contents.put(end, later);
         var json = new Gson();
-        PortalBlockSnapshot.restore(world, json.fromJson(json.toJson(changes), List.class));
+        PortalBlockSnapshot.restore(
+            world,
+            json.fromJson(json.toJson(changes), List.class),
+            mock(CompletePortalManager.class));
         contents.forEach((v, d) -> assertSame(v.equals(end) ? later : stone, d));
       }
     }
@@ -140,6 +144,77 @@ class PortalBlockSnapshotTest {
     for (var end : List.of(new Vector(259, 4, 0), new Vector(0, 260, 3))) {
       assertNull(PortalBlockSnapshot.capture(world, factory.createGeometry(new Vector(), end)));
     }
+    assertTrue(blocks.isEmpty());
+  }
+
+  @Test
+  void placementRefusesToReplaceAnotherPortalsFrameInteriorOrPlatform() {
+    var player = mock(Player.class);
+    var factory = PortalGeometry.nullGeometry();
+    var occupied = mock(CompletePortal.class);
+    try (var dimensions = mockStatic(Dimensions.class);
+        var geometry = mockStatic(PortalGeometry.class)) {
+      geometry.when(() -> PortalGeometry.getPortalGeometry(portal)).thenReturn(factory);
+      for (var point : List.of(new Vector(0, 1, 0), new Vector(1, 1, 0), new Vector(1, 0, -1))) {
+        var manager = mock(CompletePortalManager.class);
+        dimensions.when(Dimensions::getCompletePortalManager).thenReturn(manager);
+        when(manager.getCompletePortal(point.toLocation(world), true, true)).thenReturn(occupied);
+        when(manager.createNew(any(), any(), any(), any())).thenAnswer(i -> i.getArgument(0));
+        new DimensionsPortablePortals()
+            .buildPortal(
+                portal,
+                player,
+                new Location(world, 2, 0, 0),
+                false,
+                2,
+                4,
+                true,
+                0,
+                List.of(),
+                0,
+                null,
+                null);
+        assertTrue(contents.isEmpty());
+        verify(manager, never()).createNew(any(), any(), any(), any());
+      }
+    }
+  }
+
+  private Map<String, Object> change(Number x, Number y, Number z) {
+    return Map.of(
+        "x", x, "y", y, "z", z, "before", "minecraft:stone", "placed", "minecraft:obsidian");
+  }
+
+  @Test
+  void rollbackLeavesStoredDataAndNewPortalsOnTheEdgeAlone() {
+    var manager = mock(CompletePortalManager.class);
+    var shared = new Vector(0, 0, 0);
+    var container = new Vector(1, 0, 0);
+    var unchanged = new Vector(2, 0, 0);
+    for (var position : List.of(shared, container, unchanged)) contents.put(position, frame);
+    when(manager.getCompletePortal(shared.toLocation(world), true, true))
+        .thenReturn(mock(CompletePortal.class));
+    when(block(container).getState(false)).thenReturn(mock(TileState.class));
+    try (var bukkit = mockStatic(Bukkit.class)) {
+      bukkit.when(() -> Bukkit.createBlockData("minecraft:stone")).thenReturn(stone);
+      PortalBlockSnapshot.restore(
+          world, List.of(change(0, 0, 0), change(1, 0, 0), change(2, 0, 0)), manager);
+    }
+    assertSame(frame, contents.get(shared));
+    assertSame(frame, contents.get(container));
+    assertSame(stone, contents.get(unchanged));
+  }
+
+  @Test
+  void invalidSavedCoordinatesCannotWrapOrRoundToAnUnrelatedBlock() {
+    PortalBlockSnapshot.restore(
+        world,
+        List.of(
+            change(4294967296L, 0, 0),
+            change(0, 0.5, 0),
+            change(0, 0, Double.NaN),
+            change(0, 320, 0)),
+        mock(CompletePortalManager.class));
     assertTrue(blocks.isEmpty());
   }
 
@@ -261,6 +336,17 @@ class PortalBlockSnapshotTest {
       action.getValue().run();
       assertTrue(contents.containsValue(frame));
       event.setCancelled(false);
+      var replacement = mock(World.class);
+      bukkit.when(() -> Bukkit.getWorld("build")).thenReturn(replacement);
+      action.getValue().run();
+      assertTrue(contents.containsValue(frame));
+      bukkit.when(() -> Bukkit.getWorld("build")).thenReturn(world);
+      dimensions
+          .when(Dimensions::getCompletePortalManager)
+          .thenReturn(mock(CompletePortalManager.class));
+      action.getValue().run();
+      assertTrue(contents.containsValue(frame));
+      dimensions.when(Dimensions::getCompletePortalManager).thenReturn(manager);
       when(manager.getCompletePortal(complete.getCenter(), false, false))
           .thenReturn(complete)
           .thenReturn(null);

@@ -9,6 +9,11 @@ A successful local trip or an uncancelled command or proxy handoff counts toward
 for the remote server. Cancelled uses and failed local teleports leave the portal
 available.
 
+The command checks the entrance and any supports it places for overlap with
+active portals. Temporary portals restore only blocks that still match what
+they placed. Later edits, blocks with stored data, and blocks now used by
+another portal are left alone.
+
 ## Examples
 
 - `/dim spawnPortal -portal aether -public false` creates a single-use portal for the player.
