@@ -64,6 +64,7 @@ import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.event.world.WorldSaveEvent;
+import org.bukkit.event.world.WorldUnloadEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
 
@@ -654,6 +655,12 @@ public class PortalListener implements Listener {
   public void onWorldLoad(WorldLoadEvent event) {
     var manager = Dimensions.getCompletePortalManager();
     if (manager != null) manager.worldLoaded(event.getWorld());
+  }
+
+  @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+  public void onWorldUnload(WorldUnloadEvent event) {
+    var manager = Dimensions.getCompletePortalManager();
+    if (manager != null) manager.worldUnloading(event.getWorld());
   }
 
   @EventHandler(priority = EventPriority.MONITOR)

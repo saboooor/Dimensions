@@ -116,6 +116,13 @@ class CompletePortalTeleporterTest {
               invocation.<Runnable>getArgument(2).run();
               return mock(ScheduledTask.class);
             });
+    scheduler
+        .when(() -> DimensionsScheduler.run(eq(plugin), any(Runnable.class)))
+        .thenAnswer(
+            invocation -> {
+              invocation.<Runnable>getArgument(1).run();
+              return mock(ScheduledTask.class);
+            });
     when(entity.getLocation()).thenReturn(origin.getCenter());
     when(entity.isValid()).thenReturn(true);
     when(entity.teleportAsync(any(Location.class))).thenReturn(result);

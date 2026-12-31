@@ -10,6 +10,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsDebbuger;
+import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause;
@@ -404,9 +405,43 @@ public class CompletePortalManager {
 
   /** Apply the world's travel settings before retrying saved entrances. */
   public void worldLoaded(World world) {
-    if (!plugin.isEnabled() || this != Dimensions.getCompletePortalManager()) return;
+    if (!plugin.isEnabled()
+        || this != Dimensions.getCompletePortalManager()
+        || Bukkit.getWorld(world.getName()) != world) return;
+    // A world can be recreated before the deferred unload check has run.
+    for (CompletePortal portal : completePortals) {
+      World previous = portal.getWorld();
+      if (previous != world && world.getName().equalsIgnoreCase(previous.getName())) {
+        suspendWorld(previous);
+        break;
+      }
+    }
     DimensionsSettings.worldLoaded(world);
     loader.worldLoaded(this, world);
+  }
+
+  /** Check the outcome after the cancellable world event has finished. */
+  public void worldUnloading(World world) {
+    DimensionsScheduler.run(
+        plugin,
+        () -> {
+          if (plugin.isEnabled()
+              && this == Dimensions.getCompletePortalManager()
+              && Bukkit.getWorld(world.getName()) != world) suspendWorld(world);
+        });
+  }
+
+  private void suspendWorld(World world) {
+    var retired = loader.worldUnloaded(this, world);
+    for (CompletePortal portal : retired) portal.stopTasks();
+    if (!retired.isEmpty()) requestSave();
+  }
+
+  boolean detach(CompletePortal portal) {
+    if (!index.remove(portal)) return false;
+    portalRevision.incrementAndGet();
+    PortalLinks.retire(portal);
+    return true;
   }
 
   /** Collect world saves from the same tick before taking a snapshot. */

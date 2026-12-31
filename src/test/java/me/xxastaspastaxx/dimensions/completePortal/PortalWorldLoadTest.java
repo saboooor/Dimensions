@@ -11,7 +11,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.logging.Logger;
@@ -21,12 +23,15 @@ import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalManager;
+import me.xxastaspastaxx.dimensions.events.CustomPortalBreakEvent;
 import me.xxastaspastaxx.dimensions.events.CustomPortalIgniteEvent;
 import me.xxastaspastaxx.dimensions.listener.PortalListener;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.entity.Entity;
 import org.bukkit.event.world.WorldLoadEvent;
+import org.bukkit.event.world.WorldUnloadEvent;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.AfterEach;
@@ -42,6 +47,7 @@ class PortalWorldLoadTest {
   private final PortalGeometry template = mock(PortalGeometry.class);
   private final PluginManager events = mock(PluginManager.class);
   private final Queue<Runnable> regions = new ArrayDeque<>();
+  private final Queue<Runnable> globals = new ArrayDeque<>();
   private final Map<String, World> loaded = new HashMap<>();
   private MockedStatic<Bukkit> bukkit;
   private MockedStatic<Dimensions> dimensions;
@@ -74,6 +80,13 @@ class PortalWorldLoadTest {
         .thenReturn(new PortalGeometry(new Vector(0, 60, 0), new Vector(3, 64, 0)));
     scheduler = mockStatic(DimensionsScheduler.class);
     scheduler
+        .when(() -> DimensionsScheduler.run(eq(plugin), any(Runnable.class)))
+        .thenAnswer(
+            call -> {
+              globals.add(call.getArgument(1));
+              return mock(ScheduledTask.class);
+            });
+    scheduler
         .when(() -> DimensionsScheduler.run(eq(plugin), any(Location.class), any(Runnable.class)))
         .thenAnswer(
             call -> {
@@ -100,6 +113,12 @@ class PortalWorldLoadTest {
 
   private void announce(World world) {
     listener.onWorldLoad(new WorldLoadEvent(world));
+  }
+
+  private void unload(World world) {
+    listener.onWorldUnload(new WorldUnloadEvent(world));
+    loaded.remove(world.getName(), world);
+    while (!globals.isEmpty()) globals.remove().run();
   }
 
   private JsonObject row(String world, String peer) {
@@ -157,6 +176,158 @@ class PortalWorldLoadTest {
     announce(islands);
     assertTrue(regions.isEmpty());
     verify(events).callEvent(any(CustomPortalIgniteEvent.class));
+  }
+
+  @Test
+  void replacingAnAlreadyActiveWorldRestoresTheFrameAndCurrentTagsExactlyOnce() throws IOException {
+    var first = world("caves");
+    start(row("caves", null));
+    regions.remove().run();
+    var old = manager.getCompletePortals(first).getFirst();
+    old.setTag("owner", "sam");
+    var lateFill = regions.remove();
+    var replacement = world("caves");
+    announce(replacement);
+    announce(replacement);
+    assertFalse(manager.isRegistered(old));
+    assertTrue(old.isBroken());
+    assertNull(manager.getCompletePortal(old.getCenter(), false, false));
+    assertEquals(1, saved().size());
+    assertEquals(1, regions.size());
+    lateFill.run();
+    verify(first, never())
+        .getNearbyEntities(any(Location.class), anyDouble(), anyDouble(), anyDouble(), any());
+    regions.remove().run();
+    var restored = manager.getCompletePortals(replacement).getFirst();
+    assertNotSame(old, restored);
+    assertEquals("sam", restored.getTag("owner"));
+    assertEquals(1, manager.getCompletePortals().size());
+    assertEquals(1, saved().size());
+  }
+
+  @Test
+  void replacingAnActiveWorldReconnectsItsSurvivingPartner() throws IOException {
+    var sky = world("sky");
+    var caves = world("caves");
+    start(row("sky", "caves"), row("caves", "sky"));
+    regions.remove().run();
+    regions.remove().run();
+    var a = manager.getCompletePortals(sky).getFirst();
+    var old = manager.getCompletePortals(caves).getFirst();
+    assertSame(old, a.getLinkedPortal());
+    regions.clear();
+    var replacement = world("caves");
+    announce(replacement);
+    assertNull(a.getLinkedPortal());
+    var data = saved();
+    assertEquals(2, data.size());
+    for (var element : data) assertTrue(element.getAsJsonObject().has("linkedPortalWorld"));
+    regions.remove().run();
+    var b = manager.getCompletePortals(replacement).getFirst();
+    assertSame(b, a.getLinkedPortal());
+    assertSame(a, b.getLinkedPortal());
+    assertTrue(old.isBroken());
+  }
+
+  @Test
+  void cancelledUnloadDoesNotRetireActivePortals() throws IOException {
+    var first = world("sky");
+    start(row("sky", null));
+    regions.remove().run();
+    var active = manager.getCompletePortals(first).getFirst();
+    listener.onWorldUnload(new WorldUnloadEvent(first));
+    globals.remove().run();
+    assertTrue(manager.isRegistered(active));
+    assertFalse(active.isBroken());
+  }
+
+  @Test
+  void unloadingReleasesReservationsWithoutNeedingTheRetiredRegion() throws IOException {
+    var first = world("sky");
+    start(row("sky", null));
+    regions.remove().run();
+    regions.clear();
+    var active = manager.getCompletePortals(first).getFirst();
+    var actor = mock(Entity.class);
+    var attempt = new CompletePortalTeleporter.Attempt(active, actor);
+    var results = new ArrayList<Boolean>();
+    attempt.results.add(results::add);
+    active.queue.put(actor, attempt);
+    assertTrue(attempt.startWaiting());
+    active.pushToHold(mock(Entity.class));
+    unload(first);
+    assertEquals(List.of(false), results);
+    assertTrue(active.hold.isEmpty());
+    assertTrue(active.queue.isEmpty());
+    assertTrue(manager.getCompletePortals().isEmpty());
+    assertTrue(regions.isEmpty());
+    verify(events, never()).callEvent(any(CustomPortalBreakEvent.class));
+    assertEquals(1, saved().size());
+  }
+
+  @Test
+  void bothWorldsMayUnloadAndReturnInReverseOrder() throws IOException {
+    var first = world("sky");
+    var second = world("caves");
+    start(row("sky", "caves"), row("caves", "sky"));
+    regions.remove().run();
+    regions.remove().run();
+    regions.clear();
+    unload(first);
+    unload(second);
+    assertTrue(manager.getCompletePortals().isEmpty());
+    var rows = saved();
+    assertEquals(2, rows.size());
+    for (var element : rows) assertTrue(element.getAsJsonObject().has("linkedPortalWorld"));
+    var caves = world("caves");
+    announce(caves);
+    regions.remove().run();
+    regions.clear();
+    var sky = world("sky");
+    announce(sky);
+    regions.remove().run();
+    var a = manager.getCompletePortals(caves).getFirst();
+    var b = manager.getCompletePortals(sky).getFirst();
+    assertSame(b, a.getLinkedPortal());
+    assertSame(a, b.getLinkedPortal());
+    assertEquals(2, saved().size());
+  }
+
+  @Test
+  void anUnloadedPartnerCannotReclaimANewLink() throws IOException {
+    var sky = world("sky");
+    var caves = world("caves");
+    var forest = world("forest");
+    start(row("sky", "caves"), row("caves", "sky"), row("forest", null));
+    regions.remove().run();
+    regions.remove().run();
+    regions.remove().run();
+    regions.clear();
+    unload(caves);
+    var a = manager.getCompletePortals(sky).getFirst();
+    var c = manager.getCompletePortals(forest).getFirst();
+    assertTrue(PortalLinks.connect(a, c));
+    assertFalse(saved().get(0).getAsJsonObject().has("linkedPortalWorld"));
+    var replacement = world("caves");
+    announce(replacement);
+    regions.remove().run();
+    assertNull(manager.getCompletePortals(replacement).getFirst().getLinkedPortal());
+    assertSame(c, a.getLinkedPortal());
+    assertSame(a, c.getLinkedPortal());
+  }
+
+  @Test
+  void missingFramesAfterWorldReplacementAreForgotten() throws IOException {
+    var first = world("sky");
+    start(row("sky", null));
+    regions.remove().run();
+    regions.clear();
+    unload(first);
+    when(template.getPortal(eq(type), any(Location.class))).thenReturn(null);
+    announce(world("sky"));
+    regions.remove().run();
+    assertTrue(manager.getCompletePortals().isEmpty());
+    assertEquals(0, saved().size());
   }
 
   @Test

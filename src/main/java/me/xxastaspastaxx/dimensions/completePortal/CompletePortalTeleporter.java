@@ -213,7 +213,11 @@ class CompletePortalTeleporter {
               }
             }
           };
-      if (Bukkit.isOwnedByCurrentRegion(portal.getCenter())) notifyListeners.run();
+      // The old region can no longer accept tasks after a world unload. Listeners
+      // still need the result to release charges and reserved portal uses.
+      if (!currentWorld(portal.world))
+        DimensionsScheduler.run(Dimensions.getInstance(), notifyListeners);
+      else if (Bukkit.isOwnedByCurrentRegion(portal.getCenter())) notifyListeners.run();
       else DimensionsScheduler.run(Dimensions.getInstance(), portal.getCenter(), notifyListeners);
     }
   }

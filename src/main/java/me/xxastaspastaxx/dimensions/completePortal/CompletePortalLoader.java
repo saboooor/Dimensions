@@ -15,6 +15,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.logging.Level;
@@ -133,6 +134,42 @@ public class CompletePortalLoader {
         trySchedule(owner, entry);
       }
     }
+  }
+
+  /** Turn live entrances back into pending rows before releasing their world. */
+  synchronized List<CompletePortal> worldUnloaded(CompletePortalManager owner, World world) {
+    if (owner != Dimensions.getCompletePortalManager()) return List.of();
+    var waiting = new IdentityHashMap<CompletePortal, PendingPortal>();
+    for (var entry : pending) {
+      if (entry.scheduledFor(world)) entry.scheduled = null;
+      CompletePortal peer = entry.availablePeer();
+      if (peer != null) waiting.put(peer, entry);
+    }
+    // Capture every link before disconnecting either end of a same-world pair.
+    var rows = new LinkedHashMap<CompletePortal, PendingPortal>();
+    for (CompletePortal portal : owner.getCompletePortals()) {
+      if (portal.getWorld() != world) continue;
+      var other = waiting.get(portal);
+      var row = SavedPortal.snapshot(portal, other == null ? null : other.saved.center(), gson);
+      var entry = new PendingPortal(row, pending.size() + rows.size() + 1);
+      entry.saved = SavedPortal.read(row);
+      CompletePortal peer = portal.getLinkedPortal();
+      if (peer != null && peer.getWorld() != world && peer.getLinkedPortal() == portal)
+        entry.restoredPeer = new WeakReference<>(peer);
+      rows.put(portal, entry);
+    }
+    var retired = new ArrayList<CompletePortal>();
+    rows.forEach(
+        (portal, entry) -> {
+          if (!owner.detach(portal)) return;
+          retired.add(portal);
+          // Both sides are pending again. Either world may return first.
+          var other = waiting.get(portal);
+          if (other != null) other.restoredPeer = null;
+          pending.add(entry);
+          if (entry.saved.peer() != null) pendingLinks.putIfAbsent(entry.saved.center(), entry);
+        });
+    return retired;
   }
 
   private void trySchedule(CompletePortalManager owner, PendingPortal entry) {

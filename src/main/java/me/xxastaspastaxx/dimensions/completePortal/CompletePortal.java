@@ -514,6 +514,26 @@ public class CompletePortal {
         && isActive();
   }
 
+  /** Release work without editing blocks or playing break effects in a retired world. */
+  void stopTasks() {
+    brokenPortal = true;
+    pendingRedraws.values().forEach(DimensionsScheduler::cancel);
+    pendingRedraws.clear();
+    DimensionsScheduler.cancel(particlesTask);
+    DimensionsScheduler.cancel(entitiesTask);
+    DimensionsScheduler.cancel(updateTask);
+    DimensionsScheduler.cancel(ambientSoundTask);
+    particlesTask = null;
+    entitiesTask = null;
+    updateTask = null;
+    ambientSoundTask = null;
+    queue.forEach(
+        (entity, attempt) -> {
+          if (queue.remove(entity, attempt)) attempt.cancel();
+        });
+    hold.clear();
+  }
+
   /**
    * Hide the portal for one viewer, or tear it down and broadcast break effects for everyone.
    *
@@ -523,23 +543,7 @@ public class CompletePortal {
     Runnable destroyRunnable =
         () -> {
           if (p == null) {
-            pendingRedraws.values().forEach(DimensionsScheduler::cancel);
-            pendingRedraws.clear();
-            DimensionsScheduler.cancel(particlesTask);
-            DimensionsScheduler.cancel(entitiesTask);
-            DimensionsScheduler.cancel(updateTask);
-            DimensionsScheduler.cancel(ambientSoundTask);
-            particlesTask = null;
-            entitiesTask = null;
-            updateTask = null;
-            ambientSoundTask = null;
-
-            brokenPortal = true;
-            queue.forEach(
-                (entity, attempt) -> {
-                  if (queue.remove(entity, attempt)) attempt.cancel();
-                });
-            hold.clear();
+            stopTasks();
 
             if (DimensionsSettings.enablePortalLighting && customPortal.getLightLevel() > 0) {
               for (PortalEntity en : spawnedEntities) {

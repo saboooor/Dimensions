@@ -41,7 +41,7 @@ public class CustomPortalUseEvent extends Event implements Cancellable {
     this(completePortal, entity, destinationPortal, null);
   }
 
-  /** The dispatcher supplies a list to notify on the source region after the attempt ends. */
+  /** The dispatcher supplies a list to notify after the attempt ends. */
   public CustomPortalUseEvent(
       CompletePortal completePortal,
       Entity entity,
@@ -67,8 +67,9 @@ public class CustomPortalUseEvent extends Event implements Cancellable {
    * Report a completed trip even if an earlier handler consumed the entrance on its last use.
    * Uncancelled uses handed off via disableTeleport (commands or proxy transfers) also count. This
    * acknowledges the handoff, not the outcome on the remote server. As with onTeleportResult,
-   * register during dispatch. The callback runs on the source region, or immediately for an
-   * external event without managed travel.
+   * register during dispatch. The callback runs on the source region while it is available, or on
+   * the global scheduler after the world unloads. External events without managed travel notify
+   * immediately.
    */
   public void onUseResult(Consumer<Boolean> listener) {
     if (results == null) listener.accept(!isCancelled());
