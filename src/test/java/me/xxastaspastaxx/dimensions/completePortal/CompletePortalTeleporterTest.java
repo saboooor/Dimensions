@@ -64,6 +64,7 @@ class CompletePortalTeleporterTest {
   private MockedStatic<Bukkit> bukkit;
   private MockedStatic<Dimensions> dimensions;
   private MockedStatic<DimensionsScheduler> scheduler;
+  private ScheduledTask scheduled;
   private Runnable countdown;
   private Runnable retired;
   private final List<Boolean> outcomes = new ArrayList<>();
@@ -103,7 +104,8 @@ class CompletePortalTeleporterTest {
             invocation -> {
               countdown = invocation.getArgument(2);
               retired = invocation.getArgument(3);
-              return mock(ScheduledTask.class);
+              scheduled = mock(ScheduledTask.class);
+              return scheduled;
             });
     scheduler
         .when(() -> DimensionsScheduler.run(eq(plugin), any(Location.class), any()))
@@ -128,6 +130,12 @@ class CompletePortalTeleporterTest {
     scheduler.close();
     dimensions.close();
     bukkit.close();
+  }
+
+  private void cancelInitialAttempt() {
+    origin.removeFromHold(entity);
+    assertEquals(List.of(false), outcomes);
+    outcomes.clear();
   }
 
   @Test
@@ -246,11 +254,11 @@ class CompletePortalTeleporterTest {
     scanEntities();
     nearby.add(entity);
     origin.updatePortal();
-    var task = origin.queue.get(entity);
     nearby.clear();
     origin.updatePortal();
     assertFalse(origin.hasInHold(entity));
-    scheduler.verify(() -> DimensionsScheduler.cancel(task));
+    scheduler.verify(() -> DimensionsScheduler.cancel(scheduled));
+    assertEquals(List.of(false), outcomes);
     loading.complete(mock(Chunk.class));
     verify(entity, never()).teleportAsync(any(Location.class));
     assertEquals(List.of(false), outcomes);
@@ -270,7 +278,7 @@ class CompletePortalTeleporterTest {
   @Test
   void anAlreadyExcludedExitDoesNotStartASecondChunkLoad() {
     when(border.isInside(any())).thenReturn(false);
-    origin.removeFromHold(entity);
+    cancelInitialAttempt();
     origin.handleEntity(entity);
     countdown.run();
     verify(world).getChunkAtAsync(any(Location.class));
@@ -289,6 +297,7 @@ class CompletePortalTeleporterTest {
 
   @Test
   void closingTheEntranceOnLastUseDoesNotUndoAnAlreadyCompletedTrip() {
+    cancelInitialAttempt();
     var uses = new ArrayList<Boolean>();
     var manager = Bukkit.getPluginManager();
     doAnswer(
@@ -301,19 +310,19 @@ class CompletePortalTeleporterTest {
             })
         .when(manager)
         .callEvent(any(CustomPortalUseEvent.class));
-    origin.removeFromHold(entity);
     origin.handleEntity(entity);
     countdown.run();
     loading.complete(mock(Chunk.class));
     assertTrue(uses.isEmpty());
     result.complete(true);
     assertTrue(origin.isBroken());
-    assertEquals(List.of(false, false), outcomes);
+    assertEquals(List.of(false), outcomes);
     assertEquals(List.of(true), uses);
   }
 
   @Test
   void onlyUncancelledHandoffsCountAsUsesWithoutMovement() {
+    cancelInitialAttempt();
     var uses = new ArrayList<Boolean>();
     var manager = Bukkit.getPluginManager();
     doAnswer(
@@ -349,7 +358,7 @@ class CompletePortalTeleporterTest {
 
   @Test
   void aFailureInOneObserverDoesNotStrandLaterReservations() {
-    origin.removeFromHold(entity);
+    cancelInitialAttempt();
     var manager = Bukkit.getPluginManager();
     doAnswer(
             i -> {
@@ -367,12 +376,12 @@ class CompletePortalTeleporterTest {
     countdown.run();
     loading.complete(mock(Chunk.class));
     result.complete(true);
-    assertEquals(List.of(false, true), outcomes);
+    assertEquals(List.of(true), outcomes);
   }
 
   @Test
   void aLateCancellationReleasesTheUseAndKeepsTheEntryHold() {
-    origin.removeFromHold(entity);
+    cancelInitialAttempt();
     var manager = Bukkit.getPluginManager();
     doAnswer(
             i -> {
@@ -531,7 +540,7 @@ class CompletePortalTeleporterTest {
 
   private void selectPoint(Location point, boolean cancel) {
     var manager = Bukkit.getPluginManager();
-    origin.removeFromHold(entity);
+    cancelInitialAttempt();
     doAnswer(
             i -> {
               CustomPortalUseEvent event = i.getArgument(0);
@@ -565,7 +574,7 @@ class CompletePortalTeleporterTest {
     loading.complete(mock(Chunk.class));
     verify(entity).teleportAsync(target);
     result.complete(true);
-    assertEquals(List.of(false, true), outcomes);
+    assertEquals(List.of(true), outcomes);
     assertEquals(exit, origin.getLinkedPortal());
     assertFalse(exit.hasInHold(entity));
   }
@@ -578,7 +587,7 @@ class CompletePortalTeleporterTest {
     verify(world, never()).getChunkAtAsync(target);
     verify(world, never()).getBlockAt(any(Location.class));
     verify(entity, never()).teleportAsync(any(Location.class));
-    assertEquals(List.of(false, false), outcomes);
+    assertEquals(List.of(false), outcomes);
     assertEquals(exit, origin.getLinkedPortal());
   }
 
@@ -605,7 +614,7 @@ class CompletePortalTeleporterTest {
 
   @Test
   void aCommandOnlyUseHoldsThisEntryWithoutPersistingOrCancellingOtherTrips() {
-    origin.removeFromHold(entity);
+    cancelInitialAttempt();
     var manager = Bukkit.getPluginManager();
     doAnswer(
             i -> {
@@ -631,7 +640,7 @@ class CompletePortalTeleporterTest {
 
   @Test
   void olderAddonSuppressionTagsAreConsumedOnce() {
-    origin.removeFromHold(entity);
+    cancelInitialAttempt();
     origin.setTag("disableTP", true);
     origin.handleEntity(entity);
     countdown.run();

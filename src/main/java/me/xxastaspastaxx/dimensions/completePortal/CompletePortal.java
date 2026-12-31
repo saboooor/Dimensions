@@ -58,7 +58,7 @@ public class CompletePortal {
 
   // Unique hold tokens keep a late failure from releasing a newer arrival.
   final ConcurrentMap<Entity, Object> hold = new ConcurrentHashMap<>();
-  final ConcurrentMap<Entity, ScheduledTask> queue = new ConcurrentHashMap<>();
+  final ConcurrentMap<Entity, CompletePortalTeleporter.Attempt> queue = new ConcurrentHashMap<>();
 
   private final HashMap<String, Object> tags = new HashMap<>();
 
@@ -244,7 +244,8 @@ public class CompletePortal {
     // Snapshot tokens before querying the world. A transfer may complete during the scan.
     // Never read a departed entity's last location from a different Folia region.
     var held = hold.isEmpty() ? Map.<Entity, Object>of() : new HashMap<>(hold);
-    var queued = queue.isEmpty() ? Map.<Entity, ScheduledTask>of() : new HashMap<>(queue);
+    var queued =
+        queue.isEmpty() ? Map.<Entity, CompletePortalTeleporter.Attempt>of() : new HashMap<>(queue);
     for (Entity entity : world.getNearbyEntities(portalGeometry.getBoundingBox(), this::canEnter)) {
       if (!held.isEmpty()) held.remove(entity);
       if (!queued.isEmpty()) queued.remove(entity);
@@ -258,9 +259,9 @@ public class CompletePortal {
           }
         });
     queued.forEach(
-        (entity, task) -> {
-          if (!(entity instanceof Player) && queue.remove(entity, task)) {
-            DimensionsScheduler.cancel(task);
+        (entity, attempt) -> {
+          if (!(entity instanceof Player) && queue.remove(entity, attempt)) {
+            attempt.cancel();
           }
         });
   }
@@ -534,8 +535,10 @@ public class CompletePortal {
             ambientSoundTask = null;
 
             brokenPortal = true;
-            queue.values().forEach(DimensionsScheduler::cancel);
-            queue.clear();
+            queue.forEach(
+                (entity, attempt) -> {
+                  if (queue.remove(entity, attempt)) attempt.cancel();
+                });
             hold.clear();
 
             if (DimensionsSettings.enablePortalLighting && customPortal.getLightLevel() > 0) {
@@ -618,13 +621,9 @@ public class CompletePortal {
    */
   public void removeFromHold(Entity en) {
     if (en == null) return;
-    ScheduledTask t = queue.remove(en);
+    var attempt = queue.remove(en);
     hold.remove(en);
-    try {
-      if (t != null) t.cancel();
-    } catch (Exception e) {
-
-    }
+    if (attempt != null) attempt.cancel();
   }
 
   /**

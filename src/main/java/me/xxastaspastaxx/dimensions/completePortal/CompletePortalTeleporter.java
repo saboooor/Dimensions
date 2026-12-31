@@ -3,7 +3,6 @@ package me.xxastaspastaxx.dimensions.completePortal;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import me.xxastaspastaxx.dimensions.Dimensions;
@@ -132,43 +131,65 @@ class CompletePortalTeleporter {
     portal.queue.computeIfAbsent(
         en,
         entity -> {
-          // A late callback must only act on the countdown it was scheduled for.
-          var countdown = new AtomicReference<ScheduledTask>();
-          countdown.set(
+          var attempt = new Attempt(portal, entity);
+          attempt.countdown =
               DimensionsScheduler.runEntityDelayed(
                   entity,
                   Dimensions.getInstance(),
-                  () -> beginTeleport(portal, entity, countdown.get()),
+                  () -> beginTeleport(attempt),
                   () -> {
-                    ScheduledTask retired = countdown.get();
-                    if (retired != null) portal.queue.remove(entity, retired);
+                    if (attempt.countdown != null) portal.queue.remove(entity, attempt);
                   },
-                  delayTicks));
-          return countdown.get();
+                  delayTicks);
+          return attempt.countdown == null ? null : attempt;
         });
   }
 
-  private static final class Attempt {
+  static final class Attempt {
+    private enum Phase {
+      PREPARING,
+      WAITING,
+      TRANSFERRING,
+      FINISHED
+    }
+
     final CompletePortal portal;
     final Entity entity;
-    final ScheduledTask task;
+    private volatile ScheduledTask countdown;
     final List<Consumer<Boolean>> results = new ArrayList<>();
-    private final AtomicBoolean finished = new AtomicBoolean();
+    private final AtomicReference<Phase> phase = new AtomicReference<>(Phase.PREPARING);
     CompletePortal pendingLink;
 
-    Attempt(CompletePortal portal, Entity entity, ScheduledTask task) {
+    Attempt(CompletePortal portal, Entity entity) {
       this.portal = portal;
       this.entity = entity;
-      this.task = task;
     }
 
     boolean active() {
-      return !portal.brokenPortal && portal.queue.get(entity) == task;
+      return !portal.brokenPortal && portal.queue.get(entity) == this;
+    }
+
+    boolean startWaiting() {
+      return phase.compareAndSet(Phase.PREPARING, Phase.WAITING) && active();
+    }
+
+    // Called after removal from the queue. During event dispatch listeners can still register
+    // results. Once teleportAsync starts, the move itself can release the entrance before success.
+    void cancel() {
+      if (phase.compareAndSet(Phase.WAITING, Phase.FINISHED)) complete(false);
+      DimensionsScheduler.cancel(countdown);
+    }
+
+    boolean startTransfer() {
+      return phase.compareAndSet(Phase.WAITING, Phase.TRANSFERRING) && active();
     }
 
     void finish(boolean success) {
-      if (!finished.compareAndSet(false, true)) return;
-      portal.queue.remove(entity, task);
+      if (phase.getAndSet(Phase.FINISHED) != Phase.FINISHED) complete(success);
+    }
+
+    private void complete(boolean success) {
+      portal.queue.remove(entity, this);
       // A rejected or obsolete trip must not claim an exit. Publish the pair before listeners run.
       if (success
           && pendingLink != null
@@ -192,14 +213,15 @@ class CompletePortalTeleporter {
     }
   }
 
-  private static void beginTeleport(CompletePortal portal, Entity en, ScheduledTask task) {
-    if (task == null || portal.queue.get(en) != task) return;
+  private static void beginTeleport(Attempt attempt) {
+    CompletePortal portal = attempt.portal;
+    Entity en = attempt.entity;
+    if (attempt.countdown == null || portal.queue.get(en) != attempt) return;
     if (portal.brokenPortal || !en.isValid()) {
-      portal.queue.remove(en, task);
+      portal.queue.remove(en, attempt);
       return;
     }
 
-    Attempt attempt = new Attempt(portal, en, task);
     try {
       // A preview must not permanently pair the entrance before listeners can redirect the trip.
       CompletePortal preview = portal.getLinkedPortal();
@@ -231,7 +253,7 @@ class CompletePortalTeleporter {
         portal.queue.computeIfPresent(
             en,
             (entity, current) -> {
-              if (current != task) return current;
+              if (current != attempt) return current;
               portal.pushToHold(entity);
               return null;
             });
@@ -245,8 +267,9 @@ class CompletePortalTeleporter {
       if (destination == null && override == null)
         override = searchPoint != null ? searchPoint : travelTarget(portal, null, null);
       Location target = destination != null ? destination.getCenter() : override;
+      // Leaving now must release fees and limited uses even if a chunk or region task never runs.
       // Listeners can move the player, unload a world or select a different destination.
-      if (!attempt.active()
+      if (!attempt.startWaiting()
           || !en.isValid()
           || target == null
           || !currentWorld(target.getWorld())
@@ -374,7 +397,8 @@ class CompletePortalTeleporter {
       // retire a portal or start a new trip while this attempt is suspended.
       if (!canTransform(attempt, exit, replacement, world)) return false;
       DimensionsUtils.cloneEntity(source, replacement);
-      if (!canTransform(attempt, exit, replacement, world)) return false;
+      if (!canTransform(attempt, exit, replacement, world) || !attempt.startTransfer())
+        return false;
       if (exit != null) exit.pushToHold(replacement);
       source.remove();
       committed = true;
@@ -444,6 +468,10 @@ class CompletePortalTeleporter {
       arrival.setPitch(current.getPitch());
 
       // Reserve the arrival before teleportAsync fires movement events. Only undo our own hold.
+      if (!attempt.startTransfer()) {
+        attempt.finish(false);
+        return;
+      }
       if (exit != null) exit.hold.putIfAbsent(en, reservation);
       en.teleportAsync(arrival)
           .whenComplete(

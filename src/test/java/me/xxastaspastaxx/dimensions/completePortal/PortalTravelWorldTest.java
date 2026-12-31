@@ -15,6 +15,7 @@ import java.util.function.Consumer;
 import java.util.logging.Logger;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
+import me.xxastaspastaxx.dimensions.DimensionsUtils;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.events.CustomPortalUseEvent;
 import me.xxastaspastaxx.dimensions.settings.DimensionsSettings;
@@ -311,10 +312,86 @@ class PortalTravelWorldTest {
 
   @Test
   void leavingDuringEventDispatchCannotRequestAnotherChunk() {
-    onUse = event -> origin.removeFromHold(player);
+    var lateResults = new ArrayList<Boolean>();
+    onUse =
+        event -> {
+          origin.removeFromHold(player);
+          // Other plug-ins may still reserve the use later in the same dispatch.
+          assertTrue(uses.isEmpty());
+          event.onUseResult(lateResults::add);
+        };
     enter();
     verify(exit.getWorld(), never()).getChunkAtAsync(any(Location.class));
     failedAfterDispatch();
+    assertEquals(uses, lateResults);
+  }
+
+  @Test
+  void leavingReleasesTheUseBeforeTheChunkLoadsAndAllowsASecondTrip() {
+    enter();
+    origin.removeFromHold(player);
+    assertFalse(loading.isDone());
+    failedAfterDispatch();
+
+    enter();
+    load();
+    verify(player).teleportAsync(any(Location.class));
+    assertEquals(List.of(false, true), uses);
+    assertEquals(uses, trips);
+    assertTrue(exit.hasInHold(player));
+  }
+
+  @Test
+  void abandoningTheQueuedExitTaskDoesNotRequireTheRegionToRunAgain() {
+    enter();
+    loading.complete(mock(Chunk.class));
+    var stale = regions.remove();
+    origin.removeFromHold(player);
+    failedAfterDispatch();
+    stale.run();
+    failedAfterDispatch();
+  }
+
+  @Test
+  void destroyingAnEntranceReleasesPendingUsesBeforeTheWorldCanRespond() {
+    enter();
+    try (var ignored = mockStatic(DimensionsUtils.class)) {
+      origin.destroy(null);
+    }
+    assertTrue(origin.isBroken());
+    failedAfterDispatch();
+    load();
+    failedAfterDispatch();
+  }
+
+  @Test
+  void leavingFromAnotherRegionReportsFailureOnceOnTheEntranceRegion() {
+    enter();
+    bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(origin.getCenter())).thenReturn(false);
+    origin.removeFromHold(player);
+    assertTrue(uses.isEmpty());
+    assertFalse(origin.hasInHold(player));
+    regions.remove().run();
+    failedAfterDispatch();
+    load();
+    failedAfterDispatch();
+  }
+
+  @Test
+  void aCancelledPlayerHandoffCannotFinishTwiceOrTouchANewerCountdown() {
+    enter();
+    bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(player)).thenReturn(false);
+    load();
+    var stale = actors.remove();
+    bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(player)).thenReturn(true);
+    origin.removeFromHold(player);
+    failedAfterDispatch();
+    origin.handleEntity(player);
+    stale.run();
+    assertTrue(origin.hasInHold(player));
+    verify(player, never()).teleportAsync(any(Location.class));
+    assertEquals(List.of(false), uses);
+    assertEquals(uses, trips);
   }
 
   @Test
@@ -359,6 +436,8 @@ class PortalTravelWorldTest {
 
     // PlayerTeleportEvent can release the entry before the future completes.
     origin.removeFromHold(player);
+    assertTrue(uses.isEmpty());
+    assertTrue(exit.hasInHold(player));
     travel.complete(true);
     assertEquals(List.of(exit), observed);
     assertSame(origin, exit.getLinkedPortal());

@@ -297,7 +297,14 @@ class PortalRedrawTest {
     var countdown = mock(ScheduledTask.class);
     var traveller = mock(Player.class);
     portal.pushToHold(viewer);
-    portal.queue.put(traveller, countdown);
+    when(type.getWorld()).thenReturn(world);
+    scheduler
+        .when(
+            () ->
+                DimensionsScheduler.runEntityDelayed(
+                    eq(traveller), isNull(), any(), any(), anyLong()))
+        .thenReturn(countdown);
+    portal.handleEntity(traveller);
     portal.destroy(viewer);
     assertEquals(1, portal.hold.size());
     assertEquals(1, portal.queue.size());
