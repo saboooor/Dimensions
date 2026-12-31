@@ -17,6 +17,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.WorldBorder;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.AfterEach;
@@ -29,6 +30,7 @@ class PortalTripTest {
   private final Player player = mock(Player.class);
   private final CommandSender console = mock(CommandSender.class);
   private final World world = mock(World.class);
+  private final WorldBorder border = mock(WorldBorder.class);
   private final CompletePortalManager manager = mock(CompletePortalManager.class);
   private final CompletePortal portal = mock(CompletePortal.class);
   private final Location column = new Location(world, 41.5, 64, -5.5);
@@ -56,6 +58,11 @@ class PortalTripTest {
     dimensions.when(Dimensions::getInstance).thenReturn(plugin);
     bukkit.when(() -> Bukkit.getPlayerExact("Alex")).thenReturn(player);
     when(player.isOnline()).thenReturn(true);
+    when(portal.getWorld()).thenReturn(world);
+    when(world.getName()).thenReturn("home");
+    bukkit.when(() -> Bukkit.getWorld("home")).thenReturn(world);
+    when(world.getWorldBorder()).thenReturn(border);
+    when(border.isInside(any())).thenReturn(true);
     when(player.getWorld()).thenReturn(world);
     when(player.getLocation()).thenReturn(new Location(world, 0, 65, 0, 24, -11));
     when(player.teleportAsync(any(Location.class))).thenReturn(travel);
@@ -116,9 +123,47 @@ class PortalTripTest {
   }
 
   @Test
+  void aWorldReplacedWhileLoadingNeverReceivesARegionTask() {
+    bukkit.when(() -> Bukkit.getWorld("home")).thenReturn(mock(World.class));
+    loading.complete(mock(Chunk.class));
+    assertTrue(regionTasks.isEmpty());
+    verify(console).sendMessage(contains("no longer available"));
+    verify(player, never()).teleportAsync(any(Location.class));
+  }
+
+  @Test
+  void anUnloadedWorldIsNotInspectedByAnOldRegionTask() {
+    loading.complete(mock(Chunk.class));
+    bukkit.when(() -> Bukkit.getWorld("home")).thenReturn(null);
+    regionTasks.remove().run();
+    landings.verify(() -> PortalLanding.find(any(), any()), never());
+    verify(console).sendMessage(contains("no longer available"));
+    assertTrue(entityTasks.isEmpty());
+  }
+
+  @Test
+  void aWorldReplacementAfterInspectionStopsTheTransfer() {
+    load();
+    bukkit.when(() -> Bukkit.getWorld("home")).thenReturn(mock(World.class));
+    entityTasks.remove().run();
+    verify(player, never()).teleportAsync(any(Location.class));
+    verify(console).sendMessage(contains("no longer available"));
+  }
+
+  @Test
+  void aShrinkingBorderCanInvalidateThePreviouslyClearLanding() {
+    load();
+    when(border.isInside(any())).thenReturn(false);
+    entityTasks.remove().run();
+    verify(player, never()).teleportAsync(any(Location.class));
+    verify(console).sendMessage(contains("world border"));
+  }
+
+  @Test
   void aRemovedPortalAbortsBeforeReadingBlocks() {
     when(manager.isRegistered(portal)).thenReturn(false);
-    load();
+    loading.complete(mock(Chunk.class));
+    assertTrue(regionTasks.isEmpty());
     landings.verify(() -> PortalLanding.find(any(), any()), never());
     verify(console).sendMessage(contains("no longer available"));
     assertTrue(entityTasks.isEmpty());
@@ -155,6 +200,20 @@ class PortalTripTest {
     entityTasks.remove().run();
     verify(player, never()).teleportAsync(any(Location.class));
     verify(console).sendMessage(contains("no longer online"));
+  }
+
+  @Test
+  void anExcludedColumnIsSkippedWithoutLoadingItsChunk() {
+    var outside = column.clone().add(0, 0, 10);
+    var inside = column.clone().add(0, 0, 3);
+    landings.when(() -> PortalLanding.column(portal, 1)).thenReturn(outside);
+    landings.when(() -> PortalLanding.column(portal, 2)).thenReturn(inside);
+    when(border.isInside(outside)).thenReturn(false);
+    when(world.getChunkAtAsync(inside, false)).thenReturn(CompletableFuture.completedFuture(null));
+    loading.complete(null);
+    verify(world, never()).getChunkAtAsync(outside, false);
+    verify(world).getChunkAtAsync(inside, false);
+    verify(console).sendMessage(contains("clear landing"));
   }
 
   @Test

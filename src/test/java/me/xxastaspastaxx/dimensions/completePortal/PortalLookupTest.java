@@ -12,6 +12,7 @@ import me.xxastaspastaxx.dimensions.events.CustomPortalIgniteEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.WorldBorder;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.util.Vector;
@@ -22,6 +23,7 @@ import org.mockito.MockedStatic;
 
 class PortalLookupTest {
   private final World world = mock(World.class);
+  private final WorldBorder border = mock(WorldBorder.class);
   private final World other = mock(World.class);
   private final CustomPortal type = mock(CustomPortal.class);
   private final PluginManager events = mock(PluginManager.class);
@@ -30,6 +32,8 @@ class PortalLookupTest {
 
   @BeforeEach
   void setup() {
+    when(world.getWorldBorder()).thenReturn(border);
+    when(border.isInside(any())).thenReturn(true);
     when(type.isEnabled()).thenReturn(true);
     try (var ignored = mockConstruction(CompletePortalLoader.class)) {
       manager = new CompletePortalManager(null);
@@ -106,6 +110,36 @@ class PortalLookupTest {
     verify(remote, never()).getCenter();
     verify(distant).getCenter();
     verify(local, times(2)).getCenter();
+  }
+
+  @Test
+  void anExcludedCloserFrameCannotHideAUsablePortalInEitherSearch() {
+    var sample = shapedPortal(new Vector(-2, 60, 0), new Vector(2, 65, 0));
+    var excluded = shapedPortal(new Vector(1, 60, 0), new Vector(5, 65, 0));
+    var inside = shapedPortal(new Vector(-12, 60, 0), new Vector(-8, 65, 0));
+    register(excluded);
+    register(inside);
+    when(border.isInside(any())).thenAnswer(call -> call.<Location>getArgument(0).getX() < 3);
+    var point = sample.getCenter();
+    assertSame(inside, manager.getNearestPortal(point, sample, 1, true, true));
+    assertSame(inside, manager.getNearestPortal(point, type));
+    doReturn(false).when(border).isInside(any());
+    assertNull(manager.getNearestPortal(point, sample, 1, false, false));
+    assertNull(manager.getNearestPortal(point, type));
+    // A border change must not remove any entrances.
+    when(border.isInside(any())).thenReturn(true);
+    assertSame(excluded, manager.getNearestPortal(point, type));
+  }
+
+  @Test
+  void aBrokenEntranceCannotWinOverALiveOne() {
+    var stale = shapedPortal(new Vector(0, 60, 0), new Vector(4, 65, 0));
+    var usable = shapedPortal(new Vector(10, 60, 0), new Vector(14, 65, 0));
+    register(stale);
+    register(usable);
+    var point = stale.getCenter();
+    when(stale.isBroken()).thenReturn(true);
+    assertSame(usable, manager.getNearestPortal(point, type));
   }
 
   @Test

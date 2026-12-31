@@ -479,6 +479,26 @@ class CompletePortalTeleporterTest {
   }
 
   @Test
+  void aBorderChangeDuringTransformationKeepsTheOriginalEntity() {
+    var replacement = transformCow();
+    try (var utils = mockStatic(DimensionsUtils.class)) {
+      utils
+          .when(() -> DimensionsUtils.cloneEntity(entity, replacement))
+          .thenAnswer(
+              call -> {
+                when(border.isInside(any())).thenReturn(false);
+                return null;
+              });
+      loading.complete(mock(Chunk.class));
+    }
+    verify(replacement).remove();
+    verify(entity, never()).remove();
+    assertFalse(exit.hasInHold(replacement));
+    assertFalse(origin.hasInHold(entity));
+    assertEquals(List.of(false), outcomes);
+  }
+
+  @Test
   void losingTheReplacementDuringCopyPreservesTheSource() {
     var replacement = transformCow();
     try (var utils = mockStatic(DimensionsUtils.class)) {

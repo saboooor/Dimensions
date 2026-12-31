@@ -202,6 +202,40 @@ class PortalTravelWorldTest {
   }
 
   @Test
+  void anUnavailableExplicitPairStaysReservedUntilTheBorderReopens() {
+    PortalLinks.connect(origin, exit);
+    var border = exit.getWorld().getWorldBorder();
+    when(border.isInside(any())).thenReturn(false);
+    assertNull(origin.getDestinationPortal(true, null, null));
+    assertSame(exit, origin.getLinkedPortal());
+    assertSame(origin, exit.getLinkedPortal());
+    when(border.isInside(any())).thenReturn(true);
+    assertSame(exit, origin.getDestinationPortal(true, null, null));
+  }
+
+  @Test
+  void preparingAnExitCannotCommitAPairOutsideTheCurrentBorder() {
+    when(exit.getWorld().getWorldBorder().isInside(any())).thenReturn(false);
+    when(exit.getWorld().getWorldBorder().getCenter()).thenReturn(exit.getCenter());
+    assertNull(origin.getDestinationPortal(false, null, null));
+    assertNull(origin.getLinkedPortal());
+    assertNull(exit.getLinkedPortal());
+  }
+
+  @Test
+  void theBorderCanMoveDuringTheFinalHandoffToThePlayer() {
+    enter();
+    bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(player)).thenReturn(false);
+    load();
+    when(exit.getWorld().getWorldBorder().isInside(any())).thenReturn(false);
+    bukkit.when(() -> Bukkit.isOwnedByCurrentRegion(player)).thenReturn(true);
+    actors.remove().run();
+    failedAfterDispatch();
+    assertNull(origin.getLinkedPortal());
+    assertNull(exit.getLinkedPortal());
+  }
+
+  @Test
   void aLostOverrideCannotSendThePlayerToTheDefaultWorld() {
     origin.setDestinationOverride("fallback", null);
     origin.handleEntity(player);

@@ -38,6 +38,11 @@ class CompletePortalTeleporter {
     return world != null && Bukkit.getWorld(world.getName()) == world;
   }
 
+  private static boolean availableLanding(Location location) {
+    World world = location.getWorld();
+    return currentWorld(world) && world.getWorldBorder().isInside(location);
+  }
+
   private static World returnWorld(CompletePortal portal) {
     World last = portal.lastLinkedWorld;
     World fallback = last != null ? last : DimensionsSettings.fallbackWorld;
@@ -273,7 +278,9 @@ class CompletePortalTeleporter {
           || !en.isValid()
           || target == null
           || !currentWorld(target.getWorld())
-          || (destination != null && !target.getWorld().getWorldBorder().isInside(target))) {
+          || (destination != null
+              && (destination.isBroken()
+                  || !target.getWorld().getWorldBorder().isInside(target)))) {
         attempt.finish(false);
         return;
       }
@@ -350,8 +357,7 @@ class CompletePortalTeleporter {
         arrival.setY(exit.getPortalGeometry().getInsideMin().getY());
         // The border may have moved during chunk loading or the search may have found a
         // different portal. Check the actual landing before linking or transforming.
-        if (!currentWorld(arrival.getWorld())
-            || !arrival.getWorld().getWorldBorder().isInside(arrival)) {
+        if (!availableLanding(arrival)) {
           attempt.finish(false);
           return;
         }
@@ -395,9 +401,9 @@ class CompletePortalTeleporter {
     try {
       // Both spawning and copying can dispatch events. A listener may veto the spawn,
       // retire a portal or start a new trip while this attempt is suspended.
-      if (!canTransform(attempt, exit, replacement, world)) return false;
+      if (!canTransform(attempt, exit, replacement, arrival)) return false;
       DimensionsUtils.cloneEntity(source, replacement);
-      if (!canTransform(attempt, exit, replacement, world) || !attempt.startTransfer())
+      if (!canTransform(attempt, exit, replacement, arrival) || !attempt.startTransfer())
         return false;
       if (exit != null) exit.pushToHold(replacement);
       source.remove();
@@ -417,9 +423,9 @@ class CompletePortalTeleporter {
   }
 
   private static boolean canTransform(
-      Attempt attempt, CompletePortal exit, Entity replacement, World world) {
+      Attempt attempt, CompletePortal exit, Entity replacement, Location arrival) {
     return attempt.active()
-        && currentWorld(world)
+        && availableLanding(arrival)
         && (exit == null || !exit.brokenPortal)
         && Bukkit.isOwnedByCurrentRegion(attempt.entity)
         && attempt.entity.isValid()
@@ -456,8 +462,9 @@ class CompletePortalTeleporter {
     Entity en = attempt.entity;
     var reservation = new CompletePortal.ArrivalReservation();
     try {
+      // The entity's own scheduler may run a tick after the region checked the landing.
       if (!attempt.active()
-          || !currentWorld(arrival.getWorld())
+          || !availableLanding(arrival)
           || (exit != null && exit.brokenPortal)
           || !en.isValid()) {
         attempt.finish(false);
@@ -579,7 +586,7 @@ class CompletePortalTeleporter {
       if (overrideWorld == null
           && portal.destinationWorldName != null
           && Bukkit.getWorld(portal.destinationWorldName) == null) return null;
-      return currentWorld(linked.getWorld()) ? linked : null;
+      return !linked.isBroken() && availableLanding(linked.getCenter()) ? linked : null;
     }
 
     // Add-ons can request an exit before the first trip. Apply the same world selection here.
@@ -666,8 +673,9 @@ class CompletePortalTeleporter {
     }
 
     if (link) {
-      if (destination.getWorld() != destinationWorld || !currentWorld(destinationWorld))
-        return null;
+      if (destination.getWorld() != destinationWorld
+          || destination.isBroken()
+          || !availableLanding(destination.getCenter())) return null;
       PortalLinks.connect(portal, destination);
     }
     return destination;

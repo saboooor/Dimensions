@@ -221,7 +221,7 @@ public class CompletePortalManager {
   }
 
   /**
-   * Get the nearest portal
+   * Get the nearest live portal inside the destination world border.
    *
    * @param teleportLocation the center of the search
    * @param sample the portal to check for similarities
@@ -250,7 +250,7 @@ public class CompletePortalManager {
     return findNearestPortal(teleportLocation, sample.getCustomPortal(), ratio, predicate);
   }
 
-  /** Find the nearest entrance of a type without building a placeholder portal. */
+  /** Find the nearest live entrance of a type inside the world border. */
   public CompletePortal getNearestPortal(Location location, CustomPortal type) {
     return findNearestPortal(location, type, 1, candidate -> true);
   }
@@ -262,9 +262,13 @@ public class CompletePortalManager {
       Predicate<CompletePortal> predicate) {
     double closestDistance = NumberConversions.square(DimensionsSettings.searchRadius * ratio);
     World world = teleportLocation.getWorld();
+    if (world == null) return null;
+    var border = world.getWorldBorder();
     CompletePortal closestPortal = null;
     for (CompletePortal complete : completePortals) {
-      if (!complete.getCustomPortal().equals(type) || !complete.getWorld().equals(world)) continue;
+      if (!complete.getCustomPortal().equals(type)
+          || complete.getWorld() != world
+          || complete.isBroken()) continue;
       if (DimensionsSettings.ignoreLinkedPortals && complete.getLinkedPortal() != null) continue;
       // Keep user predicates in registration order, including candidates outside the radius.
       if (!predicate.test(complete)) continue;
@@ -273,7 +277,8 @@ public class CompletePortalManager {
           NumberConversions.square(temp.getX() - teleportLocation.getX())
               + NumberConversions.square(temp.getZ() - teleportLocation.getZ());
 
-      if (closestDistance > dist) {
+      // An excluded entrance must not narrow the search and hide an accessible one.
+      if (closestDistance > dist && border.isInside(temp)) {
         closestDistance = dist;
         closestPortal = complete;
       }
@@ -283,7 +288,7 @@ public class CompletePortalManager {
   }
 
   /**
-   * Get the nearest portal
+   * Get the nearest live portal inside the destination world border.
    *
    * @param teleportLocation the center of the search
    * @param sample the portal to check for similarities

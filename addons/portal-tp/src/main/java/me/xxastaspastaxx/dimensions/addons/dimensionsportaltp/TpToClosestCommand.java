@@ -69,7 +69,8 @@ public class TpToClosestCommand extends DimensionsCommand {
     private boolean available(CompletePortal portal) {
       if (manager == Dimensions.getCompletePortalManager()
           && manager.isRegistered(portal)
-          && !portal.isBroken()) return true;
+          && !portal.isBroken()
+          && Bukkit.getWorld(portal.getWorld().getName()) == portal.getWorld()) return true;
       report("The portal is no longer available.");
       return false;
     }
@@ -81,11 +82,16 @@ public class TpToClosestCommand extends DimensionsCommand {
         report("Could not find a clear landing next to the portal.");
         return;
       }
+      if (!column.getWorld().getWorldBorder().isInside(column)) {
+        load(portal, attempt + 1);
+        return;
+      }
       column
           .getWorld()
           .getChunkAtAsync(column, false)
           .thenAccept(
               chunk -> {
+                if (!available(portal)) return;
                 if (chunk == null) {
                   load(portal, attempt + 1);
                   return;
@@ -105,8 +111,12 @@ public class TpToClosestCommand extends DimensionsCommand {
 
     private void teleport(CompletePortal portal, Location landing) {
       if (!available(portal)) return;
-      if (!player.getWorld().equals(landing.getWorld())) {
+      if (player.getWorld() != landing.getWorld()) {
         report("The player has changed worlds.");
+        return;
+      }
+      if (!landing.getWorld().getWorldBorder().isInside(landing)) {
+        report("The landing is now outside the world border.");
         return;
       }
       Location current = player.getLocation();
