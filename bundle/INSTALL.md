@@ -14,6 +14,10 @@ Dimensions queues a snapshot of built portals when the server saves a world. Wor
 
 If a world loads after startup, Dimensions checks its waiting portals as soon as it becomes available. Linked entrances can finish restoring in either order, even across another save and restart. An entrance with a missing frame in a loaded world is discarded. Keep backups before replacing or resetting a world.
 
+Dimensions applies each world's `Worlds` settings in `config.yml` before restoring its portals. If `fallbackWorld` is unavailable at startup, the first loaded world handles returns until the configured world loads. A missing outbound destination still blocks travel.
+
+**Upgrade note**  Check quoted values for `Size`, `MinHeight` and `MaxHeight` before upgrading. They now apply just like unquoted numbers, including in worlds loaded after startup. Use a positive size and whole-number heights. Invalid sizes use the world border. An invalid height range uses the world's height limits.
+
 If the server reports that the file could not be read, Dimensions skips saving over it. Keep a copy of the file, correct the reported problem or restore a backup, then restart the server.
 
 ## Proxy networks

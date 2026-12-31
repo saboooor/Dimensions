@@ -397,9 +397,11 @@ public class CompletePortalManager {
     completePortal.destroy(null);
   }
 
-  /** Retry saved entrances whose world was not available during startup. */
+  /** Apply the world's travel settings before retrying saved entrances. */
   public void worldLoaded(World world) {
-    if (plugin.isEnabled()) loader.worldLoaded(this, world);
+    if (!plugin.isEnabled() || this != Dimensions.getCompletePortalManager()) return;
+    DimensionsSettings.worldLoaded(world);
+    loader.worldLoaded(this, world);
   }
 
   /** Collect world saves from the same tick before taking a snapshot. */

@@ -11,10 +11,12 @@ import java.util.stream.Collectors;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsDebbuger;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
+import me.xxastaspastaxx.dimensions.customportal.PortalConfiguration;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 
 /**
@@ -214,7 +216,7 @@ public class DimensionsSettings {
   }
 
   /** Resolve world names after startup and publish a complete snapshot for region threads. */
-  public static void setDefaultWorld() {
+  public static synchronized void setDefaultWorld() {
     List<World> worlds = Bukkit.getWorlds();
     if (worlds.isEmpty()) {
       fallbackWorld = null;
@@ -228,36 +230,78 @@ public class DimensionsSettings {
     main.saveConfig();
     var fallback = Bukkit.getWorld(config.getString("fallbackWorld", first.getName()));
     if (fallback == null)
-      main.getLogger().warning("Unknown fallbackWorld. Using " + first.getName() + ".");
-    fallbackWorld = fallback == null ? first : fallback;
+      main.getLogger()
+          .warning(
+              "The configured fallbackWorld is unavailable. Using "
+                  + first.getName()
+                  + " until it loads.");
     var next = new HashMap<String, WorldConfiguration>();
     var section = config.getConfigurationSection("Worlds");
     if (section != null) {
       for (String name : section.getKeys(false)) {
         World world = Bukkit.getWorld(name);
         if (world == null) {
-          main.getLogger().warning("Skipping configuration for unloaded world " + name);
+          main.getLogger()
+              .warning("Waiting for world " + name + " to load before applying its settings.");
           continue;
         }
-        int min = section.getInt(name + ".MinHeight", world.getMinHeight());
-        int max = section.getInt(name + ".MaxHeight", world.getMaxHeight());
-        double size = section.getDouble(name + ".Size", world.getWorldBorder().getSize());
-        if (min >= max
-            || (long) max - min > Integer.MAX_VALUE
-            || min >= world.getMaxHeight()
-            || max <= world.getMinHeight()) {
-          main.getLogger().warning("Invalid height range for " + name + ". Using world bounds.");
-          min = world.getMinHeight();
-          max = world.getMaxHeight();
-        }
-        if (!Double.isFinite(size) || size <= 0) {
-          main.getLogger().warning("Invalid world size for " + name + ". Using the world border.");
-          size = world.getWorldBorder().getSize();
-        }
-        next.put(world.getName(), new WorldConfiguration(min, max, size));
+        next.put(world.getName(), readWorldConfiguration(section, name, world));
       }
     }
     worldConfigurations = Map.copyOf(next);
+    fallbackWorld = fallback == null ? first : fallback;
+  }
+
+  /** Refresh just this world's defaults and overrides without saving or reloading config.yml. */
+  public static synchronized void worldLoaded(World world) {
+    String name = world.getName();
+    if (config == null || Bukkit.getWorld(name) != world) return;
+    var section = config.getConfigurationSection("Worlds");
+    if (section != null) {
+      for (String key : section.getKeys(false)) {
+        if (!name.equalsIgnoreCase(key)) continue;
+        var next = new HashMap<>(worldConfigurations);
+        next.put(name, readWorldConfiguration(section, key, world));
+        worldConfigurations = Map.copyOf(next);
+      }
+    }
+    World fallback = fallbackWorld;
+    if (fallback == null
+        || name.equalsIgnoreCase(fallback.getName())
+        || name.equalsIgnoreCase(config.getString("fallbackWorld"))) fallbackWorld = world;
+  }
+
+  private static WorldConfiguration readWorldConfiguration(
+      ConfigurationSection section, String name, World world) {
+    double size = worldSize(section.get(name + ".Size", world.getWorldBorder().getSize()));
+    if (!Double.isFinite(size) || size <= 0) {
+      main.getLogger().warning("Invalid world size for " + name + ". Using the world border.");
+      size = world.getWorldBorder().getSize();
+    }
+    try {
+      int min = PortalConfiguration.integer(section, name + ".MinHeight", world.getMinHeight());
+      int max = PortalConfiguration.integer(section, name + ".MaxHeight", world.getMaxHeight());
+      if (min < max
+          && (long) max - min <= Integer.MAX_VALUE
+          && min < world.getMaxHeight()
+          && max > world.getMinHeight()) return new WorldConfiguration(min, max, size);
+    } catch (IllegalArgumentException invalid) {
+      // An invalid endpoint invalidates the pair, just like a reversed or disjoint range.
+    }
+    main.getLogger().warning("Invalid height range for " + name + ". Using world bounds.");
+    return new WorldConfiguration(world.getMinHeight(), world.getMaxHeight(), size);
+  }
+
+  private static double worldSize(Object value) {
+    if (value instanceof Number number) return number.doubleValue();
+    if (value instanceof String text) {
+      try {
+        return Double.parseDouble(text.trim());
+      } catch (NumberFormatException invalid) {
+        // Report all invalid sizes with the world name in readWorldConfiguration.
+      }
+    }
+    return Double.NaN;
   }
 
   public static Component getPrefix() {

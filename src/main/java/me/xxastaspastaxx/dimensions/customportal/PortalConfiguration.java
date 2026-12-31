@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -154,6 +155,11 @@ public final class PortalConfiguration extends YamlConfiguration {
 
   /** Bukkit narrows large numbers and ignores quoted integers. Check before converting. */
   public static int integer(YamlConfiguration config, String path, int fallback) {
+    return integer((ConfigurationSection) config, path, fallback);
+  }
+
+  /** Apply the same checks to sections of the server configuration. */
+  public static int integer(ConfigurationSection config, String path, int fallback) {
     Object raw = config.get(path);
     if (raw == null) return fallback;
     if (raw instanceof Number n && n.doubleValue() == n.intValue()) return n.intValue();
