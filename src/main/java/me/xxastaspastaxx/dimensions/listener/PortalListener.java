@@ -588,7 +588,8 @@ public class PortalListener implements Listener {
         if (cause == CustomPortalDestroyCause.BLOCK_PHYSICS) {
           continue;
         }
-      } else if (!replacingBlock && portal.getCustomPortal().isPortalBlock(block)) {
+      } else if (!replacingBlock
+          && portal.getPortalGeometry().isFrameBlock(portal.getCustomPortal(), block)) {
         continue;
       }
 

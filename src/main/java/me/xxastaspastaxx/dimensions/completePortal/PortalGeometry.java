@@ -153,8 +153,14 @@ public class PortalGeometry {
   /** Check if there is a portal structure at the location */
   public PortalGeometry getPortal(CustomPortal customPortal, Location loc, boolean zAxis) {
 
-    var frame = PortalFrame.vertical(customPortal, loc, zAxis, customPortal::isPortalBlock);
+    var frame =
+        PortalFrame.vertical(customPortal, loc, zAxis, block -> isFrameBlock(customPortal, block));
     return frame == null ? null : new PortalGeometry(frame.min(), frame.max());
+  }
+
+  /** Check the live block against the material rules used to detect this frame. */
+  public boolean isFrameBlock(CustomPortal type, Block block) {
+    return type.isPortalBlock(block);
   }
 
   /**

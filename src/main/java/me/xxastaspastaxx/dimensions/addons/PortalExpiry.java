@@ -4,8 +4,10 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Pattern;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
+import me.xxastaspastaxx.dimensions.completePortal.CompletePortalManager;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
 import org.bukkit.Material;
+import org.bukkit.block.TileState;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Entity;
 
@@ -28,10 +30,11 @@ public final class PortalExpiry {
   /** The caller controls when the optional explosion runs relative to the teleport. */
   public static void expire(CompletePortal portal, Entity actor, String action, Runnable explode) {
     if (action == null || !ACTION.matcher(action).matches()) return;
-    if (!Dimensions.getCompletePortalManager()
-        .removePortal(portal, CustomPortalDestroyCause.PLUGIN, actor)) return;
+    var manager = Dimensions.getCompletePortalManager();
+    if (!manager.removePortal(portal, CustomPortalDestroyCause.PLUGIN, actor)
+        || manager != Dimensions.getCompletePortalManager()) return;
 
-    if (action.startsWith("Destroy")) removeFrame(portal);
+    if (action.startsWith("Destroy")) removeFrame(manager, portal);
     if (shouldExplode(action, ThreadLocalRandom.current().nextInt(100))) explode.run();
   }
 
@@ -40,7 +43,7 @@ public final class PortalExpiry {
     return match.matches() && match.group(2) != null && roll < Integer.parseInt(match.group(2));
   }
 
-  private static void removeFrame(CompletePortal portal) {
+  private static void removeFrame(CompletePortalManager manager, CompletePortal portal) {
     var geometry = portal.getPortalGeometry();
     var min = geometry.getMin();
     var max = geometry.getMax();
@@ -58,9 +61,12 @@ public final class PortalExpiry {
           if (z0 != z1 && (z == z0 || z == z1)) edges++;
           if (edges == 0) continue;
           var block = portal.getWorld().getBlockAt(x, y, z);
-          // Frame detection allows arbitrary blocks at the four corners.
-          if (edges == 1 || portal.getCustomPortal().isPortalBlock(block))
-            block.setType(Material.AIR);
+          // A listener may have changed an edge. A neighboring entrance may
+          // still use it, and deleting a tile could lose an inventory.
+          if (!geometry.isFrameBlock(portal.getCustomPortal(), block)
+              || manager.getCompletePortal(block.getLocation(), true, true) != null
+              || block.getState(false) instanceof TileState) continue;
+          block.setType(Material.AIR);
         }
       }
     }

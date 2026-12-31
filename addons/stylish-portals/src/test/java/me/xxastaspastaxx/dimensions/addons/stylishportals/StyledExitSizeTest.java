@@ -7,10 +7,23 @@ import me.xxastaspastaxx.dimensions.addons.stylishportals.style.FrameStyle;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.Test;
 
 class StyledExitSizeTest {
+  @Test
+  void checkingAnExistingStyledFrameUsesItsConfiguredPattern() {
+    var style = mock(FrameStyle.class);
+    var block = mock(Block.class);
+    var type = mock(CustomPortal.class);
+    var geometry = new CustomPortalGeometry(new Vector(), new Vector(3, 4, 0), style);
+    when(style.isPortalBlock(block)).thenReturn(true, false);
+    assertTrue(geometry.isFrameBlock(type, block));
+    assertFalse(geometry.isFrameBlock(type, block));
+    verifyNoInteractions(type);
+  }
+
   @Test
   void aFixedZAxisExitDoesNotReuseTheEntranceSizeOrMutateItsCorners() {
     var world = mock(World.class);

@@ -9,6 +9,7 @@ import java.util.logging.Logger;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortal;
 import me.xxastaspastaxx.dimensions.completePortal.CompletePortalManager;
+import me.xxastaspastaxx.dimensions.completePortal.PortalGeometry;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalManager;
@@ -118,6 +119,7 @@ class PortalListenerTest {
     when(frame.getLocation()).thenReturn(location);
     when(manager.getCompletePortals(location, true, false)).thenReturn(List.of(portal));
     when(portal.getCustomPortal()).thenReturn(type);
+    when(portal.getPortalGeometry()).thenReturn(PortalGeometry.nullGeometry());
     when(type.isPortalBlock(frame)).thenReturn(true);
     return frame;
   }
@@ -219,6 +221,18 @@ class PortalListenerTest {
   void ordinaryPhysicsDoesNotBreakAnIntactFrame() {
     assertFalse(
         listener.handleBlockChange(protectedFrame(), null, CustomPortalDestroyCause.BLOCK_PHYSICS));
+    verify(manager, never()).removePortal(any(), any(), any());
+  }
+
+  @Test
+  void ordinaryPhysicsHonorsTheFrameProvidersMaterialCheck() {
+    var block = protectedFrame();
+    var type = portal.getCustomPortal();
+    when(type.isPortalBlock(block)).thenReturn(false);
+    var geometry = mock(PortalGeometry.class);
+    when(portal.getPortalGeometry()).thenReturn(geometry);
+    when(geometry.isFrameBlock(type, block)).thenReturn(true);
+    assertFalse(listener.handleBlockChange(block, null, CustomPortalDestroyCause.BLOCK_PHYSICS));
     verify(manager, never()).removePortal(any(), any(), any());
   }
 

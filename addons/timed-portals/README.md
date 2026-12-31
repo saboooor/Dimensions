@@ -30,3 +30,7 @@ The original `DestroyAfter: 200` example also works and uses server ticks.
 When both are set, `DestroyAfterMillis` takes precedence. A value of zero disables
 the timer. Millisecond delays round up to a full tick. Without Particles, the
 timer runs and skips the optional effects.
+
+Use `Destroy` to remove matching frame blocks. Shared portal blocks, blocks with
+stored data, and blocks replaced with a different material are preserved during
+direct frame removal. An explicitly enabled explosion can still damage nearby builds.

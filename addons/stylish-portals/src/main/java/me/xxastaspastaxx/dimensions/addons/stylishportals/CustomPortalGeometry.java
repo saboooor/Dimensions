@@ -6,6 +6,7 @@ import me.xxastaspastaxx.dimensions.completePortal.PortalGeometry;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.util.Vector;
 
 public class CustomPortalGeometry extends PortalGeometry {
@@ -18,6 +19,11 @@ public class CustomPortalGeometry extends PortalGeometry {
 
   public PortalGeometry createGeometry(Vector min, Vector max) {
     return new CustomPortalGeometry(min, max, frameManager);
+  }
+
+  @Override
+  public boolean isFrameBlock(CustomPortal type, Block block) {
+    return frameManager.isPortalBlock(block);
   }
 
   public CustomPortalGeometry getPortal(CustomPortal customPortal, Location loc) {
