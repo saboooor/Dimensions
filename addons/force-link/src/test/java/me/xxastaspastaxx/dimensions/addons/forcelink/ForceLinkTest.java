@@ -90,6 +90,16 @@ class ForceLinkTest {
   }
 
   @Test
+  void worldUnloadClearsOnlyTheRetiredSelection() {
+    var other = UUID.randomUUID();
+    addon.selections.put(other, second);
+    execute("select");
+    addon.onPortalUnload(first, second);
+    assertNull(addon.selections.get(id));
+    assertSame(second, addon.selections.get(other));
+  }
+
+  @Test
   void cancellationOnlyClearsThisPlayersSelectionWithoutLookingAtABlock() {
     var other = UUID.randomUUID();
     addon.selections.put(other, second);

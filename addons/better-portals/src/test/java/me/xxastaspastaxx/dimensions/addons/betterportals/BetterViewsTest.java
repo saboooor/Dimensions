@@ -102,6 +102,19 @@ class BetterViewsTest {
   }
 
   @Test
+  void unloadingOneSideRemovesBothRenderersAndRedrawsOnlyTheSurvivingEntrance() {
+    assertTrue(addon.installViews(first, second, true));
+    addon.onPortalUnload(first, second);
+    verify(forward).remove(false);
+    verify(reverse).remove(false);
+    verify(first, never()).fill(null);
+    verify(second).fill(null);
+    var managed = new CustomPortalUseEvent(second, null, null, new ArrayList<>());
+    addon.onPortalUse(managed);
+    assertFalse(managed.isCancelled());
+  }
+
+  @Test
   void bothInteriorsAreHiddenWithoutRetiringEitherPortalAndAStaleViewCanBeCleared() {
     assertTrue(addon.installViews(first, second, true));
     for (var portal : List.of(first, second)) {

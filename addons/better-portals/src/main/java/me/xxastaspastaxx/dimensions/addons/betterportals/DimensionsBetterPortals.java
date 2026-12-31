@@ -326,6 +326,16 @@ public class DimensionsBetterPortals extends DimensionsAddon implements Listener
   }
 
   @Override
+  public void onPortalUnload(CompletePortal portal, CompletePortal survivingPartner) {
+    cancelExit(portal);
+    if (!views.containsKey(portal)) return;
+    clearView(portal, false);
+    if (survivingPartner != null
+        && !survivingPartner.isBroken()
+        && survivingPartner.getLinkedPortal() == null) clearView(survivingPartner, true);
+  }
+
+  @Override
   public void onDisable() {
     if (predicate != null) predicate.active = false;
     tasks.keySet().forEach(this::cancelExit);

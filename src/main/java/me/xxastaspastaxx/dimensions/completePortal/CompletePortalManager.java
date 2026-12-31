@@ -7,6 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
+import java.util.logging.Level;
 import java.util.stream.Collectors;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsDebbuger;
@@ -434,8 +435,27 @@ public class CompletePortalManager {
   private void suspendWorld(World world) {
     DimensionsSettings.worldUnloaded(world);
     var retired = loader.worldUnloaded(this, world);
-    for (CompletePortal portal : retired) portal.stopTasks();
-    if (!retired.isEmpty()) requestSave();
+    if (retired.isEmpty()) return;
+    retired.keySet().forEach(CompletePortal::stopTasks);
+    requestSave();
+    // Never invoke add-ons inside the loader lock or send a destructive break event.
+    var addons = Dimensions.getAddonManager();
+    if (addons == null) return;
+    for (var addon : addons.getActiveAddons()) {
+      retired.forEach(
+          (portal, peer) -> {
+            try {
+              addon.onPortalUnload(portal, peer);
+            } catch (RuntimeException | LinkageError error) {
+              plugin
+                  .getLogger()
+                  .log(
+                      Level.WARNING,
+                      "Could not release portal for " + addon.getClass().getName(),
+                      error);
+            }
+          });
+    }
   }
 
   boolean detach(CompletePortal portal) {

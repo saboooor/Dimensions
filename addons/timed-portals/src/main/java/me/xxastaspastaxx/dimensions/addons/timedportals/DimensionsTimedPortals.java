@@ -115,6 +115,11 @@ public class DimensionsTimedPortals extends DimensionsAddon implements Listener 
   }
 
   @Override
+  public void onPortalUnload(CompletePortal portal, CompletePortal survivingPartner) {
+    stop(portal);
+  }
+
+  @Override
   public synchronized void onDisable() {
     threads.values().forEach(tasks -> tasks.forEach(ScheduledTask::cancel));
     threads.clear();

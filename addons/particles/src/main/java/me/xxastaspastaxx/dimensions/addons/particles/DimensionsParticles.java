@@ -105,6 +105,11 @@ public class DimensionsParticles extends DimensionsAddon implements Listener {
   }
 
   @Override
+  public void onPortalUnload(CompletePortal portal, CompletePortal survivingPartner) {
+    stop(portal, playbacks.get(portal));
+  }
+
+  @Override
   public void registerPortal(YamlConfiguration portalConfig, CustomPortal portal) {
     var packs = ParticlePack.load(portalConfig.getStringList("Addon.Particles"));
     packs.removeIf(pack -> !pack.hasEffects());

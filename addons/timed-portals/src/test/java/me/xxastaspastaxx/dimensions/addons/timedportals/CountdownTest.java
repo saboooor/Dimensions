@@ -141,6 +141,21 @@ class CountdownTest {
   }
 
   @Test
+  void worldUnloadCancelsExpiryAndWarningWithoutBreakingTheFrame() {
+    DimensionsAddon.setOption(portal, "timedPortalsDestroyAfter", 2000);
+    DimensionsAddon.setOption(portal, "timedPortalsAction", "Destroy");
+    DimensionsAddon.setOption(portal, "timedPortalsEffects", List.of("500->timer1"));
+    addon.postPortalIgnite(ignite);
+    assertEquals(2, timers.size());
+    addon.onPortalUnload(portal, null);
+    for (Timer timer : timers) {
+      verify(timer.task()).cancel();
+      timer.callback().run();
+    }
+    verifyNoInteractions(manager);
+  }
+
+  @Test
   void absentParticlesAddonSkipsEffectsButKeepsTheExpiry() {
     when(addons.getAddonByName("DimensionsParticlesAddon")).thenReturn(null);
     DimensionsAddon.setOption(portal, "timedPortalsDestroyAfter", 2000);

@@ -18,6 +18,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import me.xxastaspastaxx.dimensions.Dimensions;
@@ -137,8 +138,9 @@ public class CompletePortalLoader {
   }
 
   /** Turn live entrances back into pending rows before releasing their world. */
-  synchronized List<CompletePortal> worldUnloaded(CompletePortalManager owner, World world) {
-    if (owner != Dimensions.getCompletePortalManager()) return List.of();
+  synchronized Map<CompletePortal, CompletePortal> worldUnloaded(
+      CompletePortalManager owner, World world) {
+    if (owner != Dimensions.getCompletePortalManager()) return Map.of();
     var waiting = new IdentityHashMap<CompletePortal, PendingPortal>();
     for (var entry : pending) {
       if (entry.scheduledFor(world)) entry.scheduled = null;
@@ -158,11 +160,11 @@ public class CompletePortalLoader {
         entry.restoredPeer = new WeakReference<>(peer);
       rows.put(portal, entry);
     }
-    var retired = new ArrayList<CompletePortal>();
+    var retired = new LinkedHashMap<CompletePortal, CompletePortal>();
     rows.forEach(
         (portal, entry) -> {
           if (!owner.detach(portal)) return;
-          retired.add(portal);
+          retired.put(portal, entry.availablePeer());
           // Both sides are pending again. Either world may return first.
           var other = waiting.get(portal);
           if (other != null) other.restoredPeer = null;

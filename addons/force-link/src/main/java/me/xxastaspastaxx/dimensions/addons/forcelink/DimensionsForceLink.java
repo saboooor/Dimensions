@@ -29,6 +29,11 @@ public class DimensionsForceLink extends DimensionsAddon implements Listener {
   }
 
   @Override
+  public void onPortalUnload(CompletePortal portal, CompletePortal survivingPartner) {
+    selections.values().removeIf(selection -> selection == portal);
+  }
+
+  @Override
   public void onDisable() {
     selections.clear();
   }

@@ -118,6 +118,16 @@ class ParticleTasksTest {
   }
 
   @Test
+  void worldUnloadReleasesPlaybackEvenWhenItsRegionNeverTicksAgain() {
+    addon.postIgnitePortal(ignite);
+    addon.onPortalUnload(portal, null);
+    verify(timers.getFirst().task()).cancel();
+    verify(pack).remove(portal);
+    timers.getFirst().callback().run();
+    verify(pack, never()).begin(portal);
+  }
+
+  @Test
   void schedulerFailureReleasesEarlierPacksAndRestoresDefaultRendering() {
     DimensionsAddon.setOption(type, "particlePacks", new ArrayList<>(List.of(pack, pack)));
     rejectAfter = 1;

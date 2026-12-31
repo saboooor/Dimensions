@@ -19,6 +19,8 @@ import java.util.Queue;
 import java.util.logging.Logger;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.DimensionsScheduler;
+import me.xxastaspastaxx.dimensions.addons.DimensionsAddon;
+import me.xxastaspastaxx.dimensions.addons.DimensionsAddonManager;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalDestroyCause;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause;
@@ -290,6 +292,30 @@ class PortalWorldLoadTest {
     var b = manager.getCompletePortals(sky).getFirst();
     assertSame(b, a.getLinkedPortal());
     assertSame(a, b.getLinkedPortal());
+    assertEquals(2, saved().size());
+  }
+
+  @Test
+  void activeAddonsReleaseEachWorldOnlyOnceEvenIfAnotherAddonFails() throws IOException {
+    var addons = mock(DimensionsAddonManager.class);
+    var failed = mock(DimensionsAddon.class);
+    var owner = mock(DimensionsAddon.class);
+    dimensions.when(Dimensions::getAddonManager).thenReturn(addons);
+    when(addons.getActiveAddons()).thenReturn(List.of(failed, owner));
+    doThrow(new IllegalStateException("failed cleanup")).when(failed).onPortalUnload(any(), any());
+    var first = world("sky");
+    var second = world("caves");
+    start(row("sky", "caves"), row("caves", "sky"));
+    regions.remove().run();
+    regions.remove().run();
+    var retired = manager.getCompletePortals(first).getFirst();
+    var peer = manager.getCompletePortals(second).getFirst();
+    unload(first);
+    unload(first);
+    verify(failed).onPortalUnload(retired, peer);
+    verify(owner).onPortalUnload(retired, peer);
+    verifyNoMoreInteractions(owner);
+    assertFalse(peer.isBroken());
     assertEquals(2, saved().size());
   }
 

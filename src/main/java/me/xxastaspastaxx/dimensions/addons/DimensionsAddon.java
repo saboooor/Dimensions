@@ -167,6 +167,13 @@ public abstract class DimensionsAddon {
   public void onDisable() {}
 
   /**
+   * Release per-portal tasks and references when a world unloads. This runs on the global scheduler
+   * after the portal has been detached. Its world is no longer usable. The surviving partner, if
+   * any, is already unlinked. A returning frame gets a new LOAD_PORTAL ignition.
+   */
+  public void onPortalUnload(CompletePortal portal, CompletePortal survivingPartner) {}
+
+  /**
    * This function provides the portal config file for each portal that is being loaded and addons
    * can get data from it.
    *
