@@ -18,16 +18,21 @@ import me.xxastaspastaxx.dimensions.DimensionsScheduler;
 import me.xxastaspastaxx.dimensions.DimensionsUtils;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
 import me.xxastaspastaxx.dimensions.events.CustomPortalUseEvent;
+import me.xxastaspastaxx.dimensions.listener.PortalListener;
 import me.xxastaspastaxx.dimensions.settings.DimensionsSettings;
 import me.xxastaspastaxx.dimensions.settings.WorldConfiguration;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.WorldBorder;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.AfterEach;
@@ -509,6 +514,79 @@ class PortalTravelWorldTest {
     assertEquals(uses, trips);
     verify(exit.getWorld(), never())
         .playSound(any(Location.class), any(Sound.class), anyFloat(), anyFloat());
+  }
+
+  @Test
+  void aDirectLandingInsideAnotherPortalDoesNotStartASecondTripOrClaimItsLink() {
+    var target = directLanding();
+    var observed = new ArrayList<CustomPortalUseEvent>();
+    onUse = onUse.andThen(observed::add);
+    var listener = new PortalListener(Dimensions.getInstance());
+    var moved = new PlayerTeleportEvent(player, origin.getCenter(), target);
+    when(player.teleportAsync(target))
+        .thenAnswer(
+            call -> {
+              // Paper fires the movement event before completing the teleport future.
+              listener.onPortalTeleport(moved);
+              return CompletableFuture.completedFuture(true);
+            });
+    boolean effect = DimensionsSettings.enableNetherPortalEffect;
+    try {
+      DimensionsSettings.enableNetherPortalEffect = false;
+      enter();
+      load();
+    } finally {
+      DimensionsSettings.enableNetherPortalEffect = effect;
+    }
+    verify(player).teleportAsync(target);
+    assertTrue(actors.isEmpty());
+    assertTrue(fallback.hasInHold(player));
+    assertFalse(origin.hasInHold(player));
+    assertSame(exit, origin.getLinkedPortal());
+    assertNull(fallback.getLinkedPortal());
+    assertNull(observed.getFirst().getDestinationPortal());
+    assertEquals(target, observed.getFirst().getDestinationOverride());
+    assertEquals(List.of(true), uses);
+    fallback.removeFromHold(player);
+    fallback.handleEntity(player);
+    assertEquals(1, actors.size());
+  }
+
+  @Test
+  void aRejectedDirectTransferReleasesOnlyItsTemporaryHold() {
+    var target = directLanding();
+    var transfer = new CompletableFuture<Boolean>();
+    when(player.teleportAsync(target)).thenReturn(transfer);
+    enter();
+    load();
+    assertTrue(fallback.hasInHold(player));
+    transfer.complete(false);
+    assertFalse(fallback.hasInHold(player));
+    assertFalse(origin.hasInHold(player));
+    assertSame(exit, origin.getLinkedPortal());
+    assertEquals(List.of(false), uses);
+  }
+
+  private Location directLanding() {
+    PortalLinks.connect(origin, exit);
+    World world = fallback.getWorld();
+    var target = new Location(world, 2.5, 65, 0.5);
+    assertTrue(fallback.isInsidePortal(target, false, false));
+    var feet = mock(Block.class);
+    var floor = mock(Block.class);
+    var solid = mock(Material.class);
+    when(solid.isSolid()).thenReturn(true);
+    when(floor.getType()).thenReturn(solid);
+    when(feet.getType()).thenReturn(Material.LIGHT);
+    when(feet.getRelative(BlockFace.UP)).thenReturn(feet);
+    when(feet.getRelative(BlockFace.DOWN)).thenReturn(floor);
+    when(world.getMaxHeight()).thenReturn(320);
+    when(world.getBlockAt(target)).thenReturn(feet);
+    var manager = Dimensions.getCompletePortalManager();
+    when(manager.getCompletePortal(target, false, false)).thenReturn(fallback);
+    when(manager.getCompletePortal(origin.getCenter(), false, false)).thenReturn(origin);
+    onUse = event -> event.setDestinationLocation(target, false);
+    return target;
   }
 
   @Test

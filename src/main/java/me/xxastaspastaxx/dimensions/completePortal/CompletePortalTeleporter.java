@@ -340,13 +340,21 @@ class CompletePortalTeleporter {
       CompletePortal exit;
       Location arrival;
       if (destination == null && !portal.customPortal.canBuildExitPortal()) {
-        // A direct landing does not have a portal interior or need a re-entry hold.
-        exit = null;
         arrival = prepareLanding(portal, target);
         if (arrival == null) {
           attempt.finish(false);
           return;
         }
+        // A point override can land in an unrelated entrance. Suppress immediate re-entry there
+        // without turning that entrance into the trip's destination or linking it to the source.
+        var interior =
+            Dimensions.getCompletePortalManager().getCompletePortal(arrival, false, false);
+        exit =
+            interior != null
+                    && (en instanceof Player
+                        || interior.getCustomPortal().isEnableEntitiesTeleport())
+                ? interior
+                : null;
       } else {
         exit = destination != null ? destination : resolveDestination(portal, true, target, false);
         if (exit == null || exit.brokenPortal) {
@@ -450,8 +458,12 @@ class CompletePortalTeleporter {
       return null;
     Block floor = feet.getRelative(BlockFace.DOWN);
     if (!isSolid(floor)) {
-      if (!DimensionsUtils.isAir(floor) || !portal.customPortal.getOutsideMaterial().isSolid())
-        return null;
+      // Lit portal interiors count as air, but cannot be replaced by a landing platform.
+      if (!DimensionsUtils.isAir(floor)
+          || !portal.customPortal.getOutsideMaterial().isSolid()
+          || Dimensions.getCompletePortalManager()
+                  .getCompletePortal(floor.getLocation(), true, true)
+              != null) return null;
       floor.setType(portal.customPortal.getOutsideMaterial());
     }
     return arrival;

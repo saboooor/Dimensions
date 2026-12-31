@@ -18,3 +18,5 @@ Addon:
 ```
 
 A positive range enables random travel. With `AllowLinkTp: false`, each trip ignores any existing link and leaves it intact. With `true`, a new exit can become the linked destination. The older `AllowLink` spelling is also supported. `AllowLinkTp` takes precedence if both are present.
+
+If a direct landing happens to be inside another portal, step out and back in to use it. The arrival does not create a link or trigger a second trip. A landing that would place a support block inside another portal fails without changing the portal.

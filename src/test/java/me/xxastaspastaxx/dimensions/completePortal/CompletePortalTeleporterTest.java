@@ -49,6 +49,8 @@ import org.bukkit.util.Vector;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
 class CompletePortalTeleporterTest {
@@ -575,9 +577,10 @@ class CompletePortalTeleporterTest {
     countdown.run();
   }
 
-  @Test
-  void aPointOverrideLoadsAndLandsAtTheSameSpotWithoutTouchingTheOriginalLink() {
-    var target = new Location(world, 80.5, 59, -40.5);
+  private void directArrival(Location target, CompletePortal interior) {
+    var manager = mock(CompletePortalManager.class);
+    dimensions.when(Dimensions::getCompletePortalManager).thenReturn(manager);
+    when(manager.getCompletePortal(target, false, false)).thenReturn(interior);
     when(world.getMaxHeight()).thenReturn(320);
     var feet = mock(Block.class);
     var floor = mock(Block.class);
@@ -589,6 +592,25 @@ class CompletePortalTeleporterTest {
     when(feet.getRelative(BlockFace.DOWN)).thenReturn(floor);
     when(world.getBlockAt(target)).thenReturn(feet);
     selectPoint(target, false);
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void directNonPlayerArrivalsNeedAHoldOnlyWhereEntityScansCanReleaseIt(boolean scans) {
+    var target = new Location(world, 12.5, 65, 0.5);
+    when(type.isEnableEntitiesTeleport()).thenReturn(scans);
+    directArrival(target, exit);
+    loading.complete(mock(Chunk.class));
+    verify(entity).teleportAsync(target);
+    result.complete(true);
+    assertEquals(scans, exit.hasInHold(entity));
+    assertEquals(List.of(true), outcomes);
+  }
+
+  @Test
+  void aPointOverrideLoadsAndLandsAtTheSameSpotWithoutTouchingTheOriginalLink() {
+    var target = new Location(world, 80.5, 59, -40.5);
+    directArrival(target, null);
     verify(world).getChunkAtAsync(target);
     verify(world, never()).getBlockAt(any(Location.class));
     loading.complete(mock(Chunk.class));

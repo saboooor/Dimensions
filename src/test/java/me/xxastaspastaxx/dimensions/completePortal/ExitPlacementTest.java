@@ -314,6 +314,22 @@ class ExitPlacementTest {
   }
 
   @Test
+  void aDirectArrivalCannotPlaceSupportInsideAnotherActivePortal() {
+    var floor = mock(Block.class);
+    var point = new Location(world, 0, 63, 0);
+    when(floor.getLocation()).thenReturn(point);
+    when(floor.getType()).thenReturn(Material.LIGHT);
+    var feet = block(0, 64, 0);
+    when(feet.getRelative(BlockFace.DOWN)).thenReturn(floor);
+    doReturn(feet).when(world).getBlockAt(any(Location.class));
+    when(type.getOutsideMaterial()).thenReturn(solid);
+    when(manager.getCompletePortal(eq(point), anyBoolean(), anyBoolean()))
+        .thenReturn(mock(CompletePortal.class));
+    assertNull(CompletePortalTeleporter.prepareLanding(origin, new Location(world, 0.5, 64, 0.5)));
+    verify(floor, never()).setType(any());
+  }
+
+  @Test
   void directArrivalBuildsOnlyBelowClearSpace() {
     var floor = mock(Block.class);
     when(floor.getType()).thenReturn(Material.AIR);
