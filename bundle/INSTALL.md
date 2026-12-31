@@ -8,6 +8,14 @@ Back up the server and the `plugins/Dimensions` folder before upgrading. Stop th
 4. Start the server, check its log for missing dependencies and use `/dim addons` to see which extensions are active.
 5. [Create a portal](https://dimensions.luminescent.dev/docs/), enable it, and put its `.yml` file in `plugins/Dimensions/Portals/`. Use `/dim reload` to apply configuration changes. Restart after changing JARs.
 
+## Saved portals
+
+Dimensions queues a snapshot of built portals when the server saves a world. Worlds saved in the same tick share a snapshot. Normal shutdown and `/dim reload` write the current state before returning. To back up or restore `plugins/Dimensions/data/savedPortals.json`, stop the server first. Include the matching world files and portal definitions in the backup.
+
+If a world loads after startup, Dimensions checks its waiting portals as soon as it becomes available. Linked entrances can finish restoring in either order, even across another save and restart. An entrance with a missing frame in a loaded world is discarded. Keep backups before replacing or resetting a world.
+
+If the server reports that the file could not be read, Dimensions skips saving over it. Keep a copy of the file, correct the reported problem or restore a backup, then restart the server.
+
 ## Proxy networks
 
 For cross-server travel, put ProxyAddon in the Dimensions add-on folder on each participating server. Copy the matching JAR from either `proxy/bungeecord/` or `proxy/velocity/` to the proxy’s own `plugins/` folder. See the [proxy configuration guide](https://dimensions.luminescent.dev/docs/addons/premium-addons/proxy-addon/).

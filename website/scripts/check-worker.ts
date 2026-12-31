@@ -195,13 +195,47 @@ async function checkPrivateDesign({ get, checkPage }: Client, db: AppDatabase) {
   assert.equal(saved.public, 0);
 }
 
+async function checkGallery({ get, checkPage }: Client, db: AppDatabase) {
+  // The private portal from checkPrivateDesign precedes the two public cards.
+  await db.insert(userPortals).values(
+    [2, 3].map((id) => ({
+      id,
+      maker: 'owner',
+      portalID: 'Gate' + id,
+      data: '{}',
+      img: '',
+      public: 1,
+    }))
+  );
+  await checkPage('/portals/', {
+    'a[href="/editor/?portal=1"]': 0,
+    'a[href="/editor/?portal=2"]': 1,
+    'a[href="/editor/?portal=3"]': 1,
+  });
+  for (const token of [undefined, 'test-viewer', 'test-owner']) {
+    const response = await get('/portals/api/?before=3&showAll=true', token);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('cache-control') ?? '', /no-store/);
+    const page: { portals: { id: number }[]; hasMore: boolean } =
+      await response.json();
+    assert.deepEqual(
+      page.portals.map((card) => card.id),
+      token === 'test-owner' ? [2, 1] : [2]
+    );
+    assert.equal(page.hasMore, false);
+  }
+  assert.equal((await get('/portals/api/?page=1')).status, 200);
+  assert.equal((await get('/portals/api/?page=1&before=3')).status, 400);
+}
+
 await withLocalD1('worker', async (db, binding) => {
   const app = client(binding);
   await checkGuest(app);
   await checkPrivateDesign(app, db);
+  await checkGallery(app, db);
 });
 console.log(
-  'Guest sign-in, editor controls and private design access checks passed.'
+  'Guest sign-in, editor controls, private designs and gallery checks passed.'
 );
 // Qwik keeps its scheduling channel open after the final request.
 process.exit(0);

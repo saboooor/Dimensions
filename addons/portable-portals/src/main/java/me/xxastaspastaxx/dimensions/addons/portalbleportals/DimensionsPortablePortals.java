@@ -129,9 +129,10 @@ public class DimensionsPortablePortals extends DimensionsAddon implements Listen
     CompletePortal complete = e.getCompletePortal();
     Object obj = complete.getTag("soloUse");
     if (obj != null) {
-      e.onTeleportResult(
+      e.onUseResult(
           success -> {
-            if (success)
+            // Limited Uses may already have closed this entrance on the same use.
+            if (success && !complete.isBroken())
               Dimensions.getCompletePortalManager()
                   .removePortal(complete, CustomPortalDestroyCause.PLUGIN, null);
           });

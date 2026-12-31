@@ -41,6 +41,8 @@ class ExitPlacementTest {
   @BeforeEach
   void setUp() {
     bukkit = mockStatic(Bukkit.class);
+    when(world.getName()).thenReturn("world");
+    bukkit.when(() -> Bukkit.getWorld("world")).thenReturn(world);
     dimensions = mockStatic(Dimensions.class);
     settings = mockStatic(DimensionsSettings.class);
     dimensions.when(Dimensions::getCompletePortalManager).thenReturn(manager);

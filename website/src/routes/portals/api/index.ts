@@ -6,7 +6,9 @@ import type { Session } from '@auth/qwik';
 import { listPortalCards, parsePage } from '../cards';
 
 export const onGet: RequestHandler = async (requestEvent) => {
-  const page = parsePage(requestEvent.url.searchParams.get('page'));
+  requestEvent.headers.set('Cache-Control', 'private, no-store');
+  const params = requestEvent.url.searchParams;
+  const page = parsePage(params.get('page'), params.get('before'));
   if (page === null) {
     requestEvent.json(400, { success: false, message: 'Invalid page.' });
     return;
@@ -15,7 +17,7 @@ export const onGet: RequestHandler = async (requestEvent) => {
   const db = getDB();
   const session = requestEvent.sharedMap.get('session') as Session | undefined;
   const viewerId = session?.user?.id;
-  const showAll = requestEvent.url.searchParams.get('showAll') === 'true';
+  const showAll = params.get('showAll') === 'true';
 
   try {
     const viewer =

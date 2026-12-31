@@ -62,10 +62,11 @@ public class DimensionsLimitedUses extends DimensionsAddon implements Listener {
           return reserved + 1;
         });
     if (e.isCancelled()) return;
-    e.onTeleportResult(
+    // Commands and proxy transfers can complete a use without a local teleport.
+    e.onUseResult(
         success -> {
           try {
-            if (success) recordUse(e, maxUses);
+            if (success && !complete.isBroken()) recordUse(e, maxUses);
           } finally {
             pending.computeIfPresent(complete, (portal, count) -> count == 1 ? null : count - 1);
           }

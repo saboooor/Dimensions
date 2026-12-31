@@ -11,6 +11,7 @@ import { PortalSearch } from './components/PortalSearch';
 import ChevronDown from 'lucide-icons-qwik/icons/ChevronDown';
 import { Toggle } from '@luminescent/ui-qwik';
 import { listPortalCards } from './cards';
+import { createGallery, loadPortals } from './gallery';
 import { PortalCard } from './components/PortalCard';
 
 export interface PortalCardData extends Pick<
@@ -22,19 +23,16 @@ export interface PortalCardData extends Pick<
   isLiked: boolean;
 }
 
-type PortalsResponse =
-  | { success: true; portals: PortalCardData[]; hasMore: boolean }
-  | { success: false; message: string };
-
 /**
  * Loader to fetch the first page of portals on server load.
  */
 export const useInitialPortalsLoader = routeLoader$(async (requestEvent) => {
-  const db = getDB();
+  requestEvent.headers.set('Cache-Control', 'private, no-store');
   const session = requestEvent.sharedMap.get('session') as Session | undefined;
   const viewerId = session?.user?.id;
 
   try {
+    const db = getDB();
     const [page, user] = await Promise.all([
       listPortalCards(db, 1, viewerId),
       viewerId
@@ -45,10 +43,22 @@ export const useInitialPortalsLoader = routeLoader$(async (requestEvent) => {
             .get()
         : null,
     ]);
-    return { ...page, isLoggedIn: !!viewerId, isAdmin: isAdmin(user) };
+    return {
+      ...page,
+      isLoggedIn: !!viewerId,
+      isAdmin: isAdmin(user),
+      failed: false,
+    };
   } catch (err) {
     console.error('Initial portals loader error:', err);
-    return { portals: [], hasMore: false, isLoggedIn: false, isAdmin: false };
+    requestEvent.status(503);
+    return {
+      portals: [],
+      hasMore: false,
+      isLoggedIn: false,
+      isAdmin: false,
+      failed: true,
+    };
   }
 });
 
@@ -95,61 +105,15 @@ export default component$(() => {
   const initialData = useInitialPortalsLoader();
   const toggleLikeAction = useToggleLikeAction();
 
-  const state = useStore({
-    portals: initialData.value.portals,
-    page: 1,
-    hasMore: initialData.value.hasMore,
-    loading: false,
-    showAll: false,
-    likeError: '',
-  });
-
-  const loadMore = $(async () => {
-    if (state.loading || !state.hasMore) return;
-    state.loading = true;
-
-    try {
-      const nextPage = state.page + 1;
-      const res = await fetch(
-        `/portals/api?page=${nextPage}&showAll=${state.showAll}`
-      );
-      const data: PortalsResponse = await res.json();
-
-      if (data.success) {
-        state.portals = [...state.portals, ...data.portals];
-        state.page = nextPage;
-        state.hasMore = data.hasMore;
-      }
-    } catch (err) {
-      console.error('Load more portals failed', err);
-    } finally {
-      state.loading = false;
-    }
-  });
-
-  const handleToggleShowAll = $(async (e: Event) => {
-    const target = e.target as HTMLInputElement;
-    state.showAll = target.checked;
-    state.page = 1;
-    state.loading = true;
-
-    try {
-      const res = await fetch(`/portals/api?page=1&showAll=${state.showAll}`);
-      const data: PortalsResponse = await res.json();
-
-      if (data.success) {
-        state.portals = data.portals;
-        state.hasMore = data.hasMore;
-      }
-    } catch (err) {
-      console.error('Toggle show all portals failed', err);
-    } finally {
-      state.loading = false;
-    }
-  });
+  const state = useStore(() => createGallery(initialData.value));
 
   const handleLike = $(async (portalId: number) => {
-    if (!initialData.value.isLoggedIn || toggleLikeAction.isRunning) return;
+    if (
+      !initialData.value.isLoggedIn ||
+      toggleLikeAction.isRunning ||
+      state.pending === 'filter'
+    )
+      return;
 
     state.likeError = '';
     try {
@@ -193,8 +157,11 @@ export default component$(() => {
           <div class="flex items-center gap-4">
             {initialData.value.isAdmin && (
               <Toggle
-                checked={state.showAll}
-                onChange$={handleToggleShowAll}
+                checked={
+                  state.pending === 'filter' ? !state.showAll : state.showAll
+                }
+                disabled={!!state.pending || toggleLikeAction.isRunning}
+                onChange$={() => loadPortals(state, 'filter')}
                 class="text-xs font-semibold text-gray-300"
               >
                 Show All (Admin)
@@ -218,7 +185,16 @@ export default component$(() => {
         )}
 
         {/* Portals Grid */}
-        {state.portals.length === 0 ? (
+        {initialData.value.failed ? (
+          <p role="alert" class="text-sm text-red-400">
+            Could not load the gallery.{' '}
+            <a class="underline" href="/portals/">
+              Try again
+            </a>
+          </p>
+        ) : state.pending === 'filter' ? (
+          <p role="status">Loading portals…</p>
+        ) : state.portals.length === 0 ? (
           <div class="rounded-2xl border border-gray-900 bg-gray-950/40 p-12 text-center text-gray-500">
             <Grid3x3 class="mx-auto mb-3 h-10 w-10" />
             <p class="text-sm font-semibold">No portals found.</p>
@@ -238,14 +214,19 @@ export default component$(() => {
         )}
 
         {/* Load More Button */}
-        {state.hasMore && (
+        {state.error && (
+          <p role="alert" class="text-sm text-red-400">
+            {state.error}
+          </p>
+        )}
+        {state.hasMore && state.pending !== 'filter' && (
           <div class="flex justify-center pt-4">
             <button
-              onClick$={loadMore}
-              disabled={state.loading}
+              onClick$={() => loadPortals(state, 'more')}
+              disabled={!!state.pending}
               class="disabled:bg-gray-850 disabled:text-gray-650 flex items-center gap-2 rounded-xl bg-gray-600 px-6 py-2.5 text-sm font-semibold text-white shadow-md transition-all hover:bg-gray-500"
             >
-              {state.loading ? (
+              {state.pending === 'more' ? (
                 <span>Loading...</span>
               ) : (
                 <>

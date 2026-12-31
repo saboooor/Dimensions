@@ -4,6 +4,11 @@ Use `/dim spawnPortal -portal <id>` or `/dim build -portal <id>` to build a port
 
 A public portal with no time or use limit stays open. Choose a limit to make it temporary. New portals keep their limits across reloads and restarts. Offline time counts toward expiry. Missed effects are skipped. If a required add-on is missing, the saved portal waits for a reload with that add-on available.
 
+A successful local trip or an uncancelled command or proxy handoff counts toward
+`-uses` and closes a private portal. A handoff counts immediately, without waiting
+for the remote server. Cancelled uses and failed local teleports leave the portal
+available.
+
 ## Examples
 
 - `/dim spawnPortal -portal aether -public false` creates a single-use portal for the player.

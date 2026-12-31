@@ -1,9 +1,24 @@
-import { desc, eq, or, sql } from 'drizzle-orm';
+import { and, desc, eq, lt, or, sql } from 'drizzle-orm';
 import { type AppDatabase, userPortals, users } from '../../util/db';
 
 const pageSize = 8;
 
-export function parsePage(input: string | null) {
+type CardPage = number | { before: number };
+
+// Older API clients use numbered pages. The gallery follows the last visible
+// card so inserts and deletions ahead of it cannot shift the next page.
+export function parsePage(
+  input: string | null,
+  before: string | null = null
+): CardPage | null {
+  if (before !== null) {
+    const id = Number(before);
+    return input === null &&
+      /^[1-9]\d*$/.test(before) &&
+      Number.isSafeInteger(id)
+      ? { before: id }
+      : null;
+  }
   if (input === null) return 1;
   if (!/^\d+$/.test(input)) return null;
   const page = Number(input);
@@ -12,7 +27,7 @@ export function parsePage(input: string | null) {
 
 export async function listPortalCards(
   db: AppDatabase,
-  page: number,
+  page: CardPage,
   viewerId?: string,
   includePrivate = false
 ) {
@@ -40,9 +55,14 @@ export async function listPortalCards(
     })
     .from(userPortals)
     .leftJoin(users, eq(users.id, userPortals.maker))
-    .where(includePrivate ? undefined : visible)
+    .where(
+      and(
+        includePrivate ? undefined : visible,
+        typeof page === 'number' ? undefined : lt(userPortals.id, page.before)
+      )
+    )
     .orderBy(desc(userPortals.id))
-    .offset((page - 1) * pageSize)
+    .offset(typeof page === 'number' ? (page - 1) * pageSize : 0)
     .limit(pageSize + 1);
 
   return { portals: rows.slice(0, pageSize), hasMore: rows.length > pageSize };

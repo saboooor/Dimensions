@@ -76,6 +76,8 @@ class CompletePortalTeleporterTest {
   @BeforeEach
   void setUp() {
     bukkit = mockStatic(Bukkit.class);
+    when(world.getName()).thenReturn("world");
+    bukkit.when(() -> Bukkit.getWorld("world")).thenReturn(world);
     dimensions = mockStatic(Dimensions.class);
     scheduler = mockStatic(DimensionsScheduler.class);
     Dimensions plugin = mock(Dimensions.class);
@@ -444,6 +446,26 @@ class CompletePortalTeleporterTest {
     verify(replacement).remove();
     verify(entity, never()).remove();
     assertTrue(origin.hasInHold(entity));
+    assertEquals(List.of(false), outcomes);
+  }
+
+  @Test
+  void losingTheDestinationDuringCopyPreservesTheSource() {
+    var replacement = transformCow();
+    try (var utils = mockStatic(DimensionsUtils.class)) {
+      utils
+          .when(() -> DimensionsUtils.cloneEntity(entity, replacement))
+          .thenAnswer(
+              call -> {
+                bukkit.when(() -> Bukkit.getWorld("world")).thenReturn(null);
+                return null;
+              });
+      loading.complete(mock(Chunk.class));
+    }
+    verify(replacement).remove();
+    verify(entity, never()).remove();
+    assertFalse(exit.hasInHold(replacement));
+    assertFalse(origin.hasInHold(entity));
     assertEquals(List.of(false), outcomes);
   }
 

@@ -34,6 +34,40 @@ import org.bukkit.util.Vector;
  */
 class CompletePortalTeleporter {
 
+  // The same world name (and even the same UUID) can refer to a replacement after a reload.
+  private static boolean currentWorld(World world) {
+    return world != null && Bukkit.getWorld(world.getName()) == world;
+  }
+
+  private static World returnWorld(CompletePortal portal) {
+    World last = portal.lastLinkedWorld;
+    World fallback = last != null ? last : DimensionsSettings.fallbackWorld;
+    return fallback != null ? fallback : portal.world;
+  }
+
+  /** Only a return trip may use the fallback. A missing destination must not redirect travel. */
+  private static Location travelTarget(
+      CompletePortal portal, Location overrideLocation, World overrideWorld) {
+    World target = overrideWorld;
+    if (target == null) {
+      String name = portal.destinationWorldName;
+      target = name == null ? portal.customPortal.getWorld() : Bukkit.getWorld(name);
+      if (target == null) return null;
+      if (name == null && portal.world.equals(target)) target = returnWorld(portal);
+    }
+    return currentWorld(target) ? portal.getDestinationLocation(overrideLocation, target) : null;
+  }
+
+  private static void reportMissingWorld(Entity en) {
+    if (en instanceof Player) {
+      en.sendMessage(
+          DimensionsSettings.getPrefix()
+              .append(
+                  net.kyori.adventure.text.Component.text(
+                      "§cThe destination world is not loaded or does not exist.")));
+    }
+  }
+
   public static void handleEntity(CompletePortal portal, Entity en) {
     handleEntity(portal, en, false);
   }
@@ -60,13 +94,7 @@ class CompletePortalTeleporter {
                     + String.join(", ", worldNames)
                     + "]");
       }
-      if (en instanceof Player) {
-        en.sendMessage(
-            DimensionsSettings.getPrefix()
-                .append(
-                    net.kyori.adventure.text.Component.text(
-                        "§cThe destination world is not loaded or does not exist.")));
-      }
+      reportMissingWorld(en);
       return;
     }
 
@@ -126,6 +154,7 @@ class CompletePortalTeleporter {
     final ScheduledTask task;
     final List<Consumer<Boolean>> results = new ArrayList<>();
     private final AtomicBoolean finished = new AtomicBoolean();
+    CompletePortal pendingLink;
 
     Attempt(CompletePortal portal, Entity entity, ScheduledTask task) {
       this.portal = portal;
@@ -133,9 +162,18 @@ class CompletePortalTeleporter {
       this.task = task;
     }
 
+    boolean active() {
+      return !portal.brokenPortal && portal.queue.get(entity) == task;
+    }
+
     void finish(boolean success) {
       if (!finished.compareAndSet(false, true)) return;
       portal.queue.remove(entity, task);
+      // A rejected or obsolete trip must not claim an exit. Publish the pair before listeners run.
+      if (success
+          && pendingLink != null
+          && currentWorld(portal.world)
+          && currentWorld(pendingLink.getWorld())) PortalLinks.connect(portal, pendingLink);
       if (results.isEmpty()) return;
       Runnable notifyListeners =
           () -> {
@@ -156,7 +194,7 @@ class CompletePortalTeleporter {
 
   private static void beginTeleport(CompletePortal portal, Entity en, ScheduledTask task) {
     if (task == null || portal.queue.get(en) != task) return;
-    if (portal.brokenPortal) {
+    if (portal.brokenPortal || !en.isValid()) {
       portal.queue.remove(en, task);
       return;
     }
@@ -165,9 +203,20 @@ class CompletePortalTeleporter {
     try {
       // A preview must not permanently pair the entrance before listeners can redirect the trip.
       CompletePortal preview = portal.getLinkedPortal();
+      Location searchPoint = null;
       if (preview == null) {
-        preview =
-            resolveDestination(portal, false, portal.getDestinationLocation(null, null), false);
+        searchPoint = travelTarget(portal, null, null);
+        if (searchPoint == null) {
+          reportMissingWorld(en);
+          attempt.finish(false);
+          return;
+        }
+        preview = resolveDestination(portal, false, searchPoint, false);
+      }
+      if (preview != null && !currentWorld(preview.getWorld())) {
+        reportMissingWorld(en);
+        attempt.finish(false);
+        return;
       }
       CustomPortalUseEvent event = new CustomPortalUseEvent(portal, en, preview, attempt.results);
       Bukkit.getPluginManager().callEvent(event);
@@ -192,12 +241,16 @@ class CompletePortalTeleporter {
 
       CompletePortal destination = event.getDestinationPortal();
       Location override = event.getDestinationOverride();
-      Location target =
-          destination != null
-              ? destination.getCenter()
-              : override != null ? override : portal.getDestinationLocation(null, null);
-      // A saved link can outlive a border change. Do not load an excluded exit.
-      if (destination != null && !target.getWorld().getWorldBorder().isInside(target)) {
+      // Keep the searched world instance through dispatch unless a listener redirects the trip.
+      if (destination == null && override == null)
+        override = searchPoint != null ? searchPoint : travelTarget(portal, null, null);
+      Location target = destination != null ? destination.getCenter() : override;
+      // Listeners can move the player, unload a world or select a different destination.
+      if (!attempt.active()
+          || !en.isValid()
+          || target == null
+          || !currentWorld(target.getWorld())
+          || (destination != null && !target.getWorld().getWorldBorder().isInside(target))) {
         attempt.finish(false);
         return;
       }
@@ -207,7 +260,7 @@ class CompletePortalTeleporter {
           .getChunkAtAsync(target)
           .thenAccept(
               chunk -> {
-                if (chunk == null) {
+                if (chunk == null || !attempt.active() || !currentWorld(target.getWorld())) {
                   attempt.finish(false);
                   return;
                 }
@@ -238,7 +291,9 @@ class CompletePortalTeleporter {
     Entity en = attempt.entity;
     // A player may have left and re-entered while the destination chunk was loading.
     try {
-      if (portal.queue.get(en) != attempt.task || portal.brokenPortal) {
+      if (!attempt.active()
+          || !currentWorld(target.getWorld())
+          || (Bukkit.isOwnedByCurrentRegion(en) && !en.isValid())) {
         attempt.finish(false);
         return;
       }
@@ -272,11 +327,13 @@ class CompletePortalTeleporter {
         arrival.setY(exit.getPortalGeometry().getInsideMin().getY());
         // The border may have moved during chunk loading or the search may have found a
         // different portal. Check the actual landing before linking or transforming.
-        if (!arrival.getWorld().getWorldBorder().isInside(arrival)) {
+        if (!currentWorld(arrival.getWorld())
+            || !arrival.getWorld().getWorldBorder().isInside(arrival)) {
           attempt.finish(false);
           return;
         }
-        if (link) PortalLinks.connect(portal, exit);
+        if (link && (portal.getLinkedPortal() != exit || exit.getLinkedPortal() != portal))
+          attempt.pendingLink = exit;
         // Result listeners must see the final portal even when it was built after dispatch.
         if (destination == null) event.setDestinationPortal(exit);
       }
@@ -307,16 +364,17 @@ class CompletePortalTeleporter {
     Location current = source.getLocation();
     arrival.setYaw(current.getYaw());
     arrival.setPitch(current.getPitch());
-    Entity replacement = arrival.getWorld().spawnEntity(arrival, type);
+    World world = arrival.getWorld();
+    Entity replacement = world.spawnEntity(arrival, type);
     if (replacement == null) return false;
 
     boolean committed = false;
     try {
       // Both spawning and copying can dispatch events. A listener may veto the spawn,
       // retire a portal or start a new trip while this attempt is suspended.
-      if (!canTransform(attempt, exit, replacement)) return false;
+      if (!canTransform(attempt, exit, replacement, world)) return false;
       DimensionsUtils.cloneEntity(source, replacement);
-      if (!canTransform(attempt, exit, replacement)) return false;
+      if (!canTransform(attempt, exit, replacement, world)) return false;
       if (exit != null) exit.pushToHold(replacement);
       source.remove();
       committed = true;
@@ -334,10 +392,11 @@ class CompletePortalTeleporter {
     }
   }
 
-  private static boolean canTransform(Attempt attempt, CompletePortal exit, Entity replacement) {
-    return !attempt.portal.brokenPortal
+  private static boolean canTransform(
+      Attempt attempt, CompletePortal exit, Entity replacement, World world) {
+    return attempt.active()
+        && currentWorld(world)
         && (exit == null || !exit.brokenPortal)
-        && attempt.portal.queue.get(attempt.entity) == attempt.task
         && Bukkit.isOwnedByCurrentRegion(attempt.entity)
         && attempt.entity.isValid()
         && Bukkit.isOwnedByCurrentRegion(replacement)
@@ -373,8 +432,8 @@ class CompletePortalTeleporter {
     Entity en = attempt.entity;
     var reservation = new CompletePortal.ArrivalReservation();
     try {
-      if (portal.queue.get(en) != attempt.task
-          || portal.brokenPortal
+      if (!attempt.active()
+          || !currentWorld(arrival.getWorld())
           || (exit != null && exit.brokenPortal)
           || !en.isValid()) {
         attempt.finish(false);
@@ -395,7 +454,11 @@ class CompletePortalTeleporter {
                   if (error != null) logFailure(error);
                   return;
                 }
-                if (exit != null) exit.hold.replace(en, reservation, new Object());
+                if (exit != null) {
+                  if (currentWorld(exit.getWorld()))
+                    exit.hold.replace(en, reservation, new Object());
+                  else exit.hold.remove(en, reservation);
+                }
                 attempt.finish(true);
                 if (DimensionsSettings.enableDebugLogging) {
                   Bukkit.getLogger().info("[Dimensions-Debug] Teleport completed to " + arrival);
@@ -410,6 +473,7 @@ class CompletePortalTeleporter {
   }
 
   private static void playTravelSound(CompletePortal portal, Location arrival) {
+    if (!currentWorld(arrival.getWorld())) return;
     Object sound = DimensionsAddon.getOption(portal, "travelSound");
     DimensionsUtils.playPortalSound(
         arrival, sound, org.bukkit.Sound.BLOCK_PORTAL_TRAVEL, 1.0f, 1.0f);
@@ -432,13 +496,7 @@ class CompletePortalTeleporter {
     if (destinationWorld == null) {
       destinationWorld = portal.customPortal.getWorld();
       if (destinationWorld == null || portal.world.equals(destinationWorld))
-        destinationWorld =
-            portal.lastLinkedWorld == null
-                ? DimensionsSettings.fallbackWorld
-                : portal.lastLinkedWorld;
-    }
-    if (destinationWorld == null) {
-      destinationWorld = portal.world;
+        destinationWorld = returnWorld(portal);
     }
     newLocation.setWorld(destinationWorld);
 
@@ -488,17 +546,17 @@ class CompletePortalTeleporter {
       Location overrideLocation,
       World overrideWorld) {
 
-    if (overrideWorld == null
-        && portal.destinationWorldName != null
-        && Bukkit.getWorld(portal.destinationWorldName) == null) return null;
     CompletePortal linked = portal.getLinkedPortal();
-    if (linked != null) return linked;
+    if (linked != null) {
+      if (overrideWorld == null
+          && portal.destinationWorldName != null
+          && Bukkit.getWorld(portal.destinationWorldName) == null) return null;
+      return currentWorld(linked.getWorld()) ? linked : null;
+    }
 
-    return resolveDestination(
-        portal,
-        buildNewPortal,
-        getDestinationLocation(portal, overrideLocation, overrideWorld),
-        true);
+    // Add-ons can request an exit before the first trip. Apply the same world selection here.
+    Location target = travelTarget(portal, overrideLocation, overrideWorld);
+    return target == null ? null : resolveDestination(portal, buildNewPortal, target, true);
   }
 
   private static CompletePortal resolveDestination(
@@ -579,7 +637,11 @@ class CompletePortalTeleporter {
       if (destination == null) return null;
     }
 
-    if (link) PortalLinks.connect(portal, destination);
+    if (link) {
+      if (destination.getWorld() != destinationWorld || !currentWorld(destinationWorld))
+        return null;
+      PortalLinks.connect(portal, destination);
+    }
     return destination;
   }
 

@@ -3,7 +3,8 @@
 A portal durability addon for the **Dimensions** plugin that gives portals a **maximum number of uses** before they are automatically closed or destroyed.
 
 ## Features
-- Tracks the total number of times a portal has been used.
+- Counts successful local travel and uncancelled handoffs to commands or a proxy. A handoff counts when Dimensions passes control to the add-on, even if a remote transfer later fails.
+- Cancelled uses and failed local teleports leave the remaining uses unchanged.
 - When the use limit is reached, the portal can either:
   - **Close** — the portal is de-ignited (frame remains intact).
   - **Destroy** — the portal frame is physically removed.

@@ -84,4 +84,56 @@ class LimitedUsesTest {
       assertTrue(results.isEmpty());
     }
   }
+
+  @Test
+  void uncancelledCommandAndProxyUsesConsumeSlotsWithoutLocalTravel() {
+    var addon = new DimensionsLimitedUses();
+    var portal = new CompletePortal(mock(CustomPortal.class), mock(World.class), null);
+    var user = mock(Entity.class);
+    var manager = mock(CompletePortalManager.class);
+    DimensionsAddon.setOption(portal, "limitedUses", 2);
+    DimensionsAddon.setOption(portal, "limitedUsesAction", "Close");
+    try (var dimensions = mockStatic(Dimensions.class)) {
+      dimensions.when(Dimensions::getCompletePortalManager).thenReturn(manager);
+      var results = new ArrayList<Consumer<Boolean>>();
+      var cancelled = new CustomPortalUseEvent(portal, user, null, results);
+      cancelled.disableTeleport();
+      addon.postPortalUse(cancelled);
+      cancelled.setCancelled(true);
+      results.removeFirst().accept(false);
+      assertNull(portal.getTag("portalUses"));
+
+      var command = new CustomPortalUseEvent(portal, user, null, results);
+      command.disableTeleport(); // Commands On Use disables travel before the reservation.
+      addon.postPortalUse(command);
+      results.removeFirst().accept(false);
+      assertEquals(1, portal.getTag("portalUses"));
+      verifyNoInteractions(manager);
+
+      var proxy = new CustomPortalUseEvent(portal, user, null, results);
+      addon.postPortalUse(proxy);
+      proxy.disableTeleport(); // Proxy hands off after the reservation, at MONITOR.
+      results.removeFirst().accept(false);
+      assertEquals(2, portal.getTag("portalUses"));
+      verify(manager).removePortal(portal, CustomPortalDestroyCause.PLUGIN, user);
+
+      var exhausted = new CustomPortalUseEvent(portal, user, null, results);
+      exhausted.disableTeleport();
+      addon.postPortalUse(exhausted);
+      assertTrue(exhausted.isCancelled());
+      assertTrue(results.isEmpty());
+    }
+  }
+
+  @Test
+  void alreadyRemovedEntranceCannotExpireAgain() {
+    var portal = mock(CompletePortal.class);
+    DimensionsAddon.setOption(portal, "limitedUses", 1);
+    var results = new ArrayList<Consumer<Boolean>>();
+    var event = new CustomPortalUseEvent(portal, mock(Entity.class), null, results);
+    new DimensionsLimitedUses().postPortalUse(event);
+    when(portal.isBroken()).thenReturn(true);
+    results.removeFirst().accept(true);
+    verify(portal, never()).setTag(anyString(), any());
+  }
 }

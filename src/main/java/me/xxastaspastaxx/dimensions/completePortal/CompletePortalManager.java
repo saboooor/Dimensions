@@ -27,9 +27,8 @@ import org.bukkit.util.NumberConversions;
 /** Manages all the complete portals */
 public class CompletePortalManager {
 
-  // private Dimensions pl;
-
-  private CompletePortalLoader loader;
+  private final Dimensions plugin;
+  private final CompletePortalLoader loader;
   private final AtomicLong portalRevision = new AtomicLong();
   private final Set<CompletePortal> registering = ConcurrentHashMap.newKeySet();
   private final Set<CompletePortal> removing = ConcurrentHashMap.newKeySet();
@@ -43,8 +42,12 @@ public class CompletePortalManager {
    * @param pl
    */
   public CompletePortalManager(Dimensions pl) {
-    // this.pl = pl;
-    this.loader = new CompletePortalLoader();
+    this(pl, new CompletePortalLoader());
+  }
+
+  CompletePortalManager(Dimensions plugin, CompletePortalLoader loader) {
+    this.plugin = plugin;
+    this.loader = loader;
   }
 
   /**
@@ -392,6 +395,16 @@ public class CompletePortalManager {
   private static void discard(CompletePortal completePortal) {
     PortalLinks.retire(completePortal);
     completePortal.destroy(null);
+  }
+
+  /** Retry saved entrances whose world was not available during startup. */
+  public void worldLoaded(World world) {
+    if (plugin.isEnabled()) loader.worldLoaded(this, world);
+  }
+
+  /** Collect world saves from the same tick before taking a snapshot. */
+  public void requestSave() {
+    loader.requestSave(plugin, completePortals);
   }
 
   /** Save the portals */

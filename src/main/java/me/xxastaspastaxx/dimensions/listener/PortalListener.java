@@ -62,6 +62,7 @@ import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.event.world.WorldSaveEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
@@ -649,12 +650,15 @@ public class PortalListener implements Listener {
     }
   }
 
-  long lastSave = System.currentTimeMillis();
+  @EventHandler(priority = EventPriority.MONITOR)
+  public void onWorldLoad(WorldLoadEvent event) {
+    var manager = Dimensions.getCompletePortalManager();
+    if (manager != null) manager.worldLoaded(event.getWorld());
+  }
 
-  @EventHandler
-  public void onSave(WorldSaveEvent e) {
-    if (System.currentTimeMillis() - lastSave < 5000) return;
-    lastSave = System.currentTimeMillis();
-    // Dimensions.getCompletePortalManager().save(false);
+  @EventHandler(priority = EventPriority.MONITOR)
+  public void onSave(WorldSaveEvent event) {
+    var manager = Dimensions.getCompletePortalManager();
+    if (manager != null) manager.requestSave();
   }
 }

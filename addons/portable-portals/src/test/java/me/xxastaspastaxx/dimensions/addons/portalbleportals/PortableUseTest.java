@@ -32,4 +32,37 @@ class PortableUseTest {
       verify(manager).removePortal(portal, CustomPortalDestroyCause.PLUGIN, null);
     }
   }
+
+  @Test
+  void soloPortalClosesOnAnUncancelledHandoffOnlyWhileStillOpen() {
+    var addon = new DimensionsPortablePortals();
+    var portal = mock(CompletePortal.class);
+    var player = mock(Player.class);
+    var manager = mock(CompletePortalManager.class);
+    when(portal.getTag("soloUse")).thenReturn("owner");
+    try (var dimensions = mockStatic(Dimensions.class)) {
+      dimensions.when(Dimensions::getCompletePortalManager).thenReturn(manager);
+      var results = new ArrayList<Consumer<Boolean>>();
+      var cancelled = new CustomPortalUseEvent(portal, player, null, results);
+      cancelled.disableTeleport();
+      addon.postPortalUse(cancelled);
+      cancelled.setCancelled(true);
+      results.removeFirst().accept(false);
+      verifyNoInteractions(manager);
+
+      var proxy = new CustomPortalUseEvent(portal, player, null, results);
+      addon.postPortalUse(proxy);
+      proxy.disableTeleport();
+      results.removeFirst().accept(false);
+      verify(manager).removePortal(portal, CustomPortalDestroyCause.PLUGIN, null);
+
+      // A Limited Uses listener can close the entrance before the solo listener runs.
+      var command = new CustomPortalUseEvent(portal, player, null, results);
+      command.disableTeleport();
+      addon.postPortalUse(command);
+      when(portal.isBroken()).thenReturn(true);
+      results.removeFirst().accept(false);
+      verifyNoMoreInteractions(manager);
+    }
+  }
 }
