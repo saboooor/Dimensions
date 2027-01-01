@@ -655,41 +655,30 @@ class CompletePortalTeleporter {
         return null;
       }
       Vector span = portal.portalGeometry.getExitSpan(portal.customPortal);
-      Location checkLocation = getSafeLocation(portal, newLocation, span);
-      DimensionsDebbuger.DEBUG.print("SafeLocation found: " + checkLocation);
-      // An exhausted search must never authorize construction at an unchecked location.
-      if (checkLocation == null) return null;
-      newLocation = checkLocation;
-      DimensionsDebbuger.DEBUG.print("Final location: " + newLocation);
+      try (var placement = findExitPlacement(portal, newLocation, span)) {
+        if (placement == null) return null;
+        DimensionsDebbuger.DEBUG.print("Attempting to build portal at: " + placement.base);
+        portal.portalGeometry.buildPortal(placement.base, destinationWorld, portal.customPortal);
+        placement.recordPlacement();
 
-      DimensionsDebbuger.DEBUG.print("Attempting to build portal...");
-      portal.portalGeometry.buildPortal(newLocation, destinationWorld, portal.customPortal);
-      DimensionsDebbuger.DEBUG.print("Portal should be built at: " + newLocation);
-
-      PortalGeometry geom =
-          PortalGeometry.getPortalGeometry(portal.customPortal)
-              .getPortal(
-                  portal.customPortal,
-                  newLocation
-                      .toBlockLocation()
-                      .add(
-                          span.getBlockX() == 0 ? 0 : 1,
-                          span.getBlockY() == 0 ? 0 : 1,
-                          span.getBlockZ() == 0 ? 0 : 1));
-
-      DimensionsDebbuger.DEBUG.print(
-          "Identify built structure: " + (geom == null ? "NOPE" : "Yep"));
-      if (geom == null) return null;
-      destination =
-          Dimensions.getCompletePortalManager()
-              .createNew(
-                  new CompletePortal(portal.customPortal, newLocation.getWorld(), geom),
-                  null,
-                  CustomPortalIgniteCause.EXIT_PORTAL,
-                  null);
-      DimensionsDebbuger.DEBUG.print(
-          "Created portal instance: " + (destination == null ? "NOPE" : "Yep"));
-      if (destination == null) return null;
+        PortalGeometry geom =
+            PortalGeometry.getPortalGeometry(portal.customPortal)
+                .getPortal(portal.customPortal, placement.interior);
+        DimensionsDebbuger.DEBUG.print(
+            "Identify built structure: " + (geom == null ? "NOPE" : "Yep"));
+        if (geom == null) return null;
+        destination =
+            Dimensions.getCompletePortalManager()
+                .createNew(
+                    new CompletePortal(portal.customPortal, destinationWorld, geom),
+                    null,
+                    CustomPortalIgniteCause.EXIT_PORTAL,
+                    null);
+        DimensionsDebbuger.DEBUG.print(
+            "Created portal instance: " + (destination == null ? "NOPE" : "Yep"));
+        if (destination == null) return null;
+        placement.commit();
+      }
     }
 
     if (link) {
@@ -709,7 +698,7 @@ class CompletePortalTeleporter {
     return ratio;
   }
 
-  private static Location getSafeLocation(
+  private static ExitPlacement findExitPlacement(
       CompletePortal portal, Location newLocation, Vector span) {
     World destinationWorld = newLocation.getWorld();
     // Do not let an invalid external override saturate getBlockY() before offset arithmetic.
@@ -724,8 +713,9 @@ class CompletePortalTeleporter {
     boolean zAxis = sizeX == 0;
     int width = zAxis ? sizeZ : sizeX;
     if (!PortalFrame.fits(portal.customPortal, span)) return null;
-    Location supported = null;
-    Location floating = null;
+    ExitPlacement supported = null;
+    ExitPlacement floating = null;
+    var footprint = new ArrayList<Block>();
     Location checkLocation;
 
     WorldConfiguration destWorldConfig = DimensionsSettings.getWorldConfiguration(destinationWorld);
@@ -806,13 +796,18 @@ class CompletePortalTeleporter {
                   bz + sizeZ + 1);
               if (!overlaps.test(candidateBox)) {
                 boolean original = m == 0 && y == 0;
+                footprint.clear();
                 var fit =
                     horizontal
-                        ? checkHorizontalExit(portal, checkLocation, sizeX, sizeZ)
-                        : checkExit(portal, checkLocation, zAxis, height, width, original);
-                if (fit == Fit.LEVEL) return checkLocation;
-                if (fit == Fit.SUPPORTED && supported == null) supported = checkLocation.clone();
-                if (fit == Fit.FLOATING) floating = checkLocation.clone();
+                        ? checkHorizontalExit(portal, checkLocation, sizeX, sizeZ, footprint)
+                        : checkExit(
+                            portal, checkLocation, zAxis, height, width, original, footprint);
+                if (fit != Fit.BLOCKED && (fit != Fit.SUPPORTED || supported == null)) {
+                  var placement = ExitPlacement.capture(checkLocation, span, footprint);
+                  if (fit == Fit.LEVEL && placement != null) return placement;
+                  if (fit == Fit.SUPPORTED) supported = placement;
+                  if (fit == Fit.FLOATING) floating = placement;
+                }
               }
             }
 
@@ -853,7 +848,7 @@ class CompletePortalTeleporter {
   }
 
   private static Fit checkHorizontalExit(
-      CompletePortal portal, Location base, int width, int depth) {
+      CompletePortal portal, Location base, int width, int depth, List<Block> footprint) {
     Fit fit = Fit.LEVEL;
     for (int dx = 0; dx <= width; dx++) {
       for (int dz = 0; dz <= depth; dz++) {
@@ -864,9 +859,11 @@ class CompletePortalTeleporter {
         if (!DimensionsUtils.isAir(block) && (!frame || !portal.customPortal.isPortalBlock(block)))
           return Fit.BLOCKED;
         if (!frame && !DimensionsUtils.isAir(block.getRelative(BlockFace.UP))) return Fit.BLOCKED;
+        footprint.add(block);
         Block floor = block.getRelative(BlockFace.DOWN);
         if (!isSolid(floor)) {
           if (!frame && !DimensionsUtils.isAir(floor)) return Fit.BLOCKED;
+          if (!frame) footprint.add(floor);
           fit = Fit.SUPPORTED;
         }
       }
@@ -880,7 +877,8 @@ class CompletePortalTeleporter {
       boolean zAxis,
       int height,
       int width,
-      boolean allowFloating) {
+      boolean allowFloating,
+      List<Block> footprint) {
     Fit fit = Fit.LEVEL;
     var world = base.getWorld();
     var left = zAxis ? BlockFace.WEST : BlockFace.NORTH;
@@ -901,11 +899,12 @@ class CompletePortalTeleporter {
       }
 
       if ((side > 0 && side < width) || !supported) {
-        if (!safePlatform(bottom.getRelative(left), supported)
-            || !safePlatform(bottom.getRelative(right), supported)) return Fit.BLOCKED;
+        if (!safePlatform(bottom.getRelative(left), supported, footprint)
+            || !safePlatform(bottom.getRelative(right), supported, footprint)) return Fit.BLOCKED;
       }
       for (int dy = 0; dy <= height; dy++) {
         Block block = dy == 0 ? bottom : world.getBlockAt(x, base.getBlockY() + dy, z);
+        footprint.add(block);
         if (DimensionsUtils.isAir(block)) continue;
         boolean frame = dy == 0 || dy == height || side == 0 || side == width;
         if (!frame || !portal.customPortal.isPortalBlock(block)) return Fit.BLOCKED;
@@ -914,8 +913,10 @@ class CompletePortalTeleporter {
     return fit;
   }
 
-  private static boolean safePlatform(Block block, boolean supported) {
-    return DimensionsUtils.isAir(block) || (supported && block.getType().isSolid());
+  private static boolean safePlatform(Block block, boolean supported, List<Block> footprint) {
+    if (!DimensionsUtils.isAir(block)) return supported && block.getType().isSolid();
+    footprint.add(block);
+    return true;
   }
 
   private static boolean isSolid(Block block) {

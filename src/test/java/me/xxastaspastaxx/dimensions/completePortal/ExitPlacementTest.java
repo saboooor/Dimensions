@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.Map;
 import me.xxastaspastaxx.dimensions.Dimensions;
 import me.xxastaspastaxx.dimensions.customportal.CustomPortal;
+import me.xxastaspastaxx.dimensions.customportal.CustomPortalIgniteCause;
 import me.xxastaspastaxx.dimensions.settings.DimensionsSettings;
 import me.xxastaspastaxx.dimensions.settings.WorldConfiguration;
 import org.bukkit.Bukkit;
@@ -16,6 +17,8 @@ import org.bukkit.World;
 import org.bukkit.WorldBorder;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.block.TileState;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +33,12 @@ class ExitPlacementTest {
   private final CompletePortal origin = new CompletePortal(type, world, null);
   private final CompletePortalManager manager = mock(CompletePortalManager.class);
   private final Map<Vector, Material> blocks = new HashMap<>();
+  private final Map<Vector, BlockData> data = new HashMap<>();
+  private final BlockData air = mock(BlockData.class);
+  private final BlockData frame = mock(BlockData.class);
+  private final Vector edge = new Vector(0, 65, 0);
+  private final Vector support = new Vector(1, 64, -1);
+  private final Map<Vector, TileState> tiles = new HashMap<>();
   private final Material solid = mock(Material.class);
   private final int radius = DimensionsSettings.safeSpotSearchRadius;
   private final boolean allY = DimensionsSettings.safeSpotSearchAllY;
@@ -43,6 +52,8 @@ class ExitPlacementTest {
     bukkit = mockStatic(Bukkit.class);
     when(world.getName()).thenReturn("world");
     bukkit.when(() -> Bukkit.getWorld("world")).thenReturn(world);
+    when(air.getAsString()).thenReturn("minecraft:air");
+    when(frame.getAsString()).thenReturn("minecraft:obsidian");
     dimensions = mockStatic(Dimensions.class);
     settings = mockStatic(DimensionsSettings.class);
     dimensions.when(Dimensions::getCompletePortalManager).thenReturn(manager);
@@ -79,9 +90,15 @@ class ExitPlacementTest {
   private Block block(int x, int y, int z) {
     assertTrue(y >= -64 && y < 320, "illegal block height " + y);
     Block block = mock(Block.class);
+    var point = new Vector(x, y, z);
+    when(block.getLocation()).thenReturn(point.toLocation(world));
+    when(block.getState(false)).thenAnswer(call -> tiles.get(point));
+    when(block.getBlockData()).thenAnswer(call -> data.getOrDefault(point, air));
+    doAnswer(call -> data.put(point, call.getArgument(0)))
+        .when(block)
+        .setBlockData(any(), eq(false));
     when(block.getType())
-        .thenReturn(
-            blocks.getOrDefault(new Vector(x, y, z), supported && y == 63 ? solid : Material.AIR));
+        .thenReturn(blocks.getOrDefault(point, supported && y == 63 ? solid : Material.AIR));
     when(block.getRelative(any(BlockFace.class)))
         .thenAnswer(
             call -> {
@@ -104,6 +121,163 @@ class ExitPlacementTest {
   private void assertNoBuild() {
     assertNull(origin.getDestinationPortal(true, null, world));
     verify(geometry, never()).buildPortal(any(), any(), any());
+  }
+
+  private void placeExit() {
+    placeBlocks(edge, support);
+    when(geometry.getPortal(eq(type), any()))
+        .thenReturn(new PortalGeometry(new Vector(0, 64, 0), new Vector(3, 68, 0)));
+  }
+
+  private void placeBlocks(Vector frameBlock, Vector platform) {
+    doAnswer(
+            call -> {
+              data.put(frameBlock, frame);
+              data.put(platform, frame);
+              return null;
+            })
+        .when(geometry)
+        .buildPortal(any(), eq(world), eq(type));
+  }
+
+  @Test
+  void cancelledExitIgnitionRestoresTheFrameAndItsPlatform() {
+    placeExit();
+    assertNull(origin.getDestinationPortal(true, null, world));
+    verify(manager).createNew(any(), isNull(), eq(CustomPortalIgniteCause.EXIT_PORTAL), isNull());
+    assertSame(air, data.get(edge));
+    assertSame(air, data.get(support));
+  }
+
+  @Test
+  void unrecognizedExitDoesNotLeaveBehindFreeBlocks() {
+    placeBlocks(edge, support);
+    assertNull(origin.getDestinationPortal(true, null, world));
+    assertSame(air, data.get(edge));
+    assertSame(air, data.get(support));
+  }
+
+  @Test
+  void failedHorizontalExitRestoresTheFloorUnderTheOpening() {
+    supported = false;
+    doReturn(new Vector(3, 0, 5)).when(geometry).getExitSpan(type);
+    var corner = new Vector(3, 64, 5);
+    var floor = new Vector(1, 63, 4);
+    placeBlocks(corner, floor);
+    assertNull(origin.getDestinationPortal(true, null, world));
+    assertSame(air, data.get(corner));
+    assertSame(air, data.get(floor));
+  }
+
+  @Test
+  void failedRotatedExitRestoresTheFloatingCornerPlatform() {
+    supported = false;
+    when(geometry.iszAxis()).thenReturn(true);
+    var corner = new Vector(0, 64, 3);
+    var platform = new Vector(-1, 64, 3);
+    placeBlocks(corner, platform);
+    assertNull(origin.getDestinationPortal(true, null, world));
+    assertSame(air, data.get(corner));
+    assertSame(air, data.get(platform));
+  }
+
+  @Test
+  void cancelledExitProtectsNewTileDataAndBlocksClaimedByANeighbor() {
+    placeExit();
+    var neighbor = mock(CompletePortal.class);
+    when(manager.createNew(any(), isNull(), eq(CustomPortalIgniteCause.EXIT_PORTAL), isNull()))
+        .thenAnswer(
+            call -> {
+              tiles.put(edge, mock(TileState.class));
+              when(manager.getCompletePortal(support.toLocation(world), true, true))
+                  .thenReturn(neighbor);
+              return null;
+            });
+    assertNull(origin.getDestinationPortal(true, null, world));
+    assertSame(frame, data.get(edge));
+    assertSame(frame, data.get(support));
+  }
+
+  @Test
+  void failedCleanupDoesNotMaskRegistrationFailureOrSkipTheRemainingBlocks() {
+    placeExit();
+    var damaged = block(0, 65, 0);
+    var cleanup = new IllegalStateException("restore failed");
+    var failure = new IllegalStateException("listener failed");
+    doThrow(cleanup).when(damaged).setBlockData(air, false);
+    doReturn(damaged).when(world).getBlockAt(0, 65, 0);
+    when(manager.createNew(any(), isNull(), eq(CustomPortalIgniteCause.EXIT_PORTAL), isNull()))
+        .thenThrow(failure);
+    assertSame(
+        failure,
+        assertThrows(
+            IllegalStateException.class, () -> origin.getDestinationPortal(true, null, world)));
+    assertArrayEquals(new Throwable[] {cleanup}, failure.getSuppressed());
+    assertSame(air, data.get(support));
+  }
+
+  @Test
+  void exitRegistrationFailurePreservesLaterEditsAndTheOriginalError() {
+    placeExit();
+    var edited = mock(BlockData.class);
+    when(edited.getAsString()).thenReturn("minecraft:gold_block");
+    var failure = new IllegalStateException("listener failed");
+    when(manager.createNew(any(), isNull(), eq(CustomPortalIgniteCause.EXIT_PORTAL), isNull()))
+        .thenAnswer(
+            call -> {
+              data.put(edge, edited);
+              throw failure;
+            });
+    assertSame(
+        failure,
+        assertThrows(
+            IllegalStateException.class, () -> origin.getDestinationPortal(true, null, world)));
+    assertSame(edited, data.get(edge));
+    assertSame(air, data.get(support));
+  }
+
+  @Test
+  void aPartialExitBuildIsRolledBackWhenABuilderThrows() {
+    var failure = new IllegalStateException("builder failed");
+    doAnswer(
+            call -> {
+              data.put(edge, frame);
+              throw failure;
+            })
+        .when(geometry)
+        .buildPortal(any(), any(), any());
+    assertSame(
+        failure,
+        assertThrows(
+            IllegalStateException.class, () -> origin.getDestinationPortal(true, null, world)));
+    assertSame(air, data.get(edge));
+  }
+
+  @Test
+  void successfulExitKeepsTheFrameAndPlatform() {
+    placeExit();
+    when(manager.createNew(any(), isNull(), eq(CustomPortalIgniteCause.EXIT_PORTAL), isNull()))
+        .thenAnswer(call -> call.getArgument(0));
+    var exit = origin.getDestinationPortal(true, null, world);
+    assertNotNull(exit);
+    assertSame(exit, origin.getLinkedPortal());
+    assertSame(frame, data.get(edge));
+    assertSame(frame, data.get(support));
+  }
+
+  @Test
+  void generatedFrameCannotOverwriteStoredBlockDataEvenWhenTheMaterialMatches() {
+    blocks.put(edge, solid);
+    tiles.put(edge, mock(TileState.class));
+    when(type.isPortalBlock(any())).thenReturn(true);
+    assertNoBuild();
+  }
+
+  @Test
+  void generatedPlatformCannotReplaceAnotherPortal() {
+    when(manager.getCompletePortal(support.toLocation(world), true, true))
+        .thenReturn(mock(CompletePortal.class));
+    assertNoBuild();
   }
 
   @Test
